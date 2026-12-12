@@ -1,17 +1,242 @@
 # utopia.lab
 
-Take a track apart and learn how it was made.
+**Take a track apart and learn how it was made.**
 
 **Website:** https://taynazdev.github.io/utopia-lab-site/
 
-utopia.lab is an open-source tool that analyzes music (tempo, key, stems, drum and 808 patterns, mix and sound-design clues) so producers can learn from it and build their own sounds. Built for synth-heavy, 808/bass-heavy styles, with Vital synth preset output and a REAPER window.
+utopia.lab is an open-source music reverse-engineering tool for producers. Drop in a song and it splits the track into its parts, reads the tempo, key, chords, drum grid and 808 line, measures the mix, and explains what it found in plain language. Then it helps you build something of your own: MIDI you can drag into your DAW, a sound recipe, and a starting-point preset for the Vital synth.
 
-## Planned features
-- Offline analysis engine: stems, BPM, key, chords, drum and 808 MIDI, mix measurements
-- REAPER window (inside your DAW)
-- Standalone app
-- Vital synth preset generator (starting-point presets)
-- Claude connection for online help, tips and "similar style" recipes
+It's built for futuristic, synth-heavy and 808/bass-heavy music, the kind where you hear a sound and have no idea how it was made.
 
-## Status
-Early planning. Phase 1: analysis engine + text report.
+> **Status: early planning.** Nothing below is released yet. This README describes what utopia.lab is going to be and how it's planned to work. Follow the repo to watch it get built.
+
+---
+
+## Contents
+
+- [Why utopia.lab](#why-utopialab)
+- [What it will do](#what-it-will-do)
+- [How it works](#how-it-works)
+- [Where you'll use it](#where-youll-use-it)
+- [Offline first, online when you want it](#offline-first-online-when-you-want-it)
+- [Vital presets](#vital-presets)
+- [Learning mode](#learning-mode)
+- [Roadmap](#roadmap)
+- [Planned tech](#planned-tech)
+- [Planned project layout](#planned-project-layout)
+- [Requirements](#requirements)
+- [FAQ](#faq)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
+
+## Why utopia.lab
+
+Most producers learn by ear. You loop a section, guess at the drums, hunt for the 808 notes, and try presets until something sounds close. That works, but it's slow, and the hardest sounds to figure out are usually the ones you most want to learn.
+
+utopia.lab does the measuring for you so you can spend your time on the part that matters: understanding *why* a track hits the way it does and using that in your own music. It's meant to help you move away from premade loops and toward making your own sounds from scratch.
+
+The goal is never to copy a song. It's to learn the techniques behind it and make something that's yours.
+
+## What it will do
+
+### 1. Stem separation
+Split a finished track into vocals, drums, bass/808 and everything else, locally on your computer with no upload. Solo the 808 to hear its tone and glide, or mute the vocals to hear the beat underneath.
+
+### 2. Tempo and groove
+- BPM, including half-time and double-time readings so you can pick the one that feels right
+- Beat and bar grid, so everything else lines up
+- Swing amount, plus how far off the grid the hits are (humanisation)
+
+### 3. Key, scale and chords
+- Key and scale, with a confidence score
+- Chord progression over time
+- Which notes the melody and bass actually use, so you can see when a track borrows outside the key
+
+### 4. 808 and bass line
+- The 808 note line as MIDI, including slides and glides between notes
+- Note lengths and how they sit against the kick
+- Tone clues: how much distortion, how long the tail is, how much sub against mid-bass
+
+### 5. Drum patterns
+- Kick, snare/clap, hi-hat and percussion hits found and snapped to the grid
+- Hi-hat rolls and triplet patterns kept intact, not flattened onto a plain grid
+- Exported as MIDI you can drop straight onto your own drum kit
+
+### 6. Melody and synth lines
+- Lead and counter-melodies transcribed to MIDI where the stem is clean enough
+- Sound-design clues for each synth layer: brightness, movement, stereo spread, and whether it sounds detuned, filtered or plucked
+
+### 7. Mix analysis
+- Loudness (LUFS), peak level and dynamic range
+- Frequency balance: where the energy sits from sub to air
+- Stereo width per frequency range
+- Saturation and distortion estimates
+- Each number comes with a short note on what it means and how to get something similar in your own mix
+
+### 8. Similar-style recipes
+A written recipe for building something in the same spirit: tempo range, drum pattern ideas, 808 approach, synth types, chord moves and mix targets. It's a starting point for your own track, not a template of someone else's.
+
+## How it works
+
+```
+ your track (.wav / .mp3 / .flac)
+        │
+        ▼
+ ┌───────────────────┐
+ │ 1. Stem split     │  vocals · drums · bass/808 · other
+ └───────────────────┘
+        │
+        ▼
+ ┌───────────────────┐
+ │ 2. Analysis       │  tempo · grid · key · chords · notes · drum hits · mix measurements
+ └───────────────────┘
+        │
+        ▼
+ ┌───────────────────┐
+ │ 3. Breakdown      │  a readable report: what's happening and why it works
+ └───────────────────┘
+        │
+        ▼
+ ┌───────────────────┐
+ │ 4. Build your own │  MIDI files · sound recipe · Vital preset · optional Claude help
+ └───────────────────┘
+```
+
+Steps 1–4 all run on your own machine; only the optional Claude help goes online. Results are saved per track, so opening the same song again is instant.
+
+## Where you'll use it
+
+| | What it is | Best for |
+|---|---|---|
+| **Inside REAPER** | A utopia.lab window that opens inside your DAW | Analyzing a track and dragging MIDI and stems straight into your project |
+| **Standalone app** | Its own Mac app, no DAW needed | Quick breakdowns, listening and learning away from a session |
+| **FL Studio plugin** *(future)* | The same tools inside FL Studio | FL users, once the core is stable |
+
+REAPER comes first because it can be scripted deeply and is free to evaluate, which makes it a good home for an open-source tool.
+
+## Offline first, online when you want it
+
+**Offline (always free, no account):**
+- Stem separation, all analysis, the breakdown report, MIDI export and Vital presets
+- Nothing leaves your computer
+
+**Online (optional): connect Claude**
+- Ask questions about the breakdown: "why does this 808 sound so wide?", "how would I get this hi-hat bounce?"
+- Get direction, tips and step-by-step help while you build your own version
+- Turn a breakdown into a personalised lesson
+- Only the analysis results (numbers and notes) are sent, never the audio, and only when you ask
+
+You'll bring your own Anthropic API key. The app will work fully without one.
+
+## Vital presets
+
+[Vital](https://vital.audio) is a free wavetable synth, and its presets are plain-text JSON under the hood. That means utopia.lab can write one.
+
+From a synth or 808 stem, utopia.lab will estimate:
+- Oscillator shape and how many voices are stacked and detuned
+- Filter type, cutoff and how it moves
+- Envelope shape: attack, decay, sustain and release
+- Effects: distortion, chorus, reverb and delay amounts
+
+It then writes a `.vital` file you can load and tweak. It's an approximation to start from, not an exact copy, and getting from "close" to "yours" is the point.
+
+## Learning mode
+
+The breakdown is written to teach, not just to report:
+- Each finding explains what it is, why it matters and how to try it yourself
+- "Try this" exercises: rebuild the drum pattern, recreate the 808 slide, match the mix balance
+- Glossary links for terms like LUFS, sidechain, detune or swing
+- Side-by-side comparison of your version with the reference to see how close you're getting
+
+## Roadmap
+
+### Phase I: Analysis engine
+- [ ] Command-line tool: drop in a track, get a text report
+- [ ] Stem separation
+- [ ] Tempo, beat grid and key detection
+- [ ] Drum hit detection and MIDI export
+- [ ] 808/bass note line and MIDI export
+- [ ] Mix measurements (loudness, balance, width)
+
+### Phase II: REAPER window & Vital presets
+- [ ] utopia.lab window inside REAPER
+- [ ] Drag stems and MIDI into the project
+- [ ] Vital preset generator
+- [ ] Chord and melody transcription
+
+### Phase III: Standalone app & Claude
+- [ ] Standalone Mac app
+- [ ] Learning mode and "try this" exercises
+- [ ] Optional Claude connection for help, tips and similar-style recipes
+
+### Future: FL Studio plugin
+- [ ] utopia.lab inside FL Studio
+
+## Planned tech
+
+These are the current candidates. They may change as the project takes shape.
+
+| Part | Candidate |
+|---|---|
+| Analysis engine | Python 3 |
+| Stem separation | Demucs (runs locally, uses Apple Silicon where possible) |
+| Tempo, beats, key, chords | librosa and/or Essentia |
+| Note transcription (808, melodies) | Basic Pitch |
+| Loudness | pyloudnorm (ITU-R BS.1770 / LUFS) |
+| MIDI export | mido / pretty_midi |
+| REAPER window | ReaScript (Lua or Python) talking to the local engine |
+| Standalone app | to be decided |
+| Online help | Claude via the Anthropic API (optional) |
+
+## Planned project layout
+
+```
+utopia-lab/
+├── engine/          # Python analysis engine (stems, tempo, key, notes, mix)
+├── presets/         # Vital preset writer and templates
+├── reaper/          # REAPER scripts and the in-DAW window
+├── app/             # standalone app
+├── docs/            # guides, glossary and learning material
+└── tests/           # test tracks (royalty-free) and expected results
+```
+
+## Requirements
+
+Planned for the first release:
+- macOS on Apple Silicon (Intel Macs and Windows later if possible)
+- Python 3.11 or newer for the engine
+- [REAPER](https://www.reaper.fm) for the in-DAW window
+- [Vital](https://vital.audio) to open generated presets (free version works)
+- Around 4 GB of free disk space for the stem separation models
+
+## FAQ
+
+**Is it free?**
+Yes. utopia.lab is open source under the MIT license. The optional Claude connection uses your own Anthropic API key, which is billed by Anthropic.
+
+**Does it upload my music?**
+No. All audio processing happens on your computer. If you turn on the Claude connection, only text (the analysis results and your questions) is sent.
+
+**Will it perfectly recreate a song?**
+No, and that isn't the aim. Stem separation and transcription are estimates, and presets are starting points. utopia.lab shows you how something was likely made so you can learn the technique and make your own.
+
+**Which genres does it work best with?**
+It's tuned for synth-heavy, 808/bass-heavy styles, but tempo, key, drums and mix analysis work on most music.
+
+**Do I need REAPER?**
+No. The standalone app will work on its own. REAPER is just the first DAW it plugs into.
+
+## Contributing
+
+utopia.lab is built in public and contributions are welcome once Phase I starts taking shape. Until then, the most useful things are:
+- Ideas and feature requests: open an issue
+- Sounds or techniques you'd want it to explain: open an issue with an example description
+- Experience with audio analysis, ReaScript or Vital's preset format: say hi in an issue
+
+## License
+
+[MIT](LICENSE) © 2026 Taynazdev
+
+Made by Taynazdev, the artist behind **utopia.wav**. UTOPIAN MUSIC.
