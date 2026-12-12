@@ -112,6 +112,7 @@ Steps 1–4 all run on your own machine; only the optional Claude help goes onli
 |---|---|---|
 | **Inside REAPER** | A utopia.lab window that opens inside your DAW | Analyzing a track and dragging MIDI and stems straight into your project |
 | **Standalone app** | Its own Mac app, no DAW needed | Quick breakdowns, listening and learning away from a session |
+| **iPhone and iPad** *(future)* | The same features as the Mac app, with fewer customisation options | Learning and play-along away from the computer |
 | **FL Studio plugin** *(future)* | The same tools inside FL Studio | FL users, once the core is stable |
 
 REAPER comes first because it can be scripted deeply and is free to evaluate, which makes it a good home for an open-source tool.
@@ -171,6 +172,11 @@ The breakdown is written to teach, not just to report:
 - [ ] Learning mode and "try this" exercises
 - [ ] Optional Claude connection for help, tips and similar-style recipes
 
+### Future: iPhone and iPad
+- [ ] The same features as the Mac app: add a track, breakdown, notes, play-along, rebuild steps
+- [ ] Fewer customisation options than on the Mac
+- [ ] Analysis runs on the device
+
 ### Future: FL Studio plugin
 - [ ] utopia.lab inside FL Studio
 
@@ -187,7 +193,8 @@ These are the current candidates. They may change as the project takes shape.
 | Loudness | pyloudnorm (ITU-R BS.1770 / LUFS) |
 | MIDI export | mido / pretty_midi |
 | REAPER window | ReaScript (Lua or Python) talking to the local engine |
-| Standalone app | to be decided |
+| Apps (Mac, iPhone, iPad) | SwiftUI, sharing one codebase across all three |
+| On-device models | Core ML versions of the models, so analysis can run on iPhone and iPad too |
 | Online help | Claude via the Anthropic API (optional) |
 
 ## Planned project layout
@@ -206,6 +213,7 @@ utopia-lab/
 
 Planned for the first release:
 - macOS on Apple Silicon (Intel Macs and Windows later if possible)
+- iPhone and iPad later, with the same features
 - Python 3.11 or newer for the engine
 - [REAPER](https://www.reaper.fm) for the in-DAW window
 - [Vital](https://vital.audio) to open generated presets (free version works)
