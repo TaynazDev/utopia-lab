@@ -15,5 +15,3 @@ utopia.lab is an open-source tool that analyzes music (tempo, key, stems, drum a
 
 ## Status
 Early planning. Phase 1: analysis engine + text report.
-
-Use only music you own or have the right to analyze.
