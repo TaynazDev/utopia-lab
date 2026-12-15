@@ -53,7 +53,7 @@ def test_reaper_project_from_the_example(tmp_path, capsys, monkeypatch):
     assert names[0] == "original (reference)"
     assert "stems" not in names  # analyzed without stems
     assert names[1] == reaper.MIDI_FOLDER
-    assert {"808", "drums", "chords", "melody", "all notes (music stem)"} <= set(names)
+    assert {"808", "drums", "chords", "synth lead (synth stem)", "all synth notes (synth stem)"} <= set(names)
 
     original = tracks[0]
     assert _field(original, "MUTESOLO").startswith("1")  # muted: it's there to compare with
@@ -65,16 +65,16 @@ def test_reaper_project_from_the_example(tmp_path, capsys, monkeypatch):
     assert sum(depth[_field(t, "ISBUS")] for t in tracks) == 0
 
     for t, name in zip(tracks, names):
-        if name not in ("808", "drums", "chords", "melody", "all notes (music stem)"):
+        if name not in ("808", "drums", "chords", "synth lead (synth stem)", "all synth notes (synth stem)"):
             continue
         # Each MIDI file starts on the song bar the report gives (0 here: there's a pickup).
         midi_bar = report["bass"]["midi_starts_at_bar"]
         assert abs(float(_field(t, "POSITION")) - lead_in - (midi_bar - 1) * bar) < 1e-6
-        file = {"808": "808.mid", "drums": "drums.mid", "chords": "chords.mid", "melody": "melody.mid",
-                "all notes (music stem)": "keys.mid"}[name]
+        file = {"808": "808.mid", "drums": "drums.mid", "chords": "chords.mid", "synth lead (synth stem)": "melody.mid",
+                "all synth notes (synth stem)": "keys.mid"}[name]
         ons = [line for line in t.splitlines() if re.match(r"\s+E \d+ 9", line)]
         assert len(ons) == _midi_notes(out / file), name
-        assert _field(t, "MUTESOLO").startswith("1" if name.startswith("all notes") else "0")
+        assert _field(t, "MUTESOLO").startswith("1" if name.startswith("all synth") else "0")
     drums = tracks[names.index("drums")]
     assert re.search(r"E \d+ 99 ", drums)  # the General MIDI drum channel
 
@@ -102,7 +102,7 @@ def test_stems_and_leakage(tmp_path):
     }
     text = reaper.build(data, tmp_path)
     names = [_field(t, "NAME").strip('"') for t in _tracks(text)]
-    assert names == ["stems", "drums (stem)", "808 / bass (stem)", "music (stem)"]
+    assert names == ["stems", "drums (stem)", "808 / bass (stem)", "synths (stem)"]
     assert "PROJOFFS 0 0 0" in text
     assert "original" not in text  # no original track given
     assert _field(_tracks(text)[-1], "ISBUS") == "2 -1"
@@ -172,7 +172,7 @@ def test_drum_pieces_and_extra_stems_get_tracks(tmp_path):
     }
     tracks = _tracks(reaper.build(data, tmp_path))
     names_found = [_field(t, "NAME").strip('"') for t in tracks]
-    assert names_found == ["stems", "drums (stem)", "808 / bass (stem)", "music (stem)", "piano (stem)",
+    assert names_found == ["stems", "drums (stem)", "808 / bass (stem)", "synths (stem)", "piano (stem)",
                            reaper.DRUM_FOLDER, "kick (drum piece)", "hats (drum piece)"]
     assert all(_field(t, "MUTESOLO").startswith("1") for t in tracks[-2:])
     assert _field(tracks[-1], "ISBUS") == "2 -1"

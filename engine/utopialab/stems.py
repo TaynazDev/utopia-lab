@@ -166,6 +166,34 @@ def _separate_net(audio: Audio, model: str, device: str) -> dict[str, Audio]:
     return parts
 
 
+SYNTH_MODEL = "bs-roformer-sw"  # splits synths from a distorted 808 far more cleanly than Demucs
+SYNTH_PARTS = ("other", *EXTRA)
+
+
+def with_cleaner_synths(parts: dict[str, Audio], audio: Audio, device: str = "auto") -> dict[str, Audio]:
+    """Demucs's drums, bass and vocals with BS-Roformer SW's synths (other), guitar and piano.
+
+    Each model is used where it's strongest. On ETHANOL, Demucs keeps the
+    distorted kick with the drums (SW put it in the bass), but leaves so much of
+    the distorted 808 in "other" that a note reader there hears the 808, not the
+    synth. SW's "other" holds the synth alone."""
+    sw = _separate_net(audio, SYNTH_MODEL, pick_device(device))
+    sr = parts["drums"].sr
+    length = parts["drums"].samples.shape[1]
+    out = {name: a for name, a in parts.items() if name not in SYNTH_PARTS}
+    for name in SYNTH_PARTS:
+        if name not in sw:
+            continue
+        y = sw[name].samples
+        if sw[name].sr != sr:
+            import librosa
+
+            y = librosa.resample(y, orig_sr=sw[name].sr, target_sr=sr, axis=1)
+        y = y[:, :length] if y.shape[1] >= length else np.pad(y, ((0, 0), (0, length - y.shape[1])))
+        out[name] = Audio(np.ascontiguousarray(y, dtype=np.float32), sr)
+    return out
+
+
 def music(parts: dict[str, Audio], sr: int | None = None) -> np.ndarray:
     """All the pitched music that isn't bass or vocals, mixed to mono: other, guitar and piano."""
     return sum(parts[name].mono(sr) for name in ("other", *EXTRA) if name in parts)

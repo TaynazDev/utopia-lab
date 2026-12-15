@@ -102,12 +102,30 @@ Everything is saved in `~/Music/utopia.lab/<song name>/`:
 
 | File | What's in it |
 |---|---|
-| `stems/` | the song split into drums, 808/bass, music and vocals (plus guitar and piano with `--model bs-roformer-sw`) |
+| `stems/` | the song split into drums, 808/bass, synths and vocals (plus guitar and piano when they play) |
 | `stems/drums/` | the drums split further: kick, snare, toms, hats and cymbals, one file each |
-| `808.mid`, `drums.mid`, `chords.mid`, `melody.mid`, `keys.mid` | MIDI for each part, lined up with each other |
+| `808.mid`, `drums.mid`, `melody.mid`, `keys.mid`, `chords.mid` | MIDI for each part, each read from its own stem (see below), lined up and snapped to the grid |
+| `guitar.mid`, `piano.mid`, `vocals.mid` | the same for guitar, piano and the vocal tune, when the song has them |
 | `report.txt` | everything it found, in plain language |
 | `recipe.md` | how to make a beat like it, step by step |
 | `report.json` | the same results for other programs |
+
+**Every MIDI file comes from its own stem**, read by whatever reads that instrument best. Each reader was picked by testing it against the others on stems where the true notes were known (drums, 808, leads, pads, supersaw chords, piano, guitar, plucks and vocals, each with some drum and 808 bleed, like a real stem). The score is the share of notes found with the right pitch and start (1.00 is all of them):
+
+| MIDI | Read from | Read with | Score |
+|---|---|---|---|
+| `808.mid` | the 808/bass stem | utopia.lab's 808 reader: follows the pitch; slides are overlapping notes, so a mono 808 glides | 0.82 (RMVPE 0.07, YourMT3+ 0.29) |
+| `drums.mid` | each drum's own track in `stems/drums/` | utopia.lab's hit reader, on each of kick, snare, hats, toms and cymbals; one note lane each | kick 0.98–1.00, snare 0.80–1.00, hats 0.85–0.99 |
+| `melody.mid` | the synth stem | utopia.lab's pitch reader (a synth playing one note at a time is read by its pitch, so overtones aren't mistaken for notes), with Basic Pitch's note starts to catch the same note played twice | 0.89 (Basic Pitch 0.77, RMVPE 0.80) |
+| `keys.mid` | the synth stem | the lead plus any chord notes under it ([Basic Pitch](https://github.com/spotify/basic-pitch)) | chords: 0.20 (see below) |
+| `piano.mid` | the piano stem | [Transkun](https://github.com/Yujia-Yan/Transkun) | 0.99 (Basic Pitch 0.67) |
+| `guitar.mid` | the guitar stem | Basic Pitch, or by pitch if it's one note at a time | 0.84 (Transkun and YourMT3+ 0.86: too close to be worth a switch) |
+| `vocals.mid` | the vocal stem | [RMVPE](https://github.com/Dream-High/RMVPE)'s pitch, through utopia.lab's note finder | 0.81 (ours 0.74) |
+| `chords.mid` | all the notes above | the chord on each beat, with the 808 as the root | |
+
+Synth chords and pads are the weak spot: every reader scores 0.2 or less on them except [YourMT3+](https://github.com/mimbres/YourMT3) (0.40–0.49), which is next to add.
+
+On songs made in a DAW (the hits sit on the grid, like ETHANOL from Soundtrap), every note snaps to the nearest 16th or triplet, the way it was drawn.
 
 ### 5. Rebuild it in your DAW
 
@@ -331,36 +349,43 @@ Real songs are harder. Known limits today:
 
 ## Roadmap
 
-### Phase I: Analysis engine
+FUNCTIONALITY first, then PERSONALITY: the engine has to work before the apps and extras give it character.
+
+### Phase I: Analysis engine (functionality)
 - [x] Command-line tool: drop in a track, get a text report
-- [x] Stem separation
+- [x] Stem separation, each stem from the model that splits it best
 - [x] Tempo, beat grid and key detection
-- [x] Drum hit detection and MIDI export
+- [x] Drums split into kick, snare, toms, hats and cymbals, with one MIDI lane each
 - [x] 808/bass note line and MIDI export
 - [x] Mix measurements (loudness, balance, width)
-- [x] Chord and melody transcription
+- [x] Each MIDI file read from its own stem, with the best reader for it (Transkun for piano, RMVPE for vocals)
 - [x] Recipes, tutorials and genre-aware analysis
-- [ ] A trained drum model for distorted and busy mixes
+- [x] Rebuild an analyzed track as a REAPER project (`utopia reaper`)
+- [x] A drag-in folder and guide for FL Studio (`utopia fl`)
+- [x] Claude connection: the utopia.lab skill reads a breakdown and coaches you through it
+- [ ] [YourMT3+](https://github.com/mimbres/YourMT3) for synth chords and pads, the weakest part now
+- [ ] Vital presets, with an option to load a real hit from the stem into Vital's sampler instead of only rebuilding the sound
 - [ ] Tempo changes and other time signatures
 
-### Phase II: REAPER window & Vital presets
+### Phase II: Apps and extras (personality)
+- [ ] Standalone Mac app, downloadable online. The `utopia` command keeps working for anyone who prefers the terminal
 - [ ] utopia.lab window inside REAPER
-- [x] Rebuild an analyzed track as a REAPER project (`utopia reaper`)
-- [ ] Drag stems and MIDI into the project
-- [ ] Vital preset generator
-
-### Phase III: Standalone app & Claude
-- [ ] Standalone Mac app
+- [ ] Mac App Store release
 - [ ] Learning mode and "try this" exercises
-- [ ] Optional Claude connection for help, tips and similar-style recipes
+- [ ] Similar-style recipes
+- [ ] Tutorials on how to recreate a track
 
-### Future: iPhone and iPad
-- [ ] The same features as the Mac app: add a track, breakdown, notes, play-along, rebuild steps
-- [ ] Fewer customisation options than on the Mac
-- [ ] Analysis runs on the device
+### Phase III: prezzy, our own model
+Named after Lil President, who got utopia.wav into making music. prezzy combines every reader and keeps training.
+- [ ] Training data: REAPER, FluidSynth and DawDreamer render songs whose notes are known; distortion and bleed are added so they sound like real mixes
+- [ ] The rebuild loop: analyse a song, render the rebuild, train on it, and score how close the rebuild sounds to the original
+- [ ] `utopia fix`: tell utopia.lab what it got wrong ("beat 4 is a clap", or exact note fixes), saved as training data
+- [ ] A small model that learns which reader to trust, note by note; then fine-tuning YourMT3+ on synth chords
+- [ ] A fixed set of test songs prezzy never trains on, so it can't get worse without us knowing
+- [ ] [REA](https://github.com/morluto/rea) for file formats: FL Studio projects, Vital presets, Soundtrap projects
 
-### Future: FL Studio plugin
-- [x] A drag-in folder and guide for FL Studio (`utopia fl`)
+### Future
+- [ ] iPhone and iPad: the same features as the Mac app, analysis on the device
 - [ ] utopia.lab inside FL Studio
 
 ## Tech
@@ -368,10 +393,11 @@ Real songs are harder. Known limits today:
 | Part | Used |
 |---|---|
 | Analysis engine | Python 3.12+ |
-| Stem separation | [Demucs](https://github.com/adefossez/demucs) (htdemucs) by default; BS-Roformer SW with `--model bs-roformer-sw` (6 stems). Both on the Mac's GPU |
+| Stem separation | Each stem from the model that splits it best: drums, 808 and vocals from [Demucs](https://github.com/adefossez/demucs) (htdemucs); synths, guitar and piano from BS-Roformer SW. Both on the Mac's GPU |
 | Drum pieces | MDX23C DrumSep by aufr33 and jarredou: the drum stem into kick, snare, toms, hats and cymbals |
 | Tempo, bars, key, drums, 808 line | utopia.lab's own methods, on top of [librosa](https://librosa.org) |
-| Chord and melody notes | [Basic Pitch](https://github.com/spotify/basic-pitch), bundled and run with ONNX Runtime |
+| Synth, guitar, piano and vocal notes | utopia.lab's pitch reader for one-note-at-a-time parts (pYIN, from librosa); [Basic Pitch](https://github.com/spotify/basic-pitch) for chords, bundled and run with ONNX Runtime; [Transkun](https://github.com/Yujia-Yan/Transkun) for piano; [RMVPE](https://github.com/Dream-High/RMVPE) for the vocal tune |
+| Terminal sounds | made in code by utopia.lab, played with macOS's `afplay` (`UTOPIA_SOUNDS=off` to mute) |
 | Loudness | [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (ITU-R BS.1770 / LUFS) |
 | MIDI export | [mido](https://github.com/mido/mido) |
 | REAPER window *(planned)* | ReaScript (Lua or Python) talking to the local engine |
@@ -380,7 +406,7 @@ Real songs are harder. Known limits today:
 
 All of utopia.lab's code, and every library it uses, is under a licence that allows commercial use (MIT, BSD, ISC or Apache-2.0). The two newest models are the exception: the weights of BS-Roformer SW and MDX23C DrumSep come from the community (via [audio-separator](https://github.com/nomadkaraoke/python-audio-separator)) with no written licence. They were picked because they separate best, and utopia.lab downloads them on first use rather than shipping them. Their network code (in `engine/utopialab/nets/`) is MIT. Until their licences are clear, a build for an app store would leave them out and use Demucs.
 
-**Which model, and why:** on a test song with known parts, BS-Roformer SW beat Demucs on every stem (drums 21.4 vs 17.2 dB, 808 34.0 vs 31.3, music 15.8 vs 11.8). But on ETHANOL, a heavily distorted track, it put the kick in with the 808, so Demucs stays the default until a wider test picks the best model for each stem. On beats built from Logic's drum kits, DrumSep split kick and hats far better than our own method, so it splits the drums.
+**Which model, and why:** on a test song with known parts, BS-Roformer SW beat Demucs on every stem (drums 21.4 vs 17.2 dB, 808 34.0 vs 31.3, music 15.8 vs 11.8). But on ETHANOL, a heavily distorted track, it put the kick in with the 808, so the drums and 808 come from Demucs. Demucs, though, leaves so much of ETHANOL's distorted 808 in its "other" stem that a note reader there hears the 808, not the synth; SW's synth stem holds the synth alone. So each stem comes from the model that's best at it. On beats built from Logic's drum kits, DrumSep split kick and hats far better than our own method, so it splits the drums.
 
 ## Project layout
 
@@ -432,6 +458,8 @@ utopia.lab stands on these open-source projects:
 
 - [Demucs](https://github.com/adefossez/demucs) by Alexandre Défossez and Meta AI (MIT) for stem separation
 - BS-Roformer SW (by jarredou) and MDX23C DrumSep (by aufr33 and jarredou), with network code from [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (MIT), [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) (MIT) and [ZFTurbo's Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) (MIT)
+- [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan and Zhiyao Duan (MIT) for piano notes, installed as a package with its weights.
+- [RMVPE](https://github.com/Dream-High/RMVPE) by Haojie Wei and others, as packaged by [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) (MIT) for the vocal tune: its network code is in `engine/utopialab/nets/rmvpe.py` with RVC's licence, and its weights (about 180 MB) download the first time a song has vocals.
 - [Basic Pitch](https://github.com/spotify/basic-pitch) by Spotify (Apache-2.0) for note transcription. Its model and decoding code are bundled in `engine/utopialab/vendor/basic_pitch`, with its licence and notice, trimmed to run with ONNX Runtime
 - [librosa](https://librosa.org) (ISC), [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (MIT), [mido](https://github.com/mido/mido) (MIT), [ONNX Runtime](https://onnxruntime.ai) (MIT), [NumPy](https://numpy.org) and [SciPy](https://scipy.org) (BSD), [PyTorch](https://pytorch.org) (BSD) and [soundfile](https://github.com/bastibe/python-soundfile) (BSD)
 

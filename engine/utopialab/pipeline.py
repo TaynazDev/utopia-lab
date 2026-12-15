@@ -9,20 +9,22 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 
-from . import (bass, drumparts, drums, genres, harmony, key as keys, midi, mix, recipe, report, sound,
+from . import (bass, drumparts, drums, genres, harmony, lead, piano, key as keys, midi, mix, recipe, report, sound,
                stems as stem_split, tempo)
 from .audio import fingerprint, load
 
 RESULTS = Path.home() / "Music" / "utopia.lab"
 # Saved stems are reused only if they were made the same way. Version 2: MP3s
 # are decoded gaplessly, so older stems of MP3s sit 25 ms late. Version 3: the
-# drum stem is split into kit pieces too.
-STEMS_VERSION = 3
-# Read each drum's hits from its own piece of the drum stem (drumparts.read)?
-# On clean beats with known hits it's far better for hats and snares, but on
-# ETHANOL's distorted drums it invents hundreds of snares and cymbals. Off until
-# it holds up on distorted songs too; the pieces are still saved as tracks.
-HITS_FROM_PIECES = False
+# drum stem is split into kit pieces too. Version 4: with Demucs, the synths
+# (other), guitar and piano come from BS-Roformer SW (stems.with_cleaner_synths).
+STEMS_VERSION = 4
+# Read each drum's hits from its own piece of the drum stem (drumparts.read).
+# On clean beats with known hits it's far better for hats and snares. On ETHANOL
+# a piece's track can hold a steady hum or another sound's wash; drumparts only
+# counts a hit that jumps out of the sound before it, which took ETHANOL from
+# ~900 made-up snares, toms and cymbals to ~50 while keeping every kick and hat.
+HITS_FROM_PIECES = True
 
 
 def results_folder(track: Path) -> Path:
@@ -78,6 +80,9 @@ def analyze(
                 say(f"splitting stems with {model}")
             started = time.time()
             parts = stem_split.separate(audio, model=model, device=device, passes=passes)
+            if not stem_split.is_net(model) and _ready(stem_split.SYNTH_MODEL, say) == stem_split.SYNTH_MODEL:
+                say(f"splitting the synths out cleanly with {stem_split.SYNTH_MODEL}")
+                parts = stem_split.with_cleaner_synths(parts, audio, device)
             gain_db = stem_split.save(parts, folder / "stems")
             say(f"stems done in {time.time() - started:.0f} s")
         stems_info = {
@@ -88,6 +93,8 @@ def analyze(
             "share": {name: round(v, 3) for name, v in stem_split.energy_share(parts).items()},
             "gain_db": round(gain_db, 2),
         }
+        if not stem_split.is_net(model) and "other" in parts and _synths_model(folder, reused, parts):
+            stems_info["synths_model"] = stem_split.SYNTH_MODEL
 
     whole = audio.mono(tempo.SR)
     if parts is not None:
@@ -135,10 +142,30 @@ def analyze(
     else:
         hits = drums.find(drum_signal, drums.SR, mixed=parts is None) if "drums" in playing else []
     placed = drums.placed(hits, grid)
-    say("reading the chords and melody")
-    played = harmony.transcribe(harmonic, tempo.SR) if "other" in playing else []
-    chord_list = harmony.chords(played, notes, grid, audio.duration)
-    tune = harmony.melody(played)
+    # Each part's notes come from its own stem only: the synths from the synth
+    # stem ("other"), guitar from the guitar stem, and so on.
+    say("reading the synth notes")
+    synth_signal = parts["other"].mono(tempo.SR) if parts is not None else harmonic
+    tune, played, heard = _stem_notes(synth_signal, notes) if "other" in playing else ([], [], [])
+    others = {}  # file name: notes, for the parts that have stems of their own
+    if parts is not None:
+        for name in stem_split.EXTRA:
+            if name in parts and name in playing:
+                say(f"reading the {name} notes")
+                if name == "piano" and piano.available():
+                    others["piano.mid"] = piano.notes(parts["piano"].mono(tempo.SR), tempo.SR)
+                else:
+                    line, every, _ = _stem_notes(parts[name].mono(tempo.SR), notes)
+                    others[f"{name}.mid"] = every
+        if "vocals" in playing:
+            _have_rmvpe(say)
+            say("reading the vocal melody")
+            others["vocals.mid"] = lead.voice(parts["vocals"].mono(tempo.SR), tempo.SR)
+    # Chords are read from every pitched part's notes together, with the 808 as the root.
+    # From everything Basic Pitch heard in the synth stem, not keys.mid's tidied list:
+    # a chord's root and fifth sit on the 808's overtones, and the tidy-up drops those.
+    chord_list = harmony.chords(heard + [n for f, ns in others.items() if f != "vocals.mid" for n in ns],
+                                notes, grid, audio.duration)
     say("measuring the mix and the sounds")
     mix_info = mix.measure(audio.samples, audio.sr)
     sound_info = {}
@@ -154,14 +181,16 @@ def analyze(
         "drums.mid": [("drums", None, drums.midi_events(hits))],
         "chords.mid": [("chords", midi.PAD, harmony.chord_events(chord_list))],
         "melody.mid": [("melody", midi.LEAD, [(n.start, n.end, n.pitch, n.velocity) for n in tune])],
-        "keys.mid": [("keys", 0, [(n.start, n.end, n.pitch, n.velocity) for n in played])],
+        "keys.mid": [("synth notes", 0, [(n.start, n.end, n.pitch, n.velocity) for n in played])],
+        **{file: [(file[:-4], PROGRAMS[file], [(n.start, n.end, n.pitch, n.velocity) for n in ns])]
+           for file, ns in others.items()},
     }
     starts = [e[0] for parts_ in tracks.values() for _, _, events in parts_ for e in events]
     earliest = min(starts) if starts else None
     midi_files, midi_bar = [], None
     for name, content in tracks.items():
         if content[0][2]:
-            first = midi.write(folder / name, grid, content, earliest)
+            first = midi.write(folder / name, grid, content, earliest, snap=grid.fit >= midi.SNAP_FIT)
             midi_bar = first if midi_bar is None else midi_bar
             midi_files.append(name)
         elif (folder / name).exists():
@@ -197,11 +226,13 @@ def analyze(
                             for bar, cs in shown],
             "loop_bars": loop,
             # Under half the time with 3+ notes together: single-note lines outline these chords.
-            "outlined": harmony.stacked(played) < 0.5,
+            "outlined": harmony.stacked(heard) < 0.5,
         },
         "melody": {"midi": "melody.mid" if tune else None,
                    "notes": [report.plain_note(n, grid, flats) for n in tune]},
         "keys": {"midi": "keys.mid" if played else None, "count": len(played)},
+        "parts": {file[:-4]: {"midi": file, "stem": f"stems/{file[:-4]}.wav", "count": len(ns)}
+                  for file, ns in others.items() if ns},
         "mix": mix_info,
         "sound": sound_info,
         "arrangement": arrangement,
@@ -219,6 +250,39 @@ def analyze(
     return data, text, folder
 
 
+PROGRAMS = {"guitar.mid": 27, "piano.mid": 0, "vocals.mid": 53}  # General MIDI: clean guitar, piano, voice
+
+
+def _stem_notes(y: np.ndarray, bass_notes) -> tuple[list[harmony.Note], list[harmony.Note], list[harmony.Note]]:
+    """(the top line, every note, everything Basic Pitch heard) of one stem.
+
+    A part playing one note at a time (most synth leads) is read by its pitch
+    (lead.py): Basic Pitch alone turns its overtones into stacks of extra notes.
+    Chords and piano stay with Basic Pitch."""
+    played = harmony.transcribe(y, tempo.SR)
+    line = lead.split_repeats(y, tempo.SR, lead.line(y, tempo.SR), played) if played else []
+    known = line + _as_notes(bass_notes)  # what the 808 leaves in a stem is only its overtones
+    if line and harmony.single_line_share(played, known) >= harmony.SINGLE_LINE:
+        under = [n for n, ok in zip(played, harmony.explained(played, known)) if not ok]
+        return line, sorted(line + under, key=lambda n: (n.start, n.pitch)), played
+    return harmony.melody(played), played, played
+
+
+def _as_notes(bass_notes) -> list[harmony.Note]:
+    """The 808 line as plain notes, one per pitch it passes through."""
+    return [harmony.Note(s, e, p, n.velocity) for n in bass_notes for s, e, p in n.pieces()]
+
+
+def _synths_model(folder: Path, reused: bool, parts: dict) -> bool:
+    """Whether the synth stems came from SYNTH_MODEL (fresh this run, or saved by a run that did)."""
+    if not reused:
+        return stem_split.downloaded(stem_split.SYNTH_MODEL)
+    try:
+        return json.loads((folder / "report.json").read_text())["stems"].get("synths_model") == stem_split.SYNTH_MODEL
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def _ready(model: str, say) -> str:
     """The model to split with: `model`, downloaded first if needed. If it can't
     be downloaded (no internet), Demucs instead, if that's saved."""
@@ -234,6 +298,21 @@ def _ready(model: str, say) -> str:
     except OSError as e:
         say(f"couldn't download {model} ({e}); splitting with Demucs ({stem_split.FALLBACK_MODEL}) instead")
         return stem_split.FALLBACK_MODEL
+
+
+def _have_rmvpe(say) -> bool:
+    """Download RMVPE (the vocal pitch reader) the first time it's needed."""
+    from .nets import rmvpe
+
+    if rmvpe.downloaded():
+        return True
+    say(f"downloading the vocal pitch reader first (RMVPE, about {rmvpe.SIZE / 1e6:.0f} MB, once)")
+    try:
+        rmvpe.download()
+        return True
+    except OSError as e:
+        say(f"couldn't download RMVPE ({e}); reading the vocals with our own pitch reader instead")
+        return False
 
 
 def _drum_pieces(parts: dict, folder: Path, device: str, fresh: bool, say) -> dict:
@@ -258,7 +337,9 @@ def _drum_pieces(parts: dict, folder: Path, device: str, fresh: bool, say) -> di
         old.unlink()
     for name, a in pieces.items():
         save_wav(saved / f"{name}.wav", a.samples, a.sr)
-    return pieces
+    # Read back what was saved (24-bit), so this run and a later one that reuses
+    # the files hear exactly the same pieces and find the same hits.
+    return {name: load_audio(saved / f"{name}.wav") for name in sorted(pieces)}
 
 
 def _genre_info(genre: genres.Choice | None, grid, key) -> dict | None:

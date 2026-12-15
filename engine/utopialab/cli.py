@@ -10,7 +10,7 @@ import time
 import warnings
 from pathlib import Path
 
-from . import __version__
+from . import __version__, sounds
 from .style import Steps, banner, ink, markdown, paint
 
 
@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
         "sound and mix. Writes the stems, MIDI files, a report and a recipe to "
         "~/Music/utopia.lab/<track name>. In a terminal it asks for the genre once per track.",
     )
+    parser.epilog = "Sounds: UTOPIA_SOUNDS=off turns them off."
     analyze.add_argument("track", help="the audio file: WAV, MP3, FLAC, AIFF or OGG")
     analyze.add_argument("--out", metavar="FOLDER",
                          help="where to save the results (default: ~/Music/utopia.lab/<track name>)")
@@ -181,11 +182,13 @@ def main(argv: list[str] | None = None) -> int:
 def _error(message: str) -> None:
     out = ink(sys.stderr)
     print(out.warn("✗ ") + out.bold("utopia: ") + paint(message, out), file=sys.stderr)
+    sounds.play("error")
 
 
 def _done(message: str) -> None:
     out = ink()
     print(out.good("✓ ") + paint(message, out))
+    sounds.play("done", sys.stdout)
 
 
 def _home_screen() -> bool:
@@ -204,6 +207,7 @@ def _home_screen() -> bool:
         ("example", "make a 30-second example track to try it on"),
     ]
     print(banner(f"v{__version__}", ["Take a track apart and learn how it was made."], out))
+    sounds.play("open", sys.stdout)
     print()
     for name, what in rows:
         print(f"  {out.accent('utopia')} {out.bold(f'{name:14}')} {out.dim(what)}")
@@ -390,10 +394,13 @@ def _analyze(args) -> int:
         steps.finish(failed=True)
         _error(str(err))
         return 1
-    except BaseException:
+    except BaseException as err:
         steps.finish(failed=True)
+        if not isinstance(err, KeyboardInterrupt):
+            sounds.play("error")
         raise
     steps.finish()
+    sounds.play("done")
     took = time.time() - started
     if steps.live:
         print(f"  {steps.out.good('✓')} {steps.out.bold('done')} {steps.out.dim(f'in {took:.0f} s')}",

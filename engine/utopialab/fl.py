@@ -16,20 +16,23 @@ from pathlib import Path
 import mido
 import numpy as np
 
-from . import audio, daw
+from . import audio, daw, drums
 from .stems import LEAK
 
 FOLDER = "FL Studio"
 TICKS = 480
 ROOT = 60  # C5 in FL Studio: a sample plays at its own pitch
-STEMS = {"drums": "drums", "bass": "808 and bass", "other": "music", "vocals": "vocals"}
+STEMS = {"drums": "drums", "bass": "808 and bass", "other": "synths", "vocals": "vocals"}
 PARTS = {  # MIDI file in the results: (name in the folder, what it is)
     "808.mid": ("808", "the 808 line"),
     "chords.mid": ("chords", "the chords"),
-    "melody.mid": ("melody", "the melody"),
-    "keys.mid": ("all notes", "every note in the music stem (chords and melody together), to copy from"),
+    "melody.mid": ("synth lead", "the synth's top line, from the synth stem"),
+    "keys.mid": ("all synth notes", "every note in the synth stem (lead and chords together), to copy from"),
+    "guitar.mid": ("guitar", "the guitar, from the guitar stem"),
+    "piano.mid": ("piano", "the piano, from the piano stem"),
+    "vocals.mid": ("vocal melody", "the tune the vocals sing, from the vocal stem"),
 }
-DRUMS = ("kick", "snare", "hat", "open hat", "perc")
+DRUMS = drums.KINDS  # one MIDI file per drum the song has, toms and cymbals too
 
 
 def note_name(pitch: int) -> str:

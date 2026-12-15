@@ -175,6 +175,41 @@ def stacked(notes: list[Note], step: float = 0.05) -> float:
     return float(np.mean(sounding >= 3)) if len(sounding) else 0.0
 
 
+# Semitones above a note where its loudest overtones sit: the octave, octave
+# and a fifth, two octaves, and so on. A note reader hears these as notes of their own.
+OVERTONES = (12, 19, 24, 28, 31, 34, 36)
+# Share of what Basic Pitch hears that a lead line must explain to be the part, counted
+# strictly: an overtone sits inside one of the line's notes. Measured: leads 0.93-0.96,
+# plucks 0.66-0.72, ETHANOL's distorted lead 0.56; supersaw chords 0.42-0.48 (the
+# distorted one is the close call), pads and piano 0.18-0.32, chords under a melody
+# 0.20 with the 808 counted (loosely, chord tones that happen to sit on overtones
+# made that 0.83).
+SINGLE_LINE = 0.52
+
+
+def explained(played: list[Note], lines: list[Note], slack: float = 0.08) -> list[bool]:
+    """For each note Basic Pitch heard, whether it's really one of `lines` (or one
+    of its overtones) sounding at the same time."""
+    out = []
+    for n in played:
+        out.append(any(m.start - slack <= n.start < m.end and (n.pitch - m.pitch == 0 or n.pitch - m.pitch in OVERTONES)
+                       for m in lines))
+    return out
+
+
+def single_line_share(played: list[Note], line: list[Note], slack: float = 0.08) -> float:
+    """How much of what Basic Pitch heard (weighted by length) the lead line explains:
+    notes inside one of its notes, at its pitch or an overtone. (Distortion breaks a
+    held note into pieces, so a piece may start late, but none outlasts its note.)"""
+    if not played:
+        return 1.0 if line else 0.0
+    weights = np.array([n.end - n.start for n in played])
+    owned = [any(m.start - slack <= n.start and n.end <= m.end + 2 * slack
+                 and (n.pitch == m.pitch or n.pitch - m.pitch in OVERTONES) for m in line)
+             for n in played]
+    return float(np.sum(weights * np.array(owned)) / max(1e-9, weights.sum()))
+
+
 def melody(notes: list[Note]) -> list[Note]:
     """The top line: at any moment, the highest note from middle C up."""
     high = sorted((n for n in notes if n.pitch >= MELODY_LOWEST), key=lambda n: (n.start, -n.pitch))

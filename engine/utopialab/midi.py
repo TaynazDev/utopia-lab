@@ -12,15 +12,24 @@ SYNTH_BASS = 38  # General MIDI programs, so a plain MIDI player plays something
 PAD = 89
 LEAD = 80
 DRUMS = 9  # General MIDI drum channel (the 10th)
+# Snapping to the grid: the steps (in beats) a note may snap to. Straight and
+# triplet steps both, so swung and triplet parts snap to their own grid.
+NOTE_STEPS = (1 / 4, 1 / 3)  # 16th notes, 8th-note triplets
+DRUM_STEPS = (1 / 8, 1 / 6)  # 32nd notes (hi-hat rolls), 16th-note triplets
+SNAP_FIT = 0.8  # snap only songs whose hits sit this well on the grid (made to a click)
 
 
-def write(path: Path, grid, parts: list[tuple[str, int | None, list]], earliest: float | None = None) -> int:
+def write(path: Path, grid, parts: list[tuple[str, int | None, list]], earliest: float | None = None,
+          snap: bool = False) -> int:
     """Write one track per part: (name, General MIDI program or None for drums,
     [(start s, end s, pitch, velocity)]).
 
     The file's bar 1 is the song's bar 1, so the notes sit on your DAW's grid
     when the project is at the song's tempo. If anything starts before bar 1,
     the file starts one bar earlier (or more).
+
+    With `snap`, every note starts and ends on the nearest grid step (see
+    NOTE_STEPS and DRUM_STEPS), the way a song made in a DAW was written.
 
     Returns the song bar that the file's first bar matches (1, or less with a pickup).
     """
@@ -46,9 +55,10 @@ def write(path: Path, grid, parts: list[tuple[str, int | None, list]], earliest:
     for name, program, notes in parts:
         channel = DRUMS if program is None else 0
         events = []  # (tick, 0 for note off / 1 for note on, message)
-        for s, e, pitch, velocity in notes:
-            on = tick(s)
-            off = max(on + 1, tick(e))
+        steps = DRUM_STEPS if program is None else NOTE_STEPS
+        placed = _snapped(notes, tick, steps) if snap else [(tick(s), tick(e)) for s, e, *_ in notes]
+        for (s, e, pitch, velocity), (on, off) in zip(notes, placed):
+            off = max(on + 1, off)
             events.append((on, 1, mido.Message("note_on", note=int(pitch), velocity=int(velocity),
                                                channel=channel)))
             events.append((off, 0, mido.Message("note_off", note=int(pitch), velocity=0, channel=channel)))
@@ -65,6 +75,33 @@ def write(path: Path, grid, parts: list[tuple[str, int | None, list]], earliest:
         song.tracks.append(track)
     song.save(str(path))
     return first_bar
+
+
+def _snapped(notes, tick, steps) -> list[tuple[int, int]]:
+    """(on, off) ticks for each note, moved to the nearest grid step.
+
+    A note keeps at least one step of length, and notes that overlapped before
+    (an 808 slide) still overlap after, so the glide is kept."""
+    def nearest(t: int) -> tuple[int, int]:
+        best = None
+        for step in steps:
+            size = step * TICKS
+            at = int(round(round(t / size) * size))
+            if best is None or abs(at - t) < abs(best[0] - t):
+                best = (at, int(round(size)))
+        return best
+
+    out = []
+    for s, e, *_ in notes:
+        on, size = nearest(tick(s))
+        off = max(on + size, nearest(tick(e))[0])
+        out.append((on, off))
+    for i, (s, e, *_) in enumerate(notes):
+        for j, (s2, e2, *_) in enumerate(notes):
+            # This note was still sounding when note j began: keep it so (a slide).
+            if j != i and s < s2 < e and out[j][0] >= out[i][1]:
+                out[i] = (out[i][0], out[j][0] + TICKS // 16)
+    return out
 
 
 def write_bass(notes, grid, path: Path, name: str = "808", earliest: float | None = None) -> int:

@@ -23,6 +23,7 @@ dependencies = [
     "rotary-embedding-torch>=0.6.1,<0.7",
     "scipy>=1.15",
     "soundfile>=0.12",
+    "transkun>=2.0.1",  # piano notes (MIT); its weights come with it
 ]
 
 [project.optional-dependencies]

@@ -59,3 +59,24 @@ def test_leakage_and_noise_tracks_are_left_out():
     playing, hits = drumparts.read(pieces)
     assert set(playing) == {"kick", "hats"}
     assert not any(h.kind in ("tom", "cymbal") for h in hits)
+
+
+def test_a_steady_hum_has_no_hits():
+    # On ETHANOL, DrumSep's snare track held only a steady hum; its ripples read as 505 snares.
+    kicks = [0.5, 1.5, 2.5, 3.5]
+    t = np.arange(int(SR * 4.5)) / SR
+    hum = (0.05 * (1 + 0.1 * np.sin(2 * np.pi * 7 * t)) *
+           np.random.default_rng(2).standard_normal(len(t))).astype(np.float32)
+    pieces = {"kick": _audio(_hits(kicks, _kick())), "snare": _audio(hum)}
+    playing, hits = drumparts.read(pieces)
+    assert "snare" not in playing
+    assert [h.kind for h in hits] == ["kick"] * 4
+
+
+def test_hits_are_found_late_in_a_long_track():
+    # The loudness steps are whole samples long: a rounding slip once put the
+    # check ~90 ms off by 40 s and lost every hit after that.
+    hats = [40.0 + i * 0.25 for i in range(8)]
+    pieces = {"hats": _audio(_hits(hats, _hat(), n=int(SR * 43)))}
+    _, hits = drumparts.read(pieces)
+    assert len(hits) == 8

@@ -55,7 +55,7 @@ def test_fl_folder_from_the_example(tmp_path, capsys):
         assert len(got) == len(want) and max(abs(a - b) for a, b in zip(got, want)) < 0.003
 
     # The 808, chords and melody move by the same amount as the audio.
-    for name, part in (("808.mid", "808.mid"), ("chords.mid", "chords.mid"), ("melody.mid", "melody.mid")):
+    for name, part in (("808.mid", "808.mid"), ("chords.mid", "chords.mid"), ("synth lead.mid", "melody.mid")):
         moved, original_midi = _note_times(folder / "MIDI" / name), _note_times(out / part)
         # The results' MIDI starts on song bar `midi_bar` (0 here: a pickup); the song's
         # bar 1 is FL's bar 2, so it moves by a bar for each bar it starts after FL's bar 1.
