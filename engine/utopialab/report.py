@@ -163,7 +163,7 @@ _BAR_PARTS = {Fraction(1, 2): "½", Fraction(1, 4): "¼", Fraction(3, 4): "¾", 
 
 def _seconds(t: float) -> str:
     """Seconds to 2 places, without a "-0.00" for a hair before the start."""
-    return f"{0.0 if -0.005 < t < 0 else t:.2f}"
+    return f"{0.0 if -0.005 < t <= 0 else t:.2f}"  # catches -0.0 too
 
 
 def render(report: dict, folder=None, full: bool = False) -> str:

@@ -82,6 +82,19 @@ def main(argv: list[str] | None = None) -> int:
                          help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
     rebuild.add_argument("--open", action="store_true", help="open the project in REAPER")
 
+    folder = commands.add_parser(
+        "fl",
+        help="make a folder to rebuild a track you've analyzed in FL Studio",
+        description="Write a folder for FL Studio: the original and the stems as WAVs, the 808, "
+        "chords and melody as MIDI, one MIDI file per drum, and a step-by-step guide. Everything "
+        "starts at bar 1, so it lines up when you drag it in. Reads the saved results; run "
+        "`utopia analyze` first.",
+    )
+    folder.add_argument("track", help="the audio file you analyzed")
+    folder.add_argument("--out", metavar="FOLDER",
+                        help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
+    folder.add_argument("--open", action="store_true", help="show the folder in Finder")
+
     guides = commands.add_parser(
         "tutorials",
         help="list your tutorials, or show one",
@@ -119,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
             return _notes(args)
         if args.command == "recipe":
             return _recipe(args)
+        if args.command == "fl":
+            return _fl(args)
         if args.command == "reaper":
             return _reaper(args)
         if args.command == "tutorials":
@@ -203,6 +218,23 @@ def _reaper(args) -> int:
         if opened.returncode != 0:
             print("utopia: REAPER isn't installed here; open the project from REAPER.", file=sys.stderr)
             return 1
+    return 0
+
+
+def _fl(args) -> int:
+    import subprocess
+
+    from . import fl
+
+    data = _saved(args)
+    if data is None:
+        return 1
+    folder = Path(data.pop("_folder"))
+    out = fl.write(data, folder, Path(args.track).expanduser())
+    print(f"Saved {out}")
+    print(f"Start with: {out / 'How to rebuild it in FL Studio.txt'}")
+    if args.open and sys.platform == "darwin":
+        subprocess.run(["open", str(out)], capture_output=True)
     return 0
 
 

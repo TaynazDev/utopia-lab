@@ -45,6 +45,7 @@ def test_reaper_project_from_the_example(tmp_path, capsys):
     # Bar 1 is at 0.12 s, so there's a bar of lead-in, numbered so bar 1 stays bar 1.
     assert "PROJOFFS 0 -1 0" in text
     bar = 4 * 60 / 140
+    lead_in = bar  # the song's bar 1 is the project's bar 2
 
     tracks = _tracks(text)
     names = [_field(t, "NAME").strip('"') for t in tracks]
@@ -65,7 +66,9 @@ def test_reaper_project_from_the_example(tmp_path, capsys):
     for t, name in zip(tracks, names):
         if name not in ("808", "drums", "chords", "melody", "all notes (music stem)"):
             continue
-        assert abs(float(_field(t, "POSITION")) - bar) < 1e-6  # the song's bar 1
+        # Each MIDI file starts on the song bar the report gives (0 here: there's a pickup).
+        midi_bar = report["bass"]["midi_starts_at_bar"]
+        assert abs(float(_field(t, "POSITION")) - lead_in - (midi_bar - 1) * bar) < 1e-6
         file = {"808": "808.mid", "drums": "drums.mid", "chords": "chords.mid", "melody": "melody.mid",
                 "all notes (music stem)": "keys.mid"}[name]
         ons = [line for line in t.splitlines() if re.match(r"\s+E \d+ 9", line)]
