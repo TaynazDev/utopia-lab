@@ -1,0 +1,164 @@
+"""Sound design clues: how the 808 and the synths were probably made.
+
+These are estimates from the audio, meant as starting points for your own
+sound: distortion from the 808's harmonics, layering from its stereo width,
+its pitch drop and tail, and the synths' brightness, width and shape.
+"""
+
+from __future__ import annotations
+
+import librosa
+import numpy as np
+from scipy import signal
+
+from . import mix
+
+
+def eight08(stem: np.ndarray, sr: int, notes) -> dict | None:
+    """Clues about the 808 from its stem (channels, frames) and its notes."""
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0)
+    long_notes = [n for n in notes if n.length >= 0.15]
+    if not long_notes:
+        return None
+
+    # Distortion: how loud the harmonics are next to the fundamental.
+    ratios = []
+    for n in long_notes[:200]:
+        a, b = int((n.start + 0.05) * sr), int(min(n.end, n.start + 0.4) * sr)
+        if b - a < int(0.08 * sr):
+            continue
+        f0 = librosa.midi_to_hz(n.pitch + (n.cents or 0) / 100)
+        segment = mono[a:b] * np.hanning(b - a)
+        spectrum = np.abs(np.fft.rfft(segment, 1 << 16))
+        freqs = np.fft.rfftfreq(1 << 16, 1 / sr)
+        amps = []
+        for k in range(1, 11):
+            band = (freqs > k * f0 * 0.97) & (freqs < k * f0 * 1.03)
+            amps.append(float(spectrum[band].max()) if np.any(band) else 0.0)
+        if amps[0] > 0:
+            ratios.append(np.sqrt(np.sum(np.square(amps[1:]))) / amps[0])
+    harmonics_db = round(float(20 * np.log10(np.median(ratios) + 1e-9)), 1) if ratios else None
+
+    # Layers: is the sub mono while the upper part is wide?
+    sub_width = top_width = 0.0
+    if x.shape[0] == 2:
+        lowpass = signal.butter(4, 120, "low", fs=sr, output="sos")
+        highpass = signal.butter(4, 150, "high", fs=sr, output="sos")
+        sub_width = _width(signal.sosfilt(lowpass, x, axis=1))
+        top_width = _width(signal.sosfilt(highpass, x, axis=1))
+
+    drops = [n.drop for n in notes if getattr(n, "drop", None)]
+    tails = []
+    for n in notes:
+        if n.length < 0.5:
+            continue
+        a, b = int((n.start + 0.06) * sr), int((n.end - 0.04) * sr)
+        rms = librosa.feature.rms(y=mono[a:b].astype(np.float32), frame_length=1024, hop_length=256)[0]
+        if len(rms) > 8:
+            db = 20 * np.log10(rms + 1e-9)
+            tails.append(float(np.polyfit(np.arange(len(db)) * 256 / sr, db, 1)[0]))
+    glides = [g.time for n in notes for g in n.glides]
+
+    clues = {
+        "harmonics_db": harmonics_db,
+        "sub_width": round(sub_width, 3),
+        "top_width": round(top_width, 3),
+        "layered": bool(top_width >= 0.08 and sub_width < 0.05),
+        "pitch_drop": None if len(drops) < max(3, 0.2 * len(notes)) else {
+            "share": round(len(drops) / len(notes), 2),
+            "semitones": round(float(np.median([d[0] for d in drops])), 1),
+            "ms": round(1000 * float(np.median([d[1] for d in drops])))},
+        "fade_db_per_s": round(float(np.median(tails)), 1) if tails else None,
+        "glide_ms": round(1000 * float(np.median(glides))) if glides else None,
+    }
+    clues["notes"] = eight08_notes(clues)
+    return clues
+
+
+def _width(x: np.ndarray) -> float:
+    mid, side = (x[0] + x[1]) / 2, (x[0] - x[1]) / 2
+    m, s = float(np.sum(mid ** 2)), float(np.sum(side ** 2))
+    return s / (m + s) if m + s > 0 else 0.0
+
+
+def distortion_word(db: float | None) -> str:
+    if db is None:
+        return "unknown"
+    if db < -30:
+        return "clean (almost a pure sine)"
+    if db < -18:
+        return "warm (light saturation)"
+    if db < -8:
+        return "distorted"
+    return "heavily distorted (fuzz or hard clipping)"
+
+
+def eight08_notes(c: dict) -> list[str]:
+    out = []
+    word = distortion_word(c["harmonics_db"])
+    if c["harmonics_db"] is not None:
+        how = {"clean (almost a pure sine)": "Use a clean 808 or a sine sub.",
+               "warm (light saturation)": "Add a little saturation (Soundtrap: the Distortion effect, low drive).",
+               "distorted": "Run it through distortion or saturation with the drive about halfway.",
+               "heavily distorted (fuzz or hard clipping)": "Push a fuzz or hard clipper hard."}[word]
+        out.append(f"Tone: {word}. {how}")
+    if c["layered"]:
+        out.append("Layers: the sub is mono but the upper part is wide, which usually means two layers: a clean "
+                   "mono 808 for the weight, plus a distorted copy of the same notes, widened, for the texture.")
+    elif c["top_width"] >= 0.08:
+        out.append("Width: the whole 808 is wide, sub included. Keep the sub mono (below ~120 Hz) so it hits on "
+                   "every speaker.")
+    else:
+        out.append("Width: one mono 808.")
+    if c["pitch_drop"]:
+        d = c["pitch_drop"]
+        # A low note's pitch can't be measured faster than its own cycle (23 ms for F1),
+        # so a quick drop reads smaller and smoother than it is: say "at least".
+        start = max(1, round(d["semitones"]))
+        out.append(f"Pitch drop: {round(100 * d['share'])}% of the hits start at least {d['semitones']:g} "
+                   f"semitones high and fall into the note within about {d['ms']} ms. That's a pitch envelope: on "
+                   f"your 808, set the pitch envelope (or pitch mod) to +{start} or more with a {d['ms']} ms decay, "
+                   "and adjust by ear.")
+    if c["fade_db_per_s"] is not None:
+        fade = -c["fade_db_per_s"]
+        if fade < 4:
+            out.append("Tail: the long notes hold their level: a long sustain, no fade.")
+        else:
+            out.append(f"Tail: the long notes fade about {fade:.0f} dB a second"
+                       + (": a long, ringing 808." if fade < 12 else ": a short, punchy decay."))
+    return out  # the glide time is in the 808's playing tips
+
+
+def synths(stem: np.ndarray, sr: int, notes) -> dict | None:
+    """Clues about the melodic stem: brightness, width and note shape."""
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0).astype(np.float32)
+    if float(np.sqrt(np.mean(mono ** 2))) < 1e-4:
+        return None
+    centroid = librosa.feature.spectral_centroid(y=mono, sr=sr, hop_length=1024)[0]
+    rms = librosa.feature.rms(y=mono, hop_length=1024)[0]
+    n = min(len(centroid), len(rms))
+    loud = rms[:n] > 0.1 * np.max(rms[:n])
+    brightness = float(np.median(centroid[:n][loud])) if np.any(loud) else float(np.median(centroid))
+    width = _width(x) if x.shape[0] == 2 else 0.0
+    lengths = [nt.end - nt.start for nt in notes]
+    clues = {
+        "brightness_hz": round(brightness),
+        "width": round(width, 3),
+        "median_note_s": round(float(np.median(lengths)), 2) if lengths else None,
+    }
+    tone = "dark" if brightness < 1200 else "warm" if brightness < 2500 else "bright"
+    shape = None
+    if clues["median_note_s"] is not None:
+        shape = ("short, plucky notes (a fast decay)" if clues["median_note_s"] < 0.3
+                 else "held notes and pads (a slow attack or long release)" if clues["median_note_s"] > 1.0
+                 else "a mix of plucks and held notes")
+    clues["notes"] = [
+        f"Tone: {tone} (the energy centres around {brightness / 1000:.1f} kHz)."
+        + (" Roll the filter down, or pick darker sounds: bells, keys, soft pads." if tone == "dark"
+           else " Open the filter up, or use brighter saws and plucks." if tone == "bright" else ""),
+        f"Width: {mix.width_word(width)}"
+        + (": try chorus, unison detune or a stereo widener." if width >= 0.12 else "."),
+    ] + ([f"Shape: {shape}."] if shape else [])
+    return clues

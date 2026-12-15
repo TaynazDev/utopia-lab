@@ -8,25 +8,69 @@ utopia.lab is an open-source music reverse-engineering tool for producers. Drop 
 
 It's built for futuristic, synth-heavy and 808/bass-heavy music, the kind where you hear a sound and have no idea how it was made.
 
-> **Status: early planning.** Nothing below is released yet. This README describes what utopia.lab is going to be and how it's planned to work. Follow the repo to watch it get built.
+> **Status: Phase I in progress.** The analysis engine works today as a command-line tool (see [Quick start](#quick-start)). The REAPER window, the apps and the Vital presets come later. Follow the repo to watch it get built.
+
+---
+
+## Quick start
+
+You need a Mac with Apple Silicon and Python 3.12 or newer (`brew install python`).
+
+```sh
+git clone https://github.com/TaynazDev/utopia-lab.git
+cd utopia-lab
+python3 -m venv .venv
+.venv/bin/pip install -e .
+```
+
+Then try it on the built-in example track, or on your own song:
+
+```sh
+.venv/bin/utopia example                  # makes example_track.wav: 140 BPM, F minor, with known answers
+.venv/bin/utopia analyze example_track.wav
+.venv/bin/utopia analyze ~/Music/my-song.mp3 --genre hiphop --sub-genre drill --style distorted
+```
+
+The first analysis downloads the stem-splitting model (about 80 MB, once). After that everything runs offline, on your Mac. Results are saved to `~/Music/utopia.lab/<track name>/`:
+
+| File | What's in it |
+|---|---|
+| `stems/` | the track split into drums, bass/808, other and vocals |
+| `808.mid`, `drums.mid`, `chords.mid`, `melody.mid`, `keys.mid` | MIDI to drag into your DAW, lined up with each other |
+| `report.txt` | everything it found, in plain language |
+| `recipe.md` | how to make a beat like it, step by step |
+| `report.json` | the same results for other programs |
+
+Run `source .venv/bin/activate` once in a terminal window and you can type `utopia` on its own. Other commands:
+
+```sh
+utopia notes my-song.mp3 --part 808   # every note, bar by bar: which beat it lands on and how long to hold it
+utopia recipe my-song.mp3             # the recipe again
+utopia tutorials                      # your own tutorials (Markdown files in ~/Music/utopia.lab/tutorials)
+utopia genres                         # the genres and styles that tune the analysis
+```
 
 ---
 
 ## Contents
 
+- [Quick start](#quick-start)
 - [Why utopia.lab](#why-utopialab)
 - [What it will do](#what-it-will-do)
 - [How it works](#how-it-works)
 - [Where you'll use it](#where-youll-use-it)
 - [Offline first, online when you want it](#offline-first-online-when-you-want-it)
+- [Recipes, tutorials and genres](#recipes-tutorials-and-genres)
 - [Vital presets](#vital-presets)
 - [Learning mode](#learning-mode)
+- [How accurate is it?](#how-accurate-is-it)
 - [Roadmap](#roadmap)
-- [Planned tech](#planned-tech)
-- [Planned project layout](#planned-project-layout)
+- [Tech](#tech)
+- [Project layout](#project-layout)
 - [Requirements](#requirements)
 - [FAQ](#faq)
 - [Contributing](#contributing)
+- [Credits](#credits)
 - [License](#license)
 
 ---
@@ -131,6 +175,21 @@ REAPER comes first because it can be scripted deeply and is free to evaluate, wh
 
 You'll bring your own Anthropic API key. The app will work fully without one.
 
+## Recipes, tutorials and genres
+
+**Recipes.** Every analysis writes `recipe.md`: how to make a beat like the one you analysed. It covers the project setup (tempo, key, swing), the drum pattern as a step grid, the 808 pattern and sound, the chords and melody, the arrangement and the mix, then ideas for making it your own.
+
+**Tutorials.** Your own step-by-step guides, saved as Markdown files in `~/Music/utopia.lab/tutorials`. Write one from a video, a lesson or your own notes (the folder has a `_template.md` to copy). `utopia tutorials` lists them and `utopia tutorials drill` shows one.
+
+**Genres.** Tell utopia.lab what kind of track it is (genre, sub-genre and style, like *Hip-hop/Rap › Drill · distorted*) with the `--genre`, `--sub-genre` and `--style` options, or answer when it asks in the terminal. It remembers the answer for that track. The genre tunes the analysis a little:
+
+- **Tempo:** a beat can be counted at half or double speed (70 or 140 BPM). The sub-genre's usual range settles which one you see.
+- **Key:** drill, trap, phonk, dubstep and dark styles are nearly always in a minor key, so a near-tie between a minor key and its relative major goes to the minor one. A clear answer, or an 808 that clearly sits on the other home note, wins over the genre.
+- **Drums:** distortion bleeds into the drum stem, so for distorted tracks the drum pattern is marked as one to check by ear.
+- **The recipe** gets a section on how that style is usually made, and lists your tutorials that mention it.
+
+Run `utopia genres` for the list. You can type any other genre too: it's saved with the track but doesn't change the analysis.
+
 ## Vital presets
 
 [Vital](https://vital.audio) is a free wavetable synth, and its presets are plain-text JSON under the hood. That means utopia.lab can write one.
@@ -151,21 +210,47 @@ The breakdown is written to teach, not just to report:
 - Glossary links for terms like LUFS, sidechain, detune or swing
 - Side-by-side comparison of your version with the reference to see how close you're getting
 
+## How accurate is it?
+
+utopia.lab is tested against tracks whose every note and hit is known: the example track, made at several tempos and in several keys, as WAV and MP3, clean and with heavy distortion. Run the tests with `.venv/bin/pip install -e ".[dev]"` and `.venv/bin/pytest` (the full run takes a few minutes; `pytest -m "not slow"` is the quick version). On the example tracks, from 92 to 174 BPM, with stems:
+
+| | Result |
+|---|---|
+| Tempo and key | right every time; bar 1 within 2 ms |
+| 808 line | 46–53 of 56 notes right (82–95%, fewest at the fastest tempos), each within 25 cents |
+| Drums | every kick and snare, and 137–142 of 142 hi-hats |
+| Chords | right in every bar |
+| Melody | 81–85 of 88 notes |
+| MP3 | the same results as WAV, lined up to the millisecond |
+
+Real songs are harder. Known limits today:
+
+- **4/4 and one steady tempo.** Tempo changes, swung triplet feels and other time signatures aren't handled yet.
+- **Heavy distortion.** Distorted 808s and synths bleed into the drum stem: their notes start with clicks that read as drum hits and can hide real snares. Tag the track as distorted and the report says so.
+- **Rims and some percussion read as snares**, and hats under a snare or clap can be missed.
+- **Two bass parts playing at once** (say an 808 and a sub bass) come out merged into one line.
+- **Very fast slides** can be read as two notes.
+- **Without stems** (`--no-stems`) it's much faster but rough: kicks show up in the 808 line and synth attacks in the drums.
+- **Chords:** major and minor triads only. When a track is built from single-note lines, the chords are the ones those lines outline, and the report says so.
+
 ## Roadmap
 
 ### Phase I: Analysis engine
-- [ ] Command-line tool: drop in a track, get a text report
-- [ ] Stem separation
-- [ ] Tempo, beat grid and key detection
-- [ ] Drum hit detection and MIDI export
-- [ ] 808/bass note line and MIDI export
-- [ ] Mix measurements (loudness, balance, width)
+- [x] Command-line tool: drop in a track, get a text report
+- [x] Stem separation
+- [x] Tempo, beat grid and key detection
+- [x] Drum hit detection and MIDI export
+- [x] 808/bass note line and MIDI export
+- [x] Mix measurements (loudness, balance, width)
+- [x] Chord and melody transcription
+- [x] Recipes, tutorials and genre-aware analysis
+- [ ] A trained drum model for distorted and busy mixes
+- [ ] Tempo changes and other time signatures
 
 ### Phase II: REAPER window & Vital presets
 - [ ] utopia.lab window inside REAPER
 - [ ] Drag stems and MIDI into the project
 - [ ] Vital preset generator
-- [ ] Chord and melody transcription
 
 ### Phase III: Standalone app & Claude
 - [ ] Standalone Mac app
@@ -180,44 +265,40 @@ The breakdown is written to teach, not just to report:
 ### Future: FL Studio plugin
 - [ ] utopia.lab inside FL Studio
 
-## Planned tech
+## Tech
 
-These are the current candidates. They may change as the project takes shape.
-
-| Part | Candidate |
+| Part | Used |
 |---|---|
-| Analysis engine | Python 3 |
-| Stem separation | Demucs (runs locally, uses Apple Silicon where possible) |
-| Tempo, beats, key, chords | librosa and/or Essentia |
-| Note transcription (808, melodies) | Basic Pitch |
-| Loudness | pyloudnorm (ITU-R BS.1770 / LUFS) |
-| MIDI export | mido / pretty_midi |
-| REAPER window | ReaScript (Lua or Python) talking to the local engine |
-| Apps (Mac, iPhone, iPad) | SwiftUI, sharing one codebase across all three |
-| On-device models | Core ML versions of the models, so analysis can run on iPhone and iPad too |
-| Online help | Claude via the Anthropic API (optional) |
+| Analysis engine | Python 3.12+ |
+| Stem separation | [Demucs](https://github.com/adefossez/demucs) (htdemucs), on the Mac's GPU |
+| Tempo, bars, key, drums, 808 line | utopia.lab's own methods, on top of [librosa](https://librosa.org) |
+| Chord and melody notes | [Basic Pitch](https://github.com/spotify/basic-pitch), bundled and run with ONNX Runtime |
+| Loudness | [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (ITU-R BS.1770 / LUFS) |
+| MIDI export | [mido](https://github.com/mido/mido) |
+| REAPER window *(planned)* | ReaScript (Lua or Python) talking to the local engine |
+| Apps *(planned)* | SwiftUI for Mac, iPhone and iPad, with Core ML versions of the models |
+| Online help *(planned)* | Claude via the Anthropic API (optional) |
 
-## Planned project layout
+Every part is under a licence that allows commercial use (MIT, BSD, ISC or Apache-2.0), so utopia.lab can stay MIT and ship in app stores. Essentia (AGPL) and madmom (its models are non-commercial) are left out for that reason.
+
+## Project layout
 
 ```
 utopia-lab/
-├── engine/          # Python analysis engine (stems, tempo, key, notes, mix)
-├── presets/         # Vital preset writer and templates
-├── reaper/          # REAPER scripts and the in-DAW window
-├── app/             # standalone app
-├── docs/            # guides, glossary and learning material
-└── tests/           # test tracks (royalty-free) and expected results
+├── engine/utopialab/   # the analysis engine and the `utopia` command
+│   └── vendor/         # bundled third-party code (Basic Pitch, with its licence)
+├── tests/              # tests against tracks with known answers
+├── presets/            # (planned) Vital preset writer and templates
+├── reaper/             # (planned) REAPER scripts and the in-DAW window
+└── app/                # (planned) standalone app
 ```
 
 ## Requirements
 
-Planned for the first release:
 - macOS on Apple Silicon (Intel Macs and Windows later if possible)
-- iPhone and iPad later, with the same features
-- Python 3.11 or newer for the engine
-- [REAPER](https://www.reaper.fm) for the in-DAW window
-- [Vital](https://vital.audio) to open generated presets (free version works)
-- Around 4 GB of free disk space for the stem separation models
+- Python 3.12 or newer
+- About 1.5 GB of free disk space (the engine's libraries, plus the 80 MB stem-splitting model)
+- Later: [REAPER](https://www.reaper.fm) for the in-DAW window, and [Vital](https://vital.audio) (the free version works) to open generated presets
 
 ## FAQ
 
@@ -231,7 +312,7 @@ No. All audio processing happens on your computer. If you turn on the Claude con
 No, and that isn't the aim. Stem separation and transcription are estimates, and presets are starting points. utopia.lab shows you how something was likely made so you can learn the technique and make your own.
 
 **Which genres does it work best with?**
-It's tuned for synth-heavy, 808/bass-heavy styles, but tempo, key, drums and mix analysis work on most music.
+It's tuned for synth-heavy, 808/bass-heavy styles, but tempo, key, drums and mix analysis work on most music. Tell it the genre (`utopia genres` lists them) and it reads the track with that in mind.
 
 **Do I need REAPER?**
 No. The standalone app will work on its own. REAPER is just the first DAW it plugs into.
@@ -242,6 +323,14 @@ utopia.lab is built in public and contributions are welcome once Phase I starts 
 - Ideas and feature requests: open an issue
 - Sounds or techniques you'd want it to explain: open an issue with an example description
 - Experience with audio analysis, ReaScript or Vital's preset format: say hi in an issue
+
+## Credits
+
+utopia.lab stands on these open-source projects:
+
+- [Demucs](https://github.com/adefossez/demucs) by Alexandre Défossez and Meta AI (MIT) for stem separation
+- [Basic Pitch](https://github.com/spotify/basic-pitch) by Spotify (Apache-2.0) for note transcription. Its model and decoding code are bundled in `engine/utopialab/vendor/basic_pitch`, with its licence and notice, trimmed to run with ONNX Runtime
+- [librosa](https://librosa.org) (ISC), [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (MIT), [mido](https://github.com/mido/mido) (MIT), [ONNX Runtime](https://onnxruntime.ai) (MIT), [NumPy](https://numpy.org) and [SciPy](https://scipy.org) (BSD), [PyTorch](https://pytorch.org) (BSD) and [soundfile](https://github.com/bastibe/python-soundfile) (BSD)
 
 ## License
 
