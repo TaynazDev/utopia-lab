@@ -22,7 +22,9 @@ RISE_DB = 6.0  # a band has to jump at least this much for a hit to count there
 HAT_RISE_DB = 4.5  # hats are often quieter and land on other sounds' tails
 LOUD_DB = -24.0  # ... and reach within this much of the band's loudest moments
 SNARE_TILT = -4.0  # a snare's 1-5 kHz crack is about as loud as its air, or louder; a hat's isn't
-OPEN_HAT = 0.09  # seconds a hat rings before fading 15 dB: longer is an open hat
+OPEN_HAT = 0.13  # seconds a hat rings before fading 15 dB: longer is an open hat
+OPEN_STANDS_OUT = 1.5  # ... and, among shorter hats, this many times the song's usual hat
+TONAL = 0.22  # share of a hit's new 1-11 kHz energy in its 3 strongest bins: more is a click or rim
 LATENCY = 0.012  # the spectrogram hears a hit this much before it lands
 KICK_ATTACK = 3  # frames (17 ms): a kick climbs RISE_DB in this long; 808 leakage in a stem swells slower
 
@@ -66,7 +68,9 @@ def find(y: np.ndarray, sr: int, mixed: bool = False) -> list[Hit]:
     flux[:2] = 0
     frames = librosa.util.peak_pick(flux, pre_max=3, post_max=3, pre_avg=10, post_avg=10,
                                     delta=3.0, wait=4)
+    high = (freqs >= 1000) & (freqs < 11000)
     hits: list[Hit] = []
+    rings: list[tuple[int, float | None]] = []  # (hat's index in hits, seconds it rings)
     for f in frames:
         r = {name: float(np.max(values[max(0, f - 2):f + 3])) for name, values in rise.items()}
         loud = {name: float(peak[name][f]) - top[name] for name in BANDS}
@@ -77,16 +81,21 @@ def find(y: np.ndarray, sr: int, mixed: bool = False) -> list[Hit]:
         kick = r["low"] >= RISE_DB and loud["low"] >= LOUD_DB and lows_lead and quick
         tilt = float(peak["crack"][f] - peak["air"][f])
         snare = r["crack"] >= RISE_DB and loud["crack"] >= LOUD_DB and tilt >= SNARE_TILT
+        # Snares and claps are noise. A crack that's mostly a few pitches is a click,
+        # rim, metronome or a distorted synth's attack: percussion, not a snare.
+        click = snare and _tonal(power, high, f)
+        snare = snare and not click
         hat = r["air"] >= HAT_RISE_DB and loud["air"] >= LOUD_DB - 6 and (not snare or r["air"] >= r["crack"] + 6)
         if kick:
             hits.append(Hit(t, "kick", _velocity(loud["low"])))
         if snare:
             hits.append(Hit(t, "snare", _velocity(loud["crack"])))
         if hat:
-            kind = "open hat" if _rings(level["air"], f, frames) else "hat"
-            hits.append(Hit(t, kind, _velocity(loud["air"])))
-        if not (kick or snare or hat) and r["body"] >= RISE_DB and loud["body"] >= LOUD_DB:
-            hits.append(Hit(t, "perc", _velocity(loud["body"])))
+            hits.append(Hit(t, "hat", _velocity(loud["air"])))
+            rings.append((len(hits) - 1, _ring(level["air"], f, frames)))
+        if click or (not (kick or snare or hat) and r["body"] >= RISE_DB and loud["body"] >= LOUD_DB):
+            hits.append(Hit(t, "perc", _velocity(loud["crack" if click else "body"])))
+    _open_hats(hits, rings)
     return hits
 
 
@@ -102,15 +111,53 @@ def _velocity(db_below_top: float) -> int:
     return int(np.clip(round(127 + 3 * db_below_top), 30, 127))
 
 
-def _rings(air: np.ndarray, f: int, frames: np.ndarray) -> bool:
-    """Whether a hat at frame `f` keeps ringing long enough to be an open hat."""
+def _ring(air: np.ndarray, f: int, frames: np.ndarray) -> float | None:
+    """How long a hat at frame `f` rings before fading 15 dB, in seconds. If the
+    next hit cuts it off first, how long it rang until then, when that's already
+    long enough for an open hat; otherwise None (we can't tell)."""
     later = frames[frames > f + 2]
     stop = int(later[0]) if len(later) else len(air)
-    need = int(OPEN_HAT * SR / HOP)
-    if stop - f < need:
-        return False  # the next hit cuts it off before we can tell: call it closed
     top = float(np.max(air[f:f + 4]))
-    return bool(np.all(air[f:f + need] > top - 15))
+    k = f + int(np.argmax(air[f:f + 4]))
+    while k < stop and air[k] > top - 15:
+        k += 1
+    seconds = (k - f) * HOP / SR
+    if k >= stop and seconds < OPEN_HAT:
+        return None
+    return seconds
+
+
+def _open_hats(hits: list[Hit], rings: list[tuple[int, float | None]]) -> None:
+    """Call the hats that ring long open. One hat sound played all through a song
+    rings about the same each time, so it gets one name: open hats are the ones
+    that ring long and stand out from the usual hat, unless the usual hat is open."""
+    heard = [seconds for _, seconds in rings if seconds is not None]
+    if not heard:
+        return
+    usual = float(np.median(heard))
+    for i, seconds in rings:
+        if seconds is None:
+            continue  # cut off before we can tell: call it closed
+        if usual >= OPEN_HAT:
+            is_open = seconds >= 0.8 * OPEN_HAT
+        else:
+            is_open = seconds >= max(OPEN_HAT, OPEN_STANDS_OUT * usual)
+        if is_open:
+            hits[i].kind = "open hat"
+
+
+def _tonal(power: np.ndarray, band: np.ndarray, f: int) -> bool:
+    """Whether the energy a hit adds between 1 and 11 kHz sits in a few pitches.
+    Only the new energy counts, so a synth already ringing doesn't make a snare tonal.
+    Snares and claps stay under about 0.18 (Logic's sample library); clicks and rims
+    go well over."""
+    now = power[band, f:f + 6].mean(axis=1)
+    before = power[band, max(0, f - 8):max(1, f - 2)].mean(axis=1)
+    new = np.clip(now - before, 0, None)
+    total = float(new.sum())
+    if total <= 0:
+        return False
+    return float(np.sort(new)[-3:].sum()) / total >= TONAL
 
 
 # --- on the grid ------------------------------------------------------------

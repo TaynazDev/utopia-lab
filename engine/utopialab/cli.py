@@ -70,6 +70,18 @@ def main(argv: list[str] | None = None) -> int:
     cook.add_argument("--out", metavar="FOLDER",
                       help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
 
+    rebuild = commands.add_parser(
+        "reaper",
+        help="rebuild a track you've analyzed as a REAPER project",
+        description="Write a REAPER project for an analyzed track: the song's tempo, the original "
+        "(muted), the stems, a MIDI track for each part and a region for each section, all lined "
+        "up on the grid. Reads the saved results; run `utopia analyze` first.",
+    )
+    rebuild.add_argument("track", help="the audio file you analyzed")
+    rebuild.add_argument("--out", metavar="FOLDER",
+                         help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
+    rebuild.add_argument("--open", action="store_true", help="open the project in REAPER")
+
     guides = commands.add_parser(
         "tutorials",
         help="list your tutorials, or show one",
@@ -107,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
             return _notes(args)
         if args.command == "recipe":
             return _recipe(args)
+        if args.command == "reaper":
+            return _reaper(args)
         if args.command == "tutorials":
             return _tutorials(args)
         if args.command == "genres":
@@ -167,6 +181,28 @@ def _recipe(args) -> int:
     if data is None:
         return 1
     print(write(data))  # written fresh, so tutorials added since the analysis are listed
+    return 0
+
+
+def _reaper(args) -> int:
+    import subprocess
+
+    from . import reaper
+
+    data = _saved(args)
+    if data is None:
+        return 1
+    folder = Path(data.pop("_folder"))
+    path = reaper.write(data, folder, Path(args.track).expanduser())
+    print(f"Saved {path}")
+    if args.open:
+        if sys.platform != "darwin":
+            print("utopia: --open works on a Mac; open the project from REAPER.", file=sys.stderr)
+            return 1
+        opened = subprocess.run(["open", "-a", "REAPER", str(path)], capture_output=True)
+        if opened.returncode != 0:
+            print("utopia: REAPER isn't installed here; open the project from REAPER.", file=sys.stderr)
+            return 1
     return 0
 
 
