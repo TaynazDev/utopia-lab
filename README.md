@@ -1,61 +1,132 @@
+**FUNCTIONALITY. PERSONALITY.**
+
+Our motto at the "team" behind utopia.lab tools.
+
+We build the functionality first and the personality after, but they must go hand in hand or we're not satisfied.
+
+---
+
 # utopia.lab
 
 **Take a track apart and learn how it was made.**
 
 **Website:** https://taynazdev.github.io/utopia-lab-site/
 
-utopia.lab is an open-source music reverse-engineering tool for producers. Drop in a song and it splits the track into its parts, reads the tempo, key, chords, drum grid and 808 line, measures the mix, and explains what it found in plain language. Then it helps you build something of your own: MIDI you can drag into your DAW, a sound recipe, and a starting-point preset for the Vital synth.
+utopia.lab is an open-source music reverse-engineering tool for producers. Give it a song and it splits the track into its parts, reads the tempo, key, chords, drum pattern and 808 line, measures the mix, and explains what it found in plain language. Then it hands you everything you need to rebuild it: MIDI for every part, the stems, a step-by-step recipe, and a ready-made project for REAPER or a drag-in folder for FL Studio.
 
-It's built for futuristic, synth-heavy and 808/bass-heavy music, the kind where you hear a sound and have no idea how it was made.
+It's built for futuristic, synth-heavy and 808-heavy music, the kind where you hear a sound and have no idea how it was made. Everything runs on your own Mac, offline.
 
-> **Status: Phase I in progress.** The analysis engine works today as a command-line tool (see [Quick start](#quick-start)). The REAPER window, the apps and the Vital presets come later. Follow the repo to watch it get built.
+> **Status: Phase I.** The engine works today as a command-line tool: everything below runs now. The Mac app, the REAPER window and the Vital presets come next. Follow the repo to watch it get built.
 
 ---
 
-## Quick start
+## Get started
 
-You need a Mac with Apple Silicon and Python 3.12 or newer (`brew install python`).
+### 1. Install it (once)
+
+You need a Mac with Apple Silicon (M1 or newer) and about 2 GB of free space. Open **Terminal** and paste these in, one block at a time.
+
+If you don't have [Homebrew](https://brew.sh) yet, install it first, then get Python 3.13 and Git:
 
 ```sh
-git clone https://github.com/TaynazDev/utopia-lab.git
-cd utopia-lab
-python3 -m venv .venv
+brew install python@3.13 git
+```
+
+Download utopia.lab and set it up (this takes a few minutes; most of it is the AI libraries):
+
+```sh
+git clone https://github.com/TaynazDev/utopia-lab.git ~/utopia-lab
+cd ~/utopia-lab
+python3.13 -m venv .venv
 .venv/bin/pip install -e .
 ```
 
-Then try it on the built-in example track, or on your own song:
+### 2. Turn it on
+
+Each time you open a new Terminal window, run this once and the `utopia` command is ready:
 
 ```sh
-.venv/bin/utopia example                  # makes example_track.wav: 140 BPM, F minor, with known answers
-.venv/bin/utopia analyze example_track.wav
-.venv/bin/utopia analyze ~/Music/my-song.mp3 --genre hiphop --sub-genre drill --style distorted
+source ~/utopia-lab/.venv/bin/activate
 ```
 
-The first analysis downloads the stem-splitting model (about 80 MB, once). After that everything runs offline, on your Mac. Results are saved to `~/Music/utopia.lab/<track name>/`:
+### 3. Try it on the example
+
+utopia.lab can make its own 30-second test beat, with known answers, so you can see it work straight away:
+
+```sh
+utopia example
+utopia analyze example_track.wav
+```
+
+It should find 140 BPM, F minor, and the 808 coming in at bar 3. The first run also downloads the stem-splitting model (about 80 MB, once). After that, everything works offline.
+
+### 4. Take apart your own song
+
+Drag a song file into Terminal after typing `utopia analyze `, or type its path:
+
+```sh
+utopia analyze ~/Music/my-song.mp3
+```
+
+WAV, MP3, FLAC, AIFF and OGG all work. It asks for the genre (say Hip-hop/Rap, then Drill, then a style like distorted), which tunes the analysis a little; press Enter to skip. A 5-minute song takes a few minutes. You get a report like this:
+
+```
+utopia.lab  ·  ETHANOL.mp3  ·  1:22
+
+GENRE   distorted
+TEMPO   120 BPM  ·  also reads as 60 or 240
+        bar 1 starts 0.00 s in  ·  100% of the hits sit on the 16th-note grid
+KEY     C♯ minor  ·  12A on the Camelot wheel  ·  fair
+808 LINE   180 notes  ·  B0 to F2 (31–87 Hz)  ·  16 slides
+
+  bar  play on   note   hold for              then
+  5    beat 1    G♯1    ½ beat (⅛ bar)
+       beat 1¼   D1     1¼ beats (5/16 bar)
+       beat 4    F1     1¼ beats (5/16 bar)   slide down to E1 on bar 6 beat 1
+  ...
+```
+
+It goes on with the drum pattern, chords, melody, sounds, mix and song sections.
+
+Everything is saved in `~/Music/utopia.lab/<song name>/`:
 
 | File | What's in it |
 |---|---|
-| `stems/` | the track split into drums, bass/808, other and vocals |
-| `808.mid`, `drums.mid`, `chords.mid`, `melody.mid`, `keys.mid` | MIDI to drag into your DAW, lined up with each other |
+| `stems/` | the song split into drums, 808/bass, music and vocals |
+| `808.mid`, `drums.mid`, `chords.mid`, `melody.mid`, `keys.mid` | MIDI for each part, lined up with each other |
 | `report.txt` | everything it found, in plain language |
 | `recipe.md` | how to make a beat like it, step by step |
 | `report.json` | the same results for other programs |
 
-Run `source .venv/bin/activate` once in a terminal window and you can type `utopia` on its own. Other commands:
+### 5. Rebuild it in your DAW
+
+```sh
+utopia reaper ~/Music/my-song.mp3 --open   # a REAPER project: tempo, stems, MIDI, sections, all lined up
+utopia fl ~/Music/my-song.mp3 --open       # a folder to drag into FL Studio, with a step-by-step guide
+```
+
+### More commands
 
 ```sh
 utopia notes my-song.mp3 --part 808   # every note, bar by bar: which beat it lands on and how long to hold it
+utopia notes my-song.mp3 --part melody
 utopia recipe my-song.mp3             # the recipe again
-utopia reaper my-song.mp3 --open      # rebuild it as a REAPER project: tempo, stems, MIDI parts, sections
 utopia tutorials                      # your own tutorials (Markdown files in ~/Music/utopia.lab/tutorials)
 utopia genres                         # the genres and styles that tune the analysis
+utopia --help                         # everything else
+```
+
+### Update it
+
+```sh
+cd ~/utopia-lab && git pull && .venv/bin/pip install -e .
 ```
 
 ---
 
 ## Contents
 
-- [Quick start](#quick-start)
+- [Get started](#get-started)
 - [Why utopia.lab](#why-utopialab)
 - [What it will do](#what-it-will-do)
 - [How it works](#how-it-works)
@@ -265,6 +336,7 @@ Real songs are harder. Known limits today:
 - [ ] Analysis runs on the device
 
 ### Future: FL Studio plugin
+- [x] A drag-in folder and guide for FL Studio (`utopia fl`)
 - [ ] utopia.lab inside FL Studio
 
 ## Tech

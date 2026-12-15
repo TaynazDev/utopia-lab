@@ -30,3 +30,11 @@ def test_lengths_in_beats():
     assert music.beats_text(1.0) == "1 beat"
     assert music.beats_text(1.5) == "1½ beats"
     assert music.beats_text(0.9) == "1 beat"
+
+
+def test_no_minus_zero_seconds():
+    from utopialab.report import _seconds
+
+    assert _seconds(-0.0) == "0.00"
+    assert _seconds(-0.004) == "0.00"
+    assert _seconds(-0.3) == "-0.30"

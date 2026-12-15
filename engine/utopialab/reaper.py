@@ -14,6 +14,7 @@ from pathlib import Path
 
 import mido
 
+from . import daw
 from .stems import LEAK
 
 TICKS = 960  # REAPER's own ticks per beat
@@ -50,24 +51,10 @@ def project_name(data: dict) -> str:
 def build(data: dict, folder: Path, track: Path | None = None) -> str:
     """The .RPP text for an analysis saved in `folder`. `track` is the original
     audio file, if it can still be found."""
-    tempo = data["tempo"]
-    bpm = float(tempo["bpm"])
-    beat = 60.0 / bpm
-    beats_per_bar = int(tempo.get("beats_per_bar") or 4)
-    bar = beat * beats_per_bar
-    origin = float(tempo.get("bar_one") or 0.0)  # song time of bar 1
+    lay = daw.layout(data)
+    bpm, beats_per_bar, bar, origin = lay.bpm, lay.beats_per_bar, lay.bar, lay.origin
+    lead, midi_start, at = lay.lead, lay.midi_start, lay.at
     duration = float(data["source"]["duration"])
-
-    midi_bar = (data.get("bass") or {}).get("midi_starts_at_bar") or 1
-    midi_start = origin + (midi_bar - 1) * bar  # song time of each MIDI file's tick 0
-    earliest = min(0.0, midi_start)
-    # Whole bars of lead-in, so nothing starts before the project does and the
-    # song's bar 1 lands on a bar line.
-    lead = max(0, math.ceil((origin - earliest) / bar - 1e-6))
-    shift = lead * bar - origin
-
-    def at(song_time: float) -> float:
-        return max(0.0, song_time + shift)
 
     out = [
         '<REAPER_PROJECT 0.1 "7.0" 0',
