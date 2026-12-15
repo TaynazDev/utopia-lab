@@ -38,6 +38,7 @@ where = ["engine"]
 [tool.setuptools.package-data]
 "utopialab.vendor.basic_pitch" = ["nmp.onnx", "LICENSE", "NOTICE"]
 "utopialab.claude_skill" = ["SKILL.md", "reference/*.md"]
+"utopialab.reaper_fx" = ["*.jsfx"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
