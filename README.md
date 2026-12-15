@@ -111,9 +111,11 @@ Everything is saved in `~/Music/utopia.lab/<song name>/`:
 ### 5. Rebuild it in your DAW
 
 ```sh
-utopia reaper ~/Music/my-song.mp3 --open   # a REAPER project: tempo, stems, MIDI, sections, all lined up
+utopia reaper ~/Music/my-song.mp3 --open   # a REAPER project: tempo, stems, MIDI with instruments, sections
 utopia fl ~/Music/my-song.mp3 --open       # a folder to drag into FL Studio, with a step-by-step guide
 ```
+
+In REAPER every MIDI part plays straight away. The 808 gets utopia.lab's own 808, set from what the analysis measured (glide, pitch drop, distortion, fade), the drums get a small utopia.lab drum synth, and the chords and melody get REAPER's ReaSynth. They're starting points: swap in your own sounds whenever you like. (`utopia reaper` copies the two utopia.lab instruments into REAPER's Effects folder, under `utopia.lab`.)
 
 ### 6. Ask Claude about it
 

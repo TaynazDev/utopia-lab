@@ -1,0 +1,72 @@
+desc:utopia.lab drums
+//tags: instrument drums synthesizer
+//author: utopia.lab (MIT)
+// A small drum synth for utopia.lab's drum MIDI (General MIDI notes):
+// kick C1 (36), snare D1 (38, also 39 and 40), closed hat F#1 (42, 44),
+// open hat A#1 (46), perc C#1 (37, and anything else). Swap in your own
+// samples when you're ready; this is so the pattern plays straight away.
+
+slider1:0<-30,6,0.5>Kick (dB)
+slider2:-3<-30,6,0.5>Snare (dB)
+slider3:-9<-30,6,0.5>Hats (dB)
+slider4:-6<-30,6,0.5>Perc (dB)
+slider5:-3<-30,6,0.5>Volume (dB)
+
+in_pin:none
+out_pin:left
+out_pin:right
+
+@init
+k_env = s_env = t_env = h_env = p_env = 0;
+k_ph = t_ph = p_ph = 0;
+k_f = 50;
+lp = 0;
+k_dec = exp(-1 / (srate * 0.30));
+k_sweep = exp(-1 / (srate * 0.03));
+s_dec = exp(-1 / (srate * 0.15));
+t_dec = exp(-1 / (srate * 0.07));
+hc_dec = exp(-1 / (srate * 0.04));
+ho_dec = exp(-1 / (srate * 0.30));
+p_dec = exp(-1 / (srate * 0.03));
+hp_a = exp(-2 * $pi * 7000 / srate);
+
+@slider
+k_v = 10 ^ (slider1 / 20);
+s_v = 10 ^ (slider2 / 20);
+h_v = 10 ^ (slider3 / 20);
+p_v = 10 ^ (slider4 / 20);
+vol = 10 ^ (slider5 / 20);
+
+@sample
+while (midirecv(ofs, m1, m2, m3)) (
+  (m1 & 0xF0) == 0x90 && m3 > 0 ? (
+    v = m3 / 127;
+    m2 == 35 || m2 == 36 ? (k_env = v; k_f = 160; k_ph = 0) :
+    m2 == 38 || m2 == 39 || m2 == 40 ? (s_env = v; t_env = v) :
+    m2 == 42 || m2 == 44 ? (h_env = v; h_dec = hc_dec) :
+    m2 == 46 ? (h_env = v; h_dec = ho_dec) :
+    (p_env = v; p_ph = 0);
+  );
+  midisend(ofs, m1, m2, m3);
+);
+// kick: a sine that sweeps down from 160 Hz to 50 Hz
+k_f = 50 + (k_f - 50) * k_sweep;
+k_ph += k_f / srate; k_ph >= 1 ? k_ph -= 1;
+k_env *= k_dec;
+kick = sin(2 * $pi * k_ph) * k_env;
+// snare: noise and a 190 Hz body
+n = rand(2) - 1;
+s_env *= s_dec; t_env *= t_dec;
+t_ph += 190 / srate; t_ph >= 1 ? t_ph -= 1;
+snare = n * s_env * 0.6 + sin(2 * $pi * t_ph) * t_env * 0.5;
+// hats: high-passed noise, short or long
+n2 = rand(2) - 1;
+lp = n2 + (lp - n2) * hp_a;
+h_env *= h_dec;
+hat = (n2 - lp) * h_env;
+// perc: a short 1.5 kHz click, like a rim
+p_ph += 1500 / srate; p_ph >= 1 ? p_ph -= 1;
+p_env *= p_dec;
+perc = sin(2 * $pi * p_ph) * p_env;
+s = (kick * k_v + snare * s_v + hat * h_v + perc * p_v) * vol;
+spl0 = spl1 = atan(s) / atan(1) * 0.7;

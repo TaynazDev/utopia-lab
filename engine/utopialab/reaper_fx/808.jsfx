@@ -1,0 +1,72 @@
+desc:utopia.lab 808
+//tags: instrument synthesizer 808 bass
+//author: utopia.lab (MIT)
+// A mono 808: a sine with glide between overlapping notes, a pitch drop on each
+// new hit, drive for distortion and a fade while the note is held. utopia.lab
+// sets these from what it measured; adjust them by ear.
+
+slider1:55<0,500,1>Glide (ms)
+slider2:0<0,24,0.5>Pitch drop (semitones)
+slider3:60<1,500,1>Pitch drop time (ms)
+slider4:0<0,100,1>Drive (%)
+slider5:3<0,60,0.5>Fade while held (dB per second)
+slider6:-6<-30,6,0.5>Volume (dB)
+
+in_pin:none
+out_pin:left
+out_pin:right
+
+@init
+held = 0;   // held[note] = when it was pressed (0 = not held)
+stamp = 0;
+cur = -1;
+gate = 0;
+env = 0;
+vel = 1;
+phase = 0;
+freq = 55;
+target = 55;
+drop = 0;
+release = exp(-1 / (srate * 0.012));
+
+@slider
+glide_c = slider1 > 0 ? exp(-1 / (srate * slider1 / 1000)) : 0;
+drop_c = exp(-1 / (srate * slider3 / 1000 / 4));
+fade = 10 ^ (-slider5 / 20 / srate);
+vol = 10 ^ (slider6 / 20);
+drive = 1 + slider4 / 100 * 15;
+
+@sample
+while (midirecv(ofs, m1, m2, m3)) (
+  st = m1 & 0xF0;
+  st == 0x90 && m3 > 0 ? (
+    stamp += 1;
+    held[m2] = stamp;
+    target = 440 * 2 ^ ((m2 - 69) / 12);
+    gate ? (
+      cur = m2;  // a new note while one is held: glide to it
+    ) : (
+      cur = m2; freq = target; drop = slider2; env = 1; vel = m3 / 127; phase = 0;
+    );
+    gate = 1;
+  ) : st == 0x80 || (st == 0x90 && m3 == 0) ? (
+    held[m2] = 0;
+    m2 == cur ? (
+      best = -1; most = 0; i = 0;
+      loop(128, held[i] > most ? (most = held[i]; best = i); i += 1);
+      best >= 0 ? (cur = best; target = 440 * 2 ^ ((best - 69) / 12)) : gate = 0;
+    );
+  ) : st == 0xB0 && (m2 == 120 || m2 == 123) ? (
+    i = 0; loop(128, held[i] = 0; i += 1);
+    gate = 0;
+  );
+  midisend(ofs, m1, m2, m3);
+);
+freq += (target - freq) * (1 - glide_c);
+drop *= drop_c;
+phase += freq * 2 ^ (drop / 12) / srate;
+phase >= 1 ? phase -= 1;
+gate ? env *= fade : env *= release;
+s = sin(2 * $pi * phase) * env * vel;
+slider4 > 0 ? s = atan(s * drive) / atan(drive);
+spl0 = spl1 = s * vol;

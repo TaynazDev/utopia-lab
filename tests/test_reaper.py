@@ -25,7 +25,8 @@ def _midi_notes(path):
     return sum(1 for t in mido.MidiFile(str(path)).tracks for m in t if m.type == "note_on" and m.velocity)
 
 
-def test_reaper_project_from_the_example(tmp_path, capsys):
+def test_reaper_project_from_the_example(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(reaper, "effects_folder", lambda: tmp_path / "Effects")  # not the real REAPER
     track = tmp_path / "example_track.wav"
     out = tmp_path / "results"
     assert main(["example", str(track)]) == 0
@@ -51,7 +52,7 @@ def test_reaper_project_from_the_example(tmp_path, capsys):
     names = [_field(t, "NAME").strip('"') for t in tracks]
     assert names[0] == "original (reference)"
     assert "stems" not in names  # analyzed without stems
-    assert names[1] == "MIDI (add your own instruments)"
+    assert names[1] == reaper.MIDI_FOLDER
     assert {"808", "drums", "chords", "melody", "all notes (music stem)"} <= set(names)
 
     original = tracks[0]
@@ -110,3 +111,40 @@ def test_stems_and_leakage(tmp_path):
 def test_reaper_needs_an_analysis(tmp_path, capsys):
     assert main(["reaper", str(tmp_path / "missing.wav"), "--out", str(tmp_path / "nothing")]) == 1
     assert "utopia analyze" in capsys.readouterr().err
+
+
+def test_every_midi_part_has_an_instrument(tmp_path, monkeypatch):
+    """MIDI tracks play straight away: our 808 and drums when they're installed,
+    REAPER's ReaSynth for the rest (and for everything when they aren't)."""
+    (tmp_path / "stems").mkdir()
+    for name in ("808.mid", "drums.mid", "chords.mid"):
+        import mido
+
+        song = mido.MidiFile(type=1, ticks_per_beat=480)
+        track = mido.MidiTrack([mido.Message("note_on", note=36, velocity=100, time=0),
+                                mido.Message("note_off", note=36, velocity=0, time=480)])
+        song.tracks.append(track)
+        song.save(str(tmp_path / name))
+    data = {
+        "source": {"file": "song.mp3", "duration": 4.0, "sample_rate": 44100},
+        "tempo": {"bpm": 120.0, "beats_per_bar": 4, "bar_one": 0.0},
+        "bass": {"midi_starts_at_bar": 1},
+        "midi_files": ["808.mid", "drums.mid", "chords.mid"],
+        "sound": {"808": {"glide_ms": 40, "harmonics_db": -12.0, "fade_db_per_s": -5.0,
+                          "pitch_drop": {"share": 0.5, "semitones": 4.0, "ms": 90}}},
+    }
+    text = reaper.build(data, tmp_path)
+    tracks = dict(zip([_field(t, "NAME").strip('"') for t in _tracks(text)], _tracks(text)))
+    assert '<JS utopia.lab/808.jsfx ""' in tracks["808"]
+    assert "40 4 90 50 5 -11 -" in tracks["808"]  # glide, drop, drop time, drive (distorted), fade, volume
+    assert '<JS utopia.lab/drums.jsfx ""' in tracks["drums"]
+    assert "ReaSynth" in tracks["chords"] and float(_field(tracks["chords"], "VOLPAN").split()[0]) < 1
+
+    plain = reaper.build(data, tmp_path, instruments=False)
+    assert "<JS" not in plain and plain.count("ReaSynth") == 3
+
+    # Installing copies the instruments into REAPER's Effects folder.
+    monkeypatch.setattr(reaper, "effects_folder", lambda: tmp_path / "Effects")
+    where = reaper.install_effects()
+    assert sorted(p.name for p in where.iterdir()) == ["808.jsfx", "drums.jsfx"]
+    assert (where / "808.jsfx").read_text().startswith("desc:utopia.lab 808")

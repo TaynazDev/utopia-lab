@@ -26,15 +26,26 @@ STEMS = {
     "other": "music (stem)",
     "vocals": "vocals (stem)",
 }
-MIDI_PARTS = {  # file: (track name, muted at first)
-    "808.mid": ("808", False),
-    "drums.mid": ("drums", False),
-    "chords.mid": ("chords", False),
-    "melody.mid": ("melody", False),
+MIDI_PARTS = {  # file: (track name, muted at first, instrument, track volume)
+    "808.mid": ("808", False, "808", 1.0),
+    "drums.mid": ("drums", False, "drums", 1.0),
+    # Stacked notes on one synth add up, so the chords sit lower.
+    "chords.mid": ("chords", False, "synth", 0.2),
+    "melody.mid": ("melody", False, "synth", 0.35),
     # Every note found in the music stem: chords and melody together. Muted, so it
     # doesn't double them, but there to copy from.
-    "keys.mid": ("all notes (music stem)", True),
+    "keys.mid": ("all notes (music stem)", True, "synth", 0.2),
 }
+MIDI_FOLDER = "MIDI (starter instruments: swap in your own)"
+EFFECTS = "utopia.lab"  # our instruments' folder in REAPER's Effects folder
+# REAPER's own ReaSynth with its default settings, as REAPER 7 saves it.
+REASYNTH = [
+    '<VST "VSTi: ReaSynth (Cockos)" reasynth.vst.dylib 0 "" 1919251321<5653547265737972656173796E746800> ""',
+    "  eXNlcu9e7f4AAAAAAgAAAAEAAAAAAAAAAgAAAAAAAABEAAAAAAAAAAAAEAA=",
+    "  776t3g3wrd6mm8Q7F7fROgAAAAAAAAAAAAAAAM5NAD/pZ4g9AAAAAAAAAD8AAIA/AACAPwAAAD8AAAAAAAAAAAAAAAA=",
+    "  AAAQAAAA",
+    ">",
+]
 COLOURS = {  # the app's palette: graphite, with the purple accent for the parts you play
     "original": (92, 94, 102),
     "stem": (120, 124, 136),
@@ -48,9 +59,11 @@ def project_name(data: dict) -> str:
     return f"{stem} (utopia.lab).RPP"
 
 
-def build(data: dict, folder: Path, track: Path | None = None) -> str:
+def build(data: dict, folder: Path, track: Path | None = None, instruments: bool = True) -> str:
     """The .RPP text for an analysis saved in `folder`. `track` is the original
-    audio file, if it can still be found."""
+    audio file, if it can still be found. `instruments` puts utopia.lab's 808
+    and drum instruments on those tracks (they must be installed in REAPER);
+    the other parts always get REAPER's ReaSynth, so every part plays."""
     lay = daw.layout(data)
     bpm, beats_per_bar, bar, origin = lay.bpm, lay.beats_per_bar, lay.bar, lay.origin
     lead, midi_start, at = lay.lead, lay.midi_start, lay.at
@@ -94,18 +107,82 @@ def build(data: dict, folder: Path, track: Path | None = None) -> str:
     parts = [(name, *MIDI_PARTS[name]) for name in MIDI_PARTS
              if name in (data.get("midi_files") or []) and (folder / name).is_file()]
     if parts:
-        out += _folder_start("MIDI (add your own instruments)", COLOURS["folder"])
-        for i, (file, label, muted) in enumerate(parts):
+        out += _folder_start(MIDI_FOLDER, COLOURS["folder"])
+        for i, (file, label, muted, kind, volume) in enumerate(parts):
+            fx = _instrument(kind, data, instruments)
             out += _midi_track(label, folder / file, at(midi_start), bpm, beats_per_bar,
-                               COLOURS["midi"], muted, last=i == len(parts) - 1)
+                               COLOURS["midi"], muted, last=i == len(parts) - 1, fx=fx, volume=volume)
     out.append(">")
     return "\n".join(out) + "\n"
 
 
 def write(data: dict, folder: Path, track: Path | None = None) -> Path:
     path = folder / project_name(data)
-    path.write_text(build(data, folder, track))
+    path.write_text(build(data, folder, track, instruments=install_effects() is not None))
     return path
+
+
+def effects_folder() -> Path | None:
+    """REAPER's Effects folder, where JS instruments live, if REAPER is set up here."""
+    import os
+    import sys
+
+    if sys.platform == "darwin":
+        home = Path.home() / "Library" / "Application Support" / "REAPER"
+    elif sys.platform == "win32":
+        home = Path(os.environ.get("APPDATA", "")) / "REAPER"
+    else:
+        home = Path.home() / ".config" / "REAPER"
+    return home / "Effects" if home.is_dir() else None
+
+
+def install_effects() -> Path | None:
+    """Copy utopia.lab's instruments into REAPER's Effects folder (kept up to date
+    each time). Returns where they went, or None if REAPER isn't set up here."""
+    from importlib import resources
+
+    effects = effects_folder()
+    if effects is None:
+        return None
+    target = effects / EFFECTS
+    target.mkdir(parents=True, exist_ok=True)
+    for name in ("808.jsfx", "drums.jsfx"):
+        text = resources.files("utopialab.reaper_fx").joinpath(name).read_text(encoding="utf-8")
+        (target / name).write_text(text, encoding="utf-8")
+    return target
+
+
+def eight08_settings(data: dict) -> list[float]:
+    """The utopia.lab 808's sliders from what the analysis measured: glide (ms),
+    pitch drop (semitones), its time (ms), drive (%), fade (dB/s), volume (dB)."""
+    from .sound import distortion_word
+
+    c = (data.get("sound") or {}).get("808") or {}
+    glide = c.get("glide_ms") or 55
+    drop = c.get("pitch_drop") or {}
+    use_drop = (drop.get("share") or 0) >= 0.3
+    drive = {"clean (almost a pure sine)": 0, "warm (light saturation)": 20, "distorted": 50,
+             "heavily distorted (fuzz or hard clipping)": 85}.get(distortion_word(c.get("harmonics_db")), 0)
+    fade = -(c.get("fade_db_per_s") or -3)
+    return [glide, drop.get("semitones", 0) if use_drop else 0, drop.get("ms", 60) if use_drop else 60,
+            drive, max(0.0, min(60.0, fade)), -11]
+
+
+def _instrument(kind: str, data: dict, ours: bool) -> list[str]:
+    """The instrument for a MIDI track, as REAPER's FX chain lines."""
+    if kind == "808" and ours:
+        block = _js("808.jsfx", eight08_settings(data))
+    elif kind == "drums" and ours:
+        block = _js("drums.jsfx", [0, -3, -9, -6, -8])
+    else:
+        block = REASYNTH
+    return ["    <FXCHAIN", "      SHOW 0", "      LASTSEL 0", "      DOCKED 0", "      BYPASS 0 0 0",
+            *[f"      {line}" for line in block], "      FLOATPOS 0 0 0 0", "      WAK 0 0", "    >"]
+
+
+def _js(name: str, sliders: list[float]) -> list[str]:
+    values = [_num(float(v)) for v in sliders] + ["-"] * (64 - len(sliders))
+    return [f'<JS {EFFECTS}/{name} ""', "  " + " ".join(values), ">"]
 
 
 def _audio_track(name, file, position, length, colour, muted=False, last=None) -> list[str]:
@@ -124,12 +201,14 @@ def _audio_track(name, file, position, length, colour, muted=False, last=None) -
     ]
 
 
-def _midi_track(name, file: Path, position, bpm, beats_per_bar, colour, muted, last) -> list[str]:
+def _midi_track(name, file: Path, position, bpm, beats_per_bar, colour, muted, last,
+                fx: list[str] | None = None, volume: float = 1.0) -> list[str]:
     events, end = _events(file)
     bar_ticks = TICKS * beats_per_bar
     end = max(bar_ticks, math.ceil(end / bar_ticks) * bar_ticks)  # a whole number of bars
     lines = [
-        *_track_head(name, colour, muted, last),
+        *_track_head(name, colour, muted, last, volume=volume),
+        *(fx or []),
         "    <ITEM",
         f"      POSITION {_num(position)}",
         f"      LENGTH {_num(end / TICKS * 60.0 / bpm)}",
@@ -173,7 +252,7 @@ def _folder_start(name, colour) -> list[str]:
     return [*_track_head(name, colour, False, None, bus="1 1"), "  >"]
 
 
-def _track_head(name, colour, muted, last, bus=None) -> list[str]:
+def _track_head(name, colour, muted, last, bus=None, volume: float = 1.0) -> list[str]:
     if bus is None:
         bus = "2 -1" if last else "0 0"  # the last track in a folder closes it
     r, g, b = colour
@@ -183,7 +262,7 @@ def _track_head(name, colour, muted, last, bus=None) -> list[str]:
         f"    PEAKCOL {0x1000000 | r | (g << 8) | (b << 16)}",
         f"    MUTESOLO {1 if muted else 0} 0 0",
         f"    ISBUS {bus}",
-        "    VOLPAN 1 0 -1 -1 1",
+        f"    VOLPAN {_num(volume)} 0 -1 -1 1",
     ]
 
 
