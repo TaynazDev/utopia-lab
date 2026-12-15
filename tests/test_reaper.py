@@ -148,3 +148,31 @@ def test_every_midi_part_has_an_instrument(tmp_path, monkeypatch):
     where = reaper.install_effects()
     assert sorted(p.name for p in where.iterdir()) == ["808.jsfx", "drums.jsfx"]
     assert (where / "808.jsfx").read_text().startswith("desc:utopia.lab 808")
+
+
+def test_drum_pieces_and_extra_stems_get_tracks(tmp_path):
+    """Guitar and piano stems join the stems folder; drum pieces get a folder of their own, muted."""
+    (tmp_path / "stems" / "drums").mkdir(parents=True)
+    silence = np.zeros((44100, 2), dtype=np.float32)
+    names = ("drums", "bass", "other", "piano")
+    for name in names:
+        sf.write(tmp_path / "stems" / f"{name}.wav", silence, 44100)
+    for name in ("kick", "hats"):
+        sf.write(tmp_path / "stems" / "drums" / f"{name}.wav", silence, 44100)
+    data = {
+        "source": {"file": "song.mp3", "duration": 1.0, "sample_rate": 44100},
+        "tempo": {"bpm": 120.0, "beats_per_bar": 4, "bar_one": 0.0},
+        "stems": {"files": {n: f"stems/{n}.wav" for n in names},
+                  "share": {"drums": 0.3, "bass": 0.5, "other": 0.1, "piano": 0.1},
+                  "drum_pieces": {"files": {"kick": "stems/drums/kick.wav", "hats": "stems/drums/hats.wav",
+                                            "snare": "stems/drums/snare.wav"}}},  # no snare file: no track
+        "bass": {"midi_starts_at_bar": 1},
+        "arrangement": [],
+        "midi_files": [],
+    }
+    tracks = _tracks(reaper.build(data, tmp_path))
+    names_found = [_field(t, "NAME").strip('"') for t in tracks]
+    assert names_found == ["stems", "drums (stem)", "808 / bass (stem)", "music (stem)", "piano (stem)",
+                           reaper.DRUM_FOLDER, "kick (drum piece)", "hats (drum piece)"]
+    assert all(_field(t, "MUTESOLO").startswith("1") for t in tracks[-2:])
+    assert _field(tracks[-1], "ISBUS") == "2 -1"

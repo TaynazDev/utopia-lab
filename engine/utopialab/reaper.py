@@ -24,8 +24,11 @@ STEMS = {
     "drums": "drums (stem)",
     "bass": "808 / bass (stem)",
     "other": "music (stem)",
+    "guitar": "guitar (stem)",
+    "piano": "piano (stem)",
     "vocals": "vocals (stem)",
 }
+DRUM_FOLDER = "drum pieces (muted: solo one to hear it)"
 MIDI_PARTS = {  # file: (track name, muted at first, instrument, track volume)
     "808.mid": ("808", False, "808", 1.0),
     "drums.mid": ("drums", False, "drums", 1.0),
@@ -103,6 +106,15 @@ def build(data: dict, folder: Path, track: Path | None = None, instruments: bool
         for i, name in enumerate(stem_names):
             out += _audio_track(STEMS[name], files[name], at(0.0), duration, COLOURS["stem"],
                                 last=i == len(stem_names) - 1)
+
+    pieces = [(name, file) for name, file in ((stems.get("drum_pieces") or {}).get("files") or {}).items()
+              if (folder / file).is_file()]
+    if pieces:
+        # Muted at first: together they're the drum stem again, so they'd play the drums twice.
+        out += _folder_start(DRUM_FOLDER, COLOURS["folder"])
+        for i, (name, file) in enumerate(pieces):
+            out += _audio_track(f"{name} (drum piece)", file, at(0.0), duration, COLOURS["stem"],
+                                muted=True, last=i == len(pieces) - 1)
 
     parts = [(name, *MIDI_PARTS[name]) for name in MIDI_PARTS
              if name in (data.get("midi_files") or []) and (folder / name).is_file()]

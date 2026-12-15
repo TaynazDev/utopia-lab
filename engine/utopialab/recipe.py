@@ -81,15 +81,43 @@ def _name(sections: list[dict]) -> None:
 
 
 def write(report: dict) -> str:
-    """The recipe as Markdown."""
+    """The recipe as Markdown: a step-by-step lesson a beginner can follow."""
     src, tempo, key = report["source"], report["tempo"], report["key"]
     title = src["file"].rsplit(".", 1)[0]
     flats = music.uses_flats(key["pitch_class"], key["mode"])
     scale = [music.note_name(60 + (key["pitch_class"] + step) % 12, flats)[:-1]
              for step in music.SCALES[key["mode"]]]
+    stems = report.get("stems") or {}
+    pieces = sorted(((stems.get("drum_pieces") or {}).get("files") or {}))
     out = [f"# How to make a beat like {title}", "",
            "Made by utopia.lab from its analysis. Use it to learn the techniques and build your own beat, "
-           "not to copy this one.", ""]
+           "not to copy this one.", "",
+           "Each step says **what** you're making, **why** it matters, **how** to do it, and how to "
+           "**check** it. Words in *italics* are explained in the glossary at the end. You don't need to "
+           "do it all at once: steps 1 to 4 already give you a loop that sounds like the track.", ""]
+
+    # Before you start
+    files = [name for name in ("808.mid", "drums.mid", "chords.mid", "melody.mid", "keys.mid")
+             if name in (report.get("midi_files") or [])]
+    out += ["## Before you start", "",
+            "**What you need:** a *DAW* (any music program: FL Studio, REAPER, Ableton, Logic, GarageBand or "
+            "Soundtrap all work), an *808* sound, a drum kit and one or two synth sounds. Free ones are fine.", "",
+            "**What utopia.lab made for you,** in the same folder as this recipe:", ""]
+    describe = {"808.mid": "the 808 line, note for note", "drums.mid": "every drum hit",
+                "chords.mid": "the chords, as simple block chords", "melody.mid": "the top melody line",
+                "keys.mid": "every note the melody instruments play"}
+    out += [f"- **{name}**: {describe[name]}." for name in files]
+    if stems.get("files"):
+        out.append("- **stems/**: the song split into its parts (drums, 808, music, vocals). Play one on its own "
+                   "to hear exactly what that part does.")
+    if pieces:
+        out.append(f"- **stems/drums/**: the drums split further, one file per drum ({', '.join(pieces)}).")
+    out += ["",
+            "**How to use a MIDI file:** a *MIDI* file holds notes, not sound. Drag it onto an instrument "
+            "track in your DAW and that instrument plays the notes. If the notes land in the wrong place, "
+            "drag the clip so it starts at bar 1.", "",
+            "**Shortcut:** `utopia reaper` builds a ready-made REAPER project from all of this, and `utopia fl` "
+            "makes a folder laid out for FL Studio, with a step-by-step guide.", ""]
     number = iter(range(1, 20))
 
     def heading(text: str) -> None:
@@ -104,19 +132,28 @@ def write(report: dict) -> str:
         lo, hi = genre["tempo_range"]
         usual = f" {genre['sub']} is usually {lo}–{hi} BPM."
     heading("Set up the project")
-    out += [f"- **Tempo:** {tempo['bpm']:g} BPM, 4/4"
+    out += ["**What:** the tempo (how fast) and the key (which notes sound right together). "
+            "**Why:** set them first and every MIDI file and loop you add will line up and sound in tune.", "",
+            f"- **Tempo:** {tempo['bpm']:g} *BPM*, 4/4"
             + (f" (it also works as {' or '.join(f'{a:g}' for a in tempo['also_reads_as'])} BPM)"
                if tempo["also_reads_as"] else "") + "." + usual,
-            f"- **Key:** {key['name']} ({key['camelot']} on the Camelot wheel). The notes that fit: "
+            f"- **Key:** {key['name']} ({key['camelot']} on the *Camelot wheel*). The notes that fit: "
             f"{' '.join(scale)}."]
     if swing is not None:
         feel = "straight" if swing < 53 else "a light shuffle" if swing < 58 else "a heavy shuffle"
-        out.append(f"- **Swing:** about {swing:g}% ({feel}). Set your project or drum swing to match.")
-    out.append("")
+        out.append(f"- **Swing:** about {swing:g}% ({feel}). Set your project or drum *swing* to match.")
+    out += ["", "**How:**", "",
+            f"1. Type {tempo['bpm']:g} into your DAW's tempo box (usually at the top of the screen).",
+            "2. Leave the time signature at 4/4: four beats in each bar.",
+            f"3. Write the key somewhere you'll see it. When you write notes, stick to {' '.join(scale)} "
+            "and they'll fit.", "",
+            "**Check:** press play with the metronome on. It should feel as fast as the original. If it feels "
+            "twice as fast or slow, use one of the other tempos above.", ""]
 
     # The style
     if choice:
         heading(f"The style: {choice.label()}")
+        out += ["**What:** the habits of this style: the sounds and tricks that make a beat sound like it.", ""]
         out += [f"- {tip}" for tip in choice.tips()] or [
             f"- utopia.lab has no notes on {choice.label()} yet: run `utopia genres` to see the ones it knows."]
         found = tutorials.matching(choice.words())
@@ -134,6 +171,8 @@ def write(report: dict) -> str:
     drums = report.get("drums")
     if drums and drums.get("hits"):
         heading("Drums")
+        out += ["**What:** the beat's rhythm: the kick (the low thump), the snare or clap (the crack), and the "
+                "hi-hats (the ticking on top). **Why:** the drums set the groove everything else sits on.", ""]
         if drums.get("rough"):
             out += ["(Rough: this was analysed without stems, so some hits below are really the 808 or "
                     "other instruments. Analyse it with stems for a clean pattern.)", ""]
@@ -141,11 +180,15 @@ def write(report: dict) -> str:
         out += [""] if drums.get("check") else []
         patterns = drums.get("patterns") or []
         if patterns:
+            out += ["**How to read the grid:** each row is one drum. Each row is one bar, cut into 16 steps "
+                    "(the numbers are the 4 beats). Put a hit wherever you see a letter, and leave the dots "
+                    "empty. This is exactly how a *step sequencer* works, so you can copy it straight in.", ""]
             rows, used = patterns[0]["rows"], patterns[0]["bars"]
             out += [f"The main pattern, used in {len(used)} bar{'s' if len(used) != 1 else ''} "
                     f"(bars {_ranges(used)}):", "", "```", f"{'':8}1 . . . 2 . . . 3 . . . 4 . . ."]
             out += [f"{name:8}{cells}" for name, cells in rows.items()]
-            out += ["```", "", "x = hit, X = accent, o = open hat, r = roll or off-grid hit.", ""]
+            out += ["```", "", "x = hit, X = accent (hit harder: a higher *velocity*), o = open hat, "
+                    "r = roll or off-grid hit.", ""]
         if len(patterns) > 1:
             rows, used = patterns[1]["rows"], patterns[1]["bars"]
             out += [f"The second pattern (bar{'s' if len(used) != 1 else ''} {_ranges(used)}):", "", "```",
@@ -156,21 +199,33 @@ def write(report: dict) -> str:
         if rolls:
             kinds = Counter(r["speed"] for r in rolls)
             out.append(f"- **Hi-hat rolls:** {len(rolls)}, mostly {kinds.most_common(1)[0][0]} rolls. "
-                       "Add them at the end of a bar or before the snare to keep the hats moving.")
+                       "A *roll* is a burst of fast hats. Add them at the end of a bar or before the snare to "
+                       "keep the hats moving.")
         counts = drums.get("counts") or {}
         out.append("- **Kit:** " + ", ".join(f"{n} {k}{'s' if n != 1 else ''}" for k, n in counts.items()) + ".")
-        out.append("- Drag **drums.mid** into your DAW and put your own kit on it "
-                   "(kick on C1, snare D1, closed hat F♯1, open hat A♯1, perc C♯1).")
-        out.append("")
+        out += ["", "**How:**", "",
+                "1. Make a drum track and load a kit: one kick, one snare or clap, one closed and one open hi-hat.",
+                "2. Either copy the grid above into your step sequencer, or drag **drums.mid** onto the kit. "
+                "It uses the standard drum notes: kick on C1, snare D1, closed hat F♯1, open hat A♯1, "
+                "perc C♯1, tom B1, cymbal C♯2. If a drum plays the wrong sound, move its notes to the key "
+                "your kit uses for that drum.",
+                "3. Loop the bar and pick sounds by ear: try a few kicks until one sits well with the others."]
+        if pieces:
+            out.append("4. Not sure what a drum sounds like? Play its file in stems/drums/ on its own.")
+        out += ["", "**Check:** play your loop next to stems/drums.wav. The hits should land in the same places.",
+                ""]
 
     # 808
     line = report.get("bass") or {}
     if line.get("notes"):
         heading("The 808")
+        out += ["**What:** the *808* is the deep bass that plays notes, the low end most trap, drill and rap beats "
+                "are built on. **Why:** it carries the beat's weight and its melody in the low end.", ""]
         loop = _main_808_bar(line["notes"])
         if loop:
             bar, notes = loop
-            out += [f"The 808 pattern that repeats most (first heard in bar {bar}):", ""]
+            out += [f"The 808 pattern that repeats most (first heard in bar {bar}). \"Beat 1½\" means halfway "
+                    "between beat 1 and beat 2:", ""]
             out += [f"- beat {_beat_text(n['where'])}: **{n['note']}**, hold {music.beats_text(n['beats'])}"
                     + "".join(f", slide to {s['note']}" for s in n["slides"]) for n in notes]
             out.append("")
@@ -179,18 +234,29 @@ def write(report: dict) -> str:
             out += ["How the 808 sounds:", ""] + [f"- {c}" for c in clues] + [""]
         tips = [t for t in line.get("tips", []) if not t.startswith("Stems were skipped")]
         out += [f"- {t}" for t in tips]
-        out += ["- Drag **808.mid** into your DAW and put your 808 on it.", ""]
+        out += ["", "**How:**", "",
+                "1. Make an instrument track with an 808: a sampler with an 808 sample, or an 808 synth.",
+                "2. Set it to *mono*, so only one note plays at a time; that's what lets notes *glide* into each "
+                "other.",
+                "3. Drag **808.mid** onto it, or type in the pattern above.",
+                "4. Shape the sound with the notes under \"How the 808 sounds\".", "",
+                "**Check:** play it with stems/bass.wav. Same notes, same slides? Then turn the 808 up until it's "
+                "as heavy as the original.", ""]
 
     # Chords and melody
     chords = report.get("chords")
     tune = report.get("melody")
     if chords or tune:
         heading("Chords and melody")
+        out += ["**What:** the *chords* are notes played together that set the mood; the *melody* is the tune "
+                "on top. **Why:** they're what people hum, and they give the beat its feeling.", ""]
         if chords and chords.get("progression"):
             prog = chords["progression"]
             out.append(f"- **Progression:** {' | '.join(p['name'] for p in prog)}  "
                        f"({' – '.join(p['roman'] for p in prog)})"
                        + (f", repeating every {chords['loop_bars']} bars." if chords.get("loop_bars") else "."))
+            out.append("- The *Roman numerals* say where each chord sits in the key, so you can play the same "
+                       "progression in any key.")
             if chords.get("outlined"):
                 out.append(f"- {OUTLINED} Use them as a guide for your own lines, or play them as "
                            "chords if you want a fuller sound.")
@@ -198,34 +264,80 @@ def write(report: dict) -> str:
                        "or play them with your own rhythm.")
         if tune and tune.get("notes"):
             first = tune["notes"][:12]
-            out.append("- **Melody starts:** " + " ".join(n["note"] for n in first) + " …")
+            out.append("- **Melody starts:** " + " ".join(n["note"] for n in first) + " … (the number is the "
+                       "*octave*: C4 is middle C).")
             out.append("- Drag **melody.mid** in for the top line, and **keys.mid** for everything the "
                        "melody instruments play.")
         clues = ((report.get("sound") or {}).get("synths") or {}).get("notes") or []
-        out += [f"- {c}" for c in clues] + [""]
+        out += [f"- {c}" for c in clues]
+        out += ["", "**How:**", "",
+                "1. Make an instrument track with a synth or keys sound (a pluck, bell or pad is a good start).",
+                "2. Drag **chords.mid** onto it and listen. Then try **melody.mid** on a second sound.",
+                "3. Change a few notes, using only the notes of the key from step 1, until it feels like yours.", "",
+                "**Check:** play it with stems/other.wav. The mood should match, even if your notes are different.",
+                ""]
 
     # Arrangement
     parts = report.get("arrangement") or []
     if parts:
         heading("Arrangement")
+        out += ["**What:** the order of the song's sections: which parts play when. **Why:** a beat that changes "
+                "keeps the listener (and the rapper) interested. A *bar* is 4 beats.", ""]
         for s in parts:
             first, last = s["bars"]
             span = f"Bar {first}" if first == last else f"Bars {first}–{last}"
             out.append(f"- **{span}:** {s['name']} ({', '.join(s['parts']) or 'nothing'})")
-        out.append("")
+        out += ["", "**How:** copy your loop along the timeline to the last bar above, then delete or mute "
+                "parts so each section has only the parts listed for it. Bring parts in and take them out on "
+                "the first beat of a bar.", ""]
 
     # Mix
     mix = report.get("mix")
     if mix:
         heading("Mix")
-        out += [f"- {n}" for n in mix.get("notes", [])] + [""]
+        out += ["**What:** balancing the parts and setting the final loudness. **Why:** a good mix lets every "
+                "part be heard and makes the beat hit as hard as the original.", ""]
+        out += [f"- {n}" for n in mix.get("notes", [])]
+        out += ["", "**How:**", "",
+                "1. Balance first: start with the 808 and kick, then bring up the rest until everything is heard.",
+                "2. Keep the 808 and kick in *mono*.",
+                "3. On the master, put a *limiter* last, with its ceiling at -1 dB, and turn it up until the beat "
+                "is about as loud as the original (*LUFS* above).", "",
+                "**Check:** switch between your beat and the original at the same volume. Which parts are louder "
+                "or quieter in yours?", ""]
 
     heading("Make it yours")
     out += ["- Keep the tempo, key and 808 sound, but write your own chord progression from the notes above.",
             "- Move one or two kicks in the drum pattern, or change where the hat rolls go.",
             "- Swap the melody instrument for one of your own sounds, then change a few notes.",
             "- Build your own arrangement: where the drums drop out, where the 808 comes in.", ""]
+
+    out += ["## Glossary", ""] + [f"- **{word}:** {meaning}" for word, meaning in GLOSSARY] + [""]
     return "\n".join(out)
+
+
+GLOSSARY = [
+    ("808", "a deep, booming bass sound that plays notes, named after the Roland TR-808 drum machine."),
+    ("bar", "a group of 4 beats. Songs are counted in bars."),
+    ("BPM", "beats per minute: how fast the song is."),
+    ("Camelot wheel", "a way of numbering keys so DJs and producers can see which keys go together."),
+    ("chord", "two or more notes played together."),
+    ("DAW", "digital audio workstation: the program you make music in."),
+    ("glide", "a slide from one note to the next (also called portamento)."),
+    ("LUFS", "how loud a song sounds overall. Higher numbers (closer to 0) are louder."),
+    ("limiter", "an effect that stops the sound going over a set level, so you can make it louder "
+                "without it distorting."),
+    ("melody", "the tune: the notes you'd hum."),
+    ("MIDI", "notes stored as data (which note, when, how long, how hard), with no sound of its own."),
+    ("mono", "one channel, the same in both speakers. For an instrument, also: one note at a time."),
+    ("octave", "the jump from one note to the next note with the same name, like C3 to C4."),
+    ("roll", "a fast burst of hits, usually hi-hats."),
+    ("Roman numerals", "chords named by their place in the key (I is the first, IV the fourth), so a "
+                       "progression works in any key."),
+    ("step sequencer", "a grid where you click to place drum hits, like FL Studio's channel rack."),
+    ("swing", "pushing every second hit a little late, so the beat shuffles instead of marching."),
+    ("velocity", "how hard a note or hit is played: louder, and often brighter."),
+]
 
 
 def _ranges(bars: list[int]) -> str:

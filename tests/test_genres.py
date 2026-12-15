@@ -128,3 +128,18 @@ def test_analyze_with_a_genre_saves_it(tmp_path, capsys):
     assert main(args + ["--genre", "none"]) == 0
     assert "GENRE" not in capsys.readouterr().out
     assert json.loads((out / "report.json").read_text())["genre"]["sub"] is None
+
+
+def test_recipe_explains_itself_for_beginners(tmp_path, monkeypatch):
+    from utopialab import pipeline
+
+    monkeypatch.setattr(pipeline, "RESULTS", tmp_path)
+    report = {"source": {"file": "song.wav"}, "tempo": {"bpm": 140, "also_reads_as": []},
+              "key": {"name": "A minor", "camelot": "8A", "pitch_class": 9, "mode": "minor"},
+              "midi_files": ["808.mid"], "stems": {"files": {"drums": "stems/drums.wav"},
+                                                   "drum_pieces": {"files": {"kick": "stems/drums/kick.wav"}}}}
+    text = recipe.write(report)
+    assert text.index("## Before you start") < text.index("## 1. Set up the project")
+    assert "**808.mid**: the 808 line" in text and "stems/drums/" in text
+    assert "Type 140 into your DAW's tempo box" in text and "**Check:**" in text
+    assert "## Glossary" in text and "- **BPM:** beats per minute" in text
