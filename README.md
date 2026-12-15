@@ -49,6 +49,16 @@ Each time you open a new Terminal window, run this once and the `utopia` command
 source ~/utopia-lab/.venv/bin/activate
 ```
 
+Type `utopia` on its own to see the home screen with every command.
+
+utopia.lab glows violet by default. To change the accent light, set `UTOPIA_ACCENT` to `ultraviolet`, `orchid`, `magenta`, `blue`, `mint`, `amber` or any hex colour (add it to `~/.zshrc` to keep it):
+
+```sh
+export UTOPIA_ACCENT=orchid
+```
+
+Colour turns itself off when the output goes to a file or another program, and whenever `NO_COLOR` is set.
+
 ### 3. Try it on the example
 
 utopia.lab can make its own 30-second test beat, with known answers, so you can see it work straight away:
