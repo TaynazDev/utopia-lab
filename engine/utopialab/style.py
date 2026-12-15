@@ -103,7 +103,7 @@ def ink(stream=None) -> Ink:
 # --- painting text ------------------------------------------------------------
 
 HEADING = re.compile(r"^((?=[A-Z0-9 ]*[A-Z])[A-Z0-9]+(?: [A-Z0-9]+)*)(?=\s{2,}|$)")  # TEMPO, 808 LINE
-COMMAND = re.compile(r"(utopia (?:analyze|notes|recipe|reaper|fl|tutorials|genres|example)\b.*?)(?=\s{2,}|$)")
+COMMAND = re.compile(r"(utopia (?:analyze|notes|recipe|reaper|fl|claude|skill|tutorials|genres|example)\b.*?)(?=\s{2,}|$)")
 PATH = re.compile(r"(~/[^\s]+(?: [^\s/]+/?)*|/Users/[^\s]+)")
 DRUM_ROW = re.compile(r"^(\s+)(kick|snare|hat|perc)(\s+)([xXor. ]+)$")
 CAUTION = re.compile(r"^\s+(Distortion|Rough|Stems were skipped|Check|Under half)")

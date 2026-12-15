@@ -97,6 +97,27 @@ def main(argv: list[str] | None = None) -> int:
                         help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
     folder.add_argument("--open", action="store_true", help="show the folder in Finder")
 
+    talk = commands.add_parser(
+        "claude",
+        help="write a breakdown of a track to give to Claude",
+        description="Write a utopia.lab breakdown: one Markdown file with everything the analysis "
+        "found (every 808 and melody note, the drums bar by bar, chords, sound, mix, sections and the "
+        "recipe). Drag it into a chat in the Claude app and ask how to rebuild the track. Install the "
+        "utopia.lab skill once (utopia skill) so Claude knows the format. Reads the saved results; "
+        "run `utopia analyze` first.",
+    )
+    talk.add_argument("track", help="the audio file you analyzed")
+    talk.add_argument("--out", metavar="FOLDER",
+                      help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
+    talk.add_argument("--open", action="store_true", help="also open the Claude app (or claude.ai)")
+
+    commands.add_parser(
+        "skill",
+        help="make the utopia.lab skill to add to Claude",
+        description="Package the utopia.lab skill as a .zip to upload to the Claude app, once. "
+        "With it, Claude knows how to read utopia.lab breakdowns and coach you through a rebuild.",
+    )
+
     guides = commands.add_parser(
         "tutorials",
         help="list your tutorials, or show one",
@@ -135,6 +156,10 @@ def main(argv: list[str] | None = None) -> int:
             return _notes(args)
         if args.command == "recipe":
             return _recipe(args)
+        if args.command == "claude":
+            return _claude(args)
+        if args.command == "skill":
+            return _skill()
         if args.command == "fl":
             return _fl(args)
         if args.command == "reaper":
@@ -272,6 +297,54 @@ def _fl(args) -> int:
     print(paint(f"  Start with: {out / 'How to rebuild it in FL Studio.txt'}"))
     if args.open and sys.platform == "darwin":
         subprocess.run(["open", str(out)], capture_output=True)
+    return 0
+
+
+def _claude(args) -> int:
+    import subprocess
+
+    from . import breakdown, skill
+
+    data = _saved(args)
+    if data is None:
+        return 1
+    folder = Path(data.pop("_folder"))
+    path = breakdown.write(data, folder)
+    _done(f"Saved {path}")
+    out = ink()
+    zipped = skill.default_path()
+    steps = [
+        ("Add the skill to Claude, once:", f"utopia skill   (then upload {zipped.name})" if not zipped.exists()
+         else f"upload {zipped}   (skip if you already have)"),
+        ("Start a chat and drag the breakdown in:", path.name),
+        ("Ask anything, like:", "\"How was this made? Walk me through rebuilding it in FL Studio.\""),
+    ]
+    print()
+    for i, (what, detail) in enumerate(steps, 1):
+        print(f"  {out.accent(str(i))}  {paint(what, out)}  {out.dim(detail) if out.on else detail}")
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-R", str(path)], capture_output=True)  # show it in Finder, ready to drag
+        if args.open:
+            opened = subprocess.run(["open", "-a", "Claude"], capture_output=True)
+            if opened.returncode != 0:
+                subprocess.run(["open", "https://claude.ai/new"], capture_output=True)
+    return 0
+
+
+def _skill() -> int:
+    from . import skill
+
+    path = skill.package()
+    _done(f"Saved {path}")
+    out = ink()
+    print()
+    print(paint("  Add it to Claude, once:", out))
+    for i, step in enumerate(skill.INSTALL_STEPS, 1):
+        print(f"  {out.accent(str(i))}  {step}")
+    if sys.platform == "darwin":
+        import subprocess
+
+        subprocess.run(["open", "-R", str(path)], capture_output=True)
     return 0
 
 
