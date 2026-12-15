@@ -46,6 +46,7 @@ Run `source .venv/bin/activate` once in a terminal window and you can type `utop
 ```sh
 utopia notes my-song.mp3 --part 808   # every note, bar by bar: which beat it lands on and how long to hold it
 utopia recipe my-song.mp3             # the recipe again
+utopia reaper my-song.mp3 --open      # rebuild it as a REAPER project: tempo, stems, MIDI parts, sections
 utopia tutorials                      # your own tutorials (Markdown files in ~/Music/utopia.lab/tutorials)
 utopia genres                         # the genres and styles that tune the analysis
 ```
@@ -249,6 +250,7 @@ Real songs are harder. Known limits today:
 
 ### Phase II: REAPER window & Vital presets
 - [ ] utopia.lab window inside REAPER
+- [x] Rebuild an analyzed track as a REAPER project (`utopia reaper`)
 - [ ] Drag stems and MIDI into the project
 - [ ] Vital preset generator
 

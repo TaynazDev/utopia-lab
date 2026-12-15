@@ -1,5 +1,6 @@
 """Drums, chords, melody, mix and sound clues, checked against the example track."""
 
+import librosa
 import numpy as np
 import pytest
 from scipy import signal
@@ -107,3 +108,44 @@ def test_stacked_notes_tell_chords_from_lines():
     assert harmony.stacked(line) == 0.0
     assert harmony.stacked(pad) > 0.8
     assert harmony.stacked([]) == 0.0
+
+
+def _burst(sr, seconds, make):
+    t = np.arange(int(seconds * sr)) / sr
+    return (make(t) * np.exp(-t * 40)).astype(np.float32)
+
+
+def _on_beats(sound, sr, bpm=120, bars=4):
+    beat = 60 / bpm
+    y = np.zeros(int((bars * 4 * beat + 1) * sr), dtype=np.float32)
+    for i in range(bars * 4):
+        start = int((0.5 + i * beat) * sr)
+        y[start:start + len(sound)] += sound
+    return y
+
+
+def test_metronome_clicks_are_percussion_not_snares():
+    """A pitched click on every beat (a metronome, a rim) isn't a snare; a noise
+    burst in the same place is."""
+    sr = 22050
+    rng = np.random.default_rng(0)
+    click = _burst(sr, 0.08, lambda t: 0.6 * np.sin(2 * np.pi * 1400 * t) + 0.3 * np.sin(2 * np.pi * 2800 * t))
+    noise = _burst(sr, 0.15, lambda t: 0.6 * rng.standard_normal(len(t)))
+    clicks = drums.counts(drums.find(_on_beats(click, sr), sr))
+    assert "snare" not in clicks and clicks.get("perc", 0) >= 14
+    snares = drums.counts(drums.find(_on_beats(noise, sr), sr))
+    assert snares.get("snare", 0) >= 14
+
+
+def test_one_hat_gets_one_name():
+    """The same hat on every eighth note is called the same thing every time."""
+    sr = 22050
+    rng = np.random.default_rng(1)
+    hat = librosa.effects.preemphasis(rng.standard_normal(int(0.2 * sr)).astype(np.float32), coef=0.99)
+    hat = (hat / np.max(np.abs(hat)) * np.exp(-np.arange(len(hat)) / sr * 30)).astype(np.float32)
+    y = np.zeros(int(5 * sr), dtype=np.float32)
+    for i in range(16):
+        start = int((0.5 + i * 0.25) * sr)
+        y[start:start + len(hat)] += hat * 0.5
+    kinds = {h.kind for h in drums.find(y, sr) if h.kind in ("hat", "open hat")}
+    assert len(kinds) == 1
