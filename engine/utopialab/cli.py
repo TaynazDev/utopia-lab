@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import warnings
 from pathlib import Path
 
 from . import __version__
+from .style import Steps, banner, ink, markdown, paint
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,7 +122,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.command is None:
-        parser.print_help()
+        if not _home_screen():
+            parser.print_help()
         return 0
     # librosa and friends warn about things that don't matter here.
     warnings.filterwarnings("ignore", category=UserWarning)
@@ -141,16 +144,49 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "genres":
             from .genres import listing
 
-            print(listing())
+            print(paint(listing()))
             return 0
         return _analyze(args)
     except KeyboardInterrupt:
-        print("\nStopped.", file=sys.stderr)
+        print("\n" + ink(sys.stderr).warn("Stopped."), file=sys.stderr)
         return 130
 
 
-def _say(message: str) -> None:
-    print(f"  {message}", file=sys.stderr, flush=True)
+def _error(message: str) -> None:
+    out = ink(sys.stderr)
+    print(out.warn("✗ ") + out.bold("utopia: ") + paint(message, out), file=sys.stderr)
+
+
+def _done(message: str) -> None:
+    out = ink()
+    print(out.good("✓ ") + paint(message, out))
+
+
+def _home_screen() -> bool:
+    """What `utopia` on its own shows in a terminal: the name and the commands."""
+    out = ink()
+    if not out.on:
+        return False
+    rows = [
+        ("analyze TRACK", "take a track apart: tempo, key, 808, drums, chords, melody, mix"),
+        ("notes TRACK", "every note, bar by bar  (--part 808 or melody)"),
+        ("recipe TRACK", "how to make a beat like it, step by step"),
+        ("reaper TRACK", "rebuild it as a REAPER project  (--open)"),
+        ("fl TRACK", "a folder to drag into FL Studio  (--open)"),
+        ("tutorials", "your own tutorials"),
+        ("genres", "the genres and styles that tune the analysis"),
+        ("example", "make a 30-second example track to try it on"),
+    ]
+    print(banner(f"v{__version__}", ["Take a track apart and learn how it was made."], out))
+    print()
+    for name, what in rows:
+        print(f"  {out.accent('utopia')} {out.bold(f'{name:14}')} {out.dim(what)}")
+    print()
+    print(f"  {out.dim('Start here:')}  {out.accent('utopia example')}  {out.dim('then')}  "
+          f"{out.accent('utopia analyze example_track.wav')}")
+    print(f"  {out.dim('More:')}  {out.accent('utopia COMMAND --help')}  "
+          f"{out.dim('·  accent colour: UTOPIA_ACCENT=orchid (or violet, ultraviolet, magenta, blue, mint, amber, #hex)')}")
+    return True
 
 
 def _saved(args) -> dict | None:
@@ -159,8 +195,7 @@ def _saved(args) -> dict | None:
     folder = Path(args.out).expanduser() if args.out else results_folder(Path(args.track).expanduser())
     saved = folder / "report.json"
     if not saved.is_file():
-        print(f"utopia: no results for this track yet. Run:  utopia analyze \"{args.track}\"",
-              file=sys.stderr)
+        _error(f"no results for this track yet. Run:  utopia analyze \"{args.track}\"")
         return None
     data = json.loads(saved.read_text())
     data["_folder"] = str(folder)
@@ -180,12 +215,14 @@ def _notes(args) -> int:
         found = data["bass"]["notes"]
         label, missing = "808", "No 808 or bass line was found in this track."
     if not found:
-        print(missing)
+        print(paint(missing))
         return 0
     tempo = data["tempo"]["bpm"]
-    print(f"{label} notes  ·  {data['source']['file']}  ·  {tempo:g} BPM  ·  {data['key']['name']}  ·  "
-          f"{len(found)} notes\n")
-    print("\n".join(note_sheet(by_bar(found))))
+    out = ink()
+    print(out.head(f"✶ {label} notes") + paint(f"  ·  {data['source']['file']}  ·  {tempo:g} BPM  ·  {data['key']['name']}  ·  "
+          f"{len(found)} notes\n", out) if out.on else f"{label} notes  ·  {data['source']['file']}  ·  "
+          f"{tempo:g} BPM  ·  {data['key']['name']}  ·  {len(found)} notes\n")
+    print(paint("\n".join(note_sheet(by_bar(found))), out))
     return 0
 
 
@@ -195,7 +232,7 @@ def _recipe(args) -> int:
     data = _saved(args)
     if data is None:
         return 1
-    print(write(data))  # written fresh, so tutorials added since the analysis are listed
+    print(markdown(write(data)))  # written fresh, so tutorials added since the analysis are listed
     return 0
 
 
@@ -209,14 +246,14 @@ def _reaper(args) -> int:
         return 1
     folder = Path(data.pop("_folder"))
     path = reaper.write(data, folder, Path(args.track).expanduser())
-    print(f"Saved {path}")
+    _done(f"Saved {path}")
     if args.open:
         if sys.platform != "darwin":
-            print("utopia: --open works on a Mac; open the project from REAPER.", file=sys.stderr)
+            _error("--open works on a Mac; open the project from REAPER.")
             return 1
         opened = subprocess.run(["open", "-a", "REAPER", str(path)], capture_output=True)
         if opened.returncode != 0:
-            print("utopia: REAPER isn't installed here; open the project from REAPER.", file=sys.stderr)
+            _error("REAPER isn't installed here; open the project from REAPER.")
             return 1
     return 0
 
@@ -231,8 +268,8 @@ def _fl(args) -> int:
         return 1
     folder = Path(data.pop("_folder"))
     out = fl.write(data, folder, Path(args.track).expanduser())
-    print(f"Saved {out}")
-    print(f"Start with: {out / 'How to rebuild it in FL Studio.txt'}")
+    _done(f"Saved {out}")
+    print(paint(f"  Start with: {out / 'How to rebuild it in FL Studio.txt'}"))
     if args.open and sys.platform == "darwin":
         subprocess.run(["open", str(out)], capture_output=True)
     return 0
@@ -244,19 +281,19 @@ def _tutorials(args) -> int:
     if not args.name:
         found = listing()
         if not found:
-            print(f"No tutorials yet. Save them as Markdown (.md) files in {folder()}")
+            print(paint(f"No tutorials yet. Save them as Markdown (.md) files in {folder()}"))
             return 0
-        print(f"Tutorials in {folder()}:\n")
+        out = ink()
+        print(out.head("✶ Tutorials") + paint(f"  in {folder()}\n", out))
         for path, title in found:
-            print(f"  {path.stem:28} {title}")
-        print("\nShow one with:  utopia tutorials NAME")
+            print(f"  {out.bold(f'{path.stem:28}')} {out.dim(title)}")
+        print(paint("\nShow one with:  utopia tutorials NAME", out))
         return 0
     path = find(args.name)
     if path is None:
-        print(f"utopia: no tutorial matches \"{args.name}\". Run `utopia tutorials` to see them all.",
-              file=sys.stderr)
+        _error(f"no tutorial matches \"{args.name}\". Run `utopia tutorials` to see them all.")
         return 1
-    print(path.read_text())
+    print(markdown(path.read_text()))
     return 0
 
 
@@ -264,22 +301,37 @@ def _analyze(args) -> int:
     from .audio import AudioError
     from .pipeline import analyze
 
-    genre = _genre(args)
+    steps = Steps()
+    track = Path(args.track).expanduser()
+    if steps.live and track.is_file():
+        print(banner(track.name, ["Taking it apart. A 5-minute song takes a few minutes."], steps.out),
+              file=sys.stderr)
+    genre = _genre(args, steps)
     started = time.time()
     try:
         extra = {"passes": max(1, args.passes)} if args.passes else {}
         data, text, _ = analyze(args.track, args.out, use_stems=not args.no_stems, fresh=args.fresh,
-                                model=args.model, device=args.device, genre=genre, say=_say, **extra)
+                                model=args.model, device=args.device, genre=genre, say=steps, **extra)
     except AudioError as err:
-        print(f"utopia: {err}", file=sys.stderr)
+        steps.finish(failed=True)
+        _error(str(err))
         return 1
-    _say(f"done in {time.time() - started:.0f} s")
+    except BaseException:
+        steps.finish(failed=True)
+        raise
+    steps.finish()
+    took = time.time() - started
+    if steps.live:
+        print(f"  {steps.out.good('✓')} {steps.out.bold('done')} {steps.out.dim(f'in {took:.0f} s')}",
+              file=sys.stderr)
+    else:
+        steps(f"done in {took:.0f} s")
     print()
-    print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else text, end="")
+    print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else paint(text), end="")
     return 0
 
 
-def _genre(args):
+def _genre(args, steps=None):
     """The genre from the flags, or saved last time, or asked for in the terminal."""
     from . import genres
     from .pipeline import results_folder, saved_genre
@@ -293,11 +345,31 @@ def _genre(args):
     saved = None if args.ask else saved_genre(folder)
     if saved is not None:
         if saved:
-            _say(f"genre: {saved.label()} (saved last time; change it with --ask)")
+            (steps.note if steps else print)(f"genre: {saved.label()} (saved last time; change it with --ask)")
         return saved
     if args.ask or sys.stdin.isatty():
-        return genres.ask()  # skipping it is saved too, so it's asked only once per track
+        return genres.ask(write=_asker())  # skipping it is saved too, so it's asked only once per track
     return None
+
+
+def _asker():
+    """The genre questions, in colour when the terminal has it."""
+    out = ink(sys.stderr)
+
+    def write(text: str, end: str = "\n") -> None:
+        if out.on:
+            if text == "> ":
+                text = out.accent("❯ ")
+            elif text.strip().endswith(":") and not text.startswith(" "):
+                text = re.sub(r"(\S[^:]*:)", lambda m: out.head(m.group(1)), text, count=1)
+            elif re.match(r"^\s+\d", text):
+                text = re.sub(r"(\d+)", lambda m: out.accent(m.group(1)), text)
+                text = re.sub(r"(\d+–\d+ BPM)", lambda m: out.dim(m.group(1)), text)
+            else:
+                text = paint(text, out)
+        print(text, end=end, file=sys.stderr, flush=True)
+
+    return write
 
 
 def _example(path: Path) -> int:
@@ -308,7 +380,7 @@ def _example(path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     example.save(track, path)
     seconds = track.mix.shape[1] / track.sr
-    print(f"Saved {path} ({clock(seconds)}).")
-    print(f"It's {track.bpm:.0f} BPM in {track.key}, and the 808 comes in at bar {track.first_808_bar}.")
-    print(f"Try it:  utopia analyze {path}")
+    _done(f"Saved {path} ({clock(seconds)}).")
+    print(paint(f"  It's {track.bpm:.0f} BPM in {track.key}, and the 808 comes in at bar {track.first_808_bar}."))
+    print(paint(f"  Try it:  utopia analyze {path}"))
     return 0
