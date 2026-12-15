@@ -1,8 +1,12 @@
-"""Stem separation with Demucs (MIT licence, from Meta AI).
+"""Stem separation: a song into drums, bass, other and vocals, plus guitar and piano when they play.
 
-Splits a song into drums, bass, other and vocals. On Apple Silicon it runs on the
-GPU through PyTorch's MPS backend. The model (about 80 MB) downloads from Hugging
-Face the first time; after that it loads from the saved copy without going online.
+The default is Demucs (MIT licence, from Meta AI). BS-Roformer SW (see
+nets/run.py, --model bs-roformer-sw) beat it on every stem of a clean test song,
+but on ETHANOL it filed the distorted kick with the 808, so Demucs stays the
+default until a wider comparison picks the best model for each stem.
+
+On Apple Silicon both run on the GPU through PyTorch's MPS backend. Each model
+downloads once; after that everything runs offline.
 """
 
 from __future__ import annotations
@@ -17,7 +21,9 @@ import numpy as np
 from .audio import Audio, load, save_wav
 
 NAMES = ("drums", "bass", "other", "vocals")
+EXTRA = ("guitar", "piano")  # BS-Roformer SW's extra stems: kept when they hold a part, else folded into other
 DEFAULT_MODEL = "htdemucs"
+FALLBACK_MODEL = "htdemucs"
 # How many times the track is split, each time nudged a little in time, and the
 # results averaged. Measured on the test tracks: 2 or more finds more hi-hats and
 # fewer fake hits than 1. 4 takes about 1.3 minutes for a 5-minute song.
@@ -36,8 +42,23 @@ def pick_device(choice: str = "auto") -> str:
     return "cpu"
 
 
+def is_net(model: str) -> bool:
+    """Whether `model` is one of ours (nets/run.py) rather than a Demucs model."""
+    from .nets import run
+
+    return model in run.MODELS
+
+
+def downloaded(model: str) -> bool:
+    if is_net(model):
+        from .nets import run
+
+        return run.downloaded(model)
+    return _downloaded(model)
+
+
 def _downloaded(model: str) -> bool:
-    """Whether every file of the model is already in the Hugging Face cache."""
+    """Whether every file of the Demucs model is already in the Hugging Face cache."""
     try:
         import yaml
         from demucs.hf import DEFAULT_NAMESPACE, hf_repo_name
@@ -92,6 +113,8 @@ def separate(
     passes: int = PASSES,
 ) -> dict[str, Audio]:
     """Split `audio` into stems. Returns {name: Audio} at the model's sample rate."""
+    if is_net(model):
+        return _separate_net(audio, model, pick_device(device))
     # A few operations aren't on Apple's GPU yet; let PyTorch run those on the CPU.
     os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     import torch
@@ -119,6 +142,35 @@ def separate(
     }
 
 
+def _separate_net(audio: Audio, model: str, device: str) -> dict[str, Audio]:
+    from .nets import run
+
+    samples = audio.samples
+    if samples.shape[0] == 1:
+        samples = np.repeat(samples, 2, axis=0)
+    elif samples.shape[0] > 2:
+        samples = samples[:2]
+    if audio.sr != run.SR:
+        import librosa
+
+        samples = librosa.resample(samples, orig_sr=audio.sr, target_sr=run.SR, axis=1)
+    net = run.load(model, device)
+    raw = run.separate(net, model, samples, device)
+    parts = {name: Audio(y.astype(np.float32), run.SR) for name, y in raw.items()}
+    # Guitar and piano get stems of their own only when they really play; otherwise
+    # what little they caught belongs with the rest of the music.
+    share = energy_share(parts)
+    for name in EXTRA:
+        if name in parts and share.get(name, 0.0) < LEAK:
+            parts["other"] = Audio(parts["other"].samples + parts.pop(name).samples, run.SR)
+    return parts
+
+
+def music(parts: dict[str, Audio], sr: int | None = None) -> np.ndarray:
+    """All the pitched music that isn't bass or vocals, mixed to mono: other, guitar and piano."""
+    return sum(parts[name].mono(sr) for name in ("other", *EXTRA) if name in parts)
+
+
 def save(stems: dict[str, Audio], folder: Path) -> float:
     """Write each stem as a 24-bit WAV.
 
@@ -129,6 +181,9 @@ def save(stems: dict[str, Audio], folder: Path) -> float:
     gain = 1.0 if peak <= 0.999 else 0.999 / peak
     for name, a in stems.items():
         save_wav(folder / f"{name}.wav", a.samples * gain, a.sr)
+    for name in EXTRA:  # left from an earlier split where that part played
+        if name not in stems and (folder / f"{name}.wav").exists():
+            (folder / f"{name}.wav").unlink()
     return float(20 * np.log10(gain))
 
 
@@ -137,6 +192,7 @@ def load_saved(folder: Path) -> dict[str, Audio] | None:
     paths = {name: folder / f"{name}.wav" for name in NAMES}
     if not all(p.is_file() for p in paths.values()):
         return None
+    paths |= {name: folder / f"{name}.wav" for name in EXTRA if (folder / f"{name}.wav").is_file()}
     return {name: load(p) for name, p in paths.items()}
 
 
@@ -144,7 +200,7 @@ def energy_share(stems: dict[str, Audio]) -> dict[str, float]:
     """How much of the track's energy is in each stem, as fractions that add to 1."""
     energy = {name: float(np.mean(np.square(a.samples, dtype=np.float64))) for name, a in stems.items()}
     total = sum(energy.values()) or 1.0
-    return {name: energy[name] / total for name in NAMES if name in energy}
+    return {name: energy[name] / total for name in (*NAMES, *EXTRA) if name in energy}
 
 
 # A stem with less of the track's energy than this holds only leakage from the

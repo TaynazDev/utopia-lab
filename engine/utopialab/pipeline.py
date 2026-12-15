@@ -9,14 +9,20 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 
-from . import (bass, drums, genres, harmony, key as keys, midi, mix, recipe, report, sound,
+from . import (bass, drumparts, drums, genres, harmony, key as keys, midi, mix, recipe, report, sound,
                stems as stem_split, tempo)
 from .audio import fingerprint, load
 
 RESULTS = Path.home() / "Music" / "utopia.lab"
 # Saved stems are reused only if they were made the same way. Version 2: MP3s
-# are decoded gaplessly, so older stems of MP3s sit 25 ms late.
-STEMS_VERSION = 2
+# are decoded gaplessly, so older stems of MP3s sit 25 ms late. Version 3: the
+# drum stem is split into kit pieces too.
+STEMS_VERSION = 3
+# Read each drum's hits from its own piece of the drum stem (drumparts.read)?
+# On clean beats with known hits it's far better for hats and snares, but on
+# ETHANOL's distorted drums it invents hundreds of snares and cymbals. Off until
+# it holds up on distorted songs too; the pieces are still saved as tracks.
+HITS_FROM_PIECES = False
 
 
 def results_folder(track: Path) -> Path:
@@ -50,18 +56,26 @@ def analyze(
 
     parts = None
     stems_info = None
+    reused = False
     if use_stems:
+        if stem_split.is_net(model):
+            passes = 1  # our models split once; Demucs averages several nudged passes
         parts = None if fresh else _saved_stems(folder, sha, model, passes)
+        reused = parts is not None
         if parts is not None:
             say("splitting stems: using the ones saved last time")
             gain_db = 0.0
         else:
-            times = f", {passes} passes" if passes > 1 else ""
-            if stem_split._downloaded(model):
-                say(f"splitting stems with Demucs ({model}{times})")
+            model = _ready(model, say)
+            if not stem_split.is_net(model):
+                times = f", {passes} passes" if passes > 1 else ""
+                if stem_split._downloaded(model):
+                    say(f"splitting stems with Demucs ({model}{times})")
+                else:
+                    say(f"splitting stems with Demucs ({model}{times}). Downloading the model first "
+                        "(about 80 MB, once).")
             else:
-                say(f"splitting stems with Demucs ({model}{times}). Downloading the model first "
-                    "(about 80 MB, once).")
+                say(f"splitting stems with {model}")
             started = time.time()
             parts = stem_split.separate(audio, model=model, device=device, passes=passes)
             gain_db = stem_split.save(parts, folder / "stems")
@@ -80,7 +94,7 @@ def analyze(
         rhythm = parts["drums"].mono(tempo.SR)
         if _rms(rhythm) < 0.05 * _rms(whole):  # hardly any drums: read the beat from everything
             rhythm = whole
-        harmonic = parts["other"].mono(tempo.SR)
+        harmonic = stem_split.music(parts, tempo.SR)
         low_end = parts["bass"].mono(bass.SR)
         melodic = harmonic + parts["bass"].mono(keys.SR)
         drum_signal = parts["drums"].mono(drums.SR)
@@ -111,7 +125,15 @@ def analyze(
     key = keys.detect(melodic, bass_weights=bass.pitch_class_weights(notes),
                       lean="minor" if genre and genre.minor_because else None)
     say("finding the drum hits")
-    hits = drums.find(drum_signal, drums.SR, mixed=parts is None) if "drums" in playing else []
+    pieces = _drum_pieces(parts, folder, device, fresh=not reused, say=say) \
+        if parts is not None and "drums" in playing else {}
+    if pieces:
+        stems_info["drum_pieces"] = {"model": "drumsep",
+                                     "files": {name: f"stems/drums/{name}.wav" for name in pieces}}
+    if pieces and HITS_FROM_PIECES:
+        pieces, hits = drumparts.read(pieces)
+    else:
+        hits = drums.find(drum_signal, drums.SR, mixed=parts is None) if "drums" in playing else []
     placed = drums.placed(hits, grid)
     say("reading the chords and melody")
     played = harmony.transcribe(harmonic, tempo.SR) if "other" in playing else []
@@ -122,7 +144,8 @@ def analyze(
     sound_info = {}
     if parts is not None:
         sound_info["808"] = sound.eight08(parts["bass"].samples, parts["bass"].sr, notes)
-        sound_info["synths"] = sound.synths(parts["other"].samples, parts["other"].sr, played)
+        music_part = parts["other"].samples + sum(parts[n].samples for n in stem_split.EXTRA if n in parts)
+        sound_info["synths"] = sound.synths(music_part, parts["other"].sr, played)
     arrangement = recipe.sections(parts, grid, audio.duration) if parts is not None else []
 
     # Every MIDI file starts on the same bar, so they line up when dropped in together.
@@ -194,6 +217,48 @@ def analyze(
     (folder / "report.txt").write_text(report.render(data, folder, full=True))
     (folder / "recipe.md").write_text(recipe.write(data))
     return data, text, folder
+
+
+def _ready(model: str, say) -> str:
+    """The model to split with: `model`, downloaded first if needed. If it can't
+    be downloaded (no internet), Demucs instead, if that's saved."""
+    if not stem_split.is_net(model) or stem_split.downloaded(model):
+        return model
+    from .nets import run
+
+    size = run.MODELS[model].size / 1e6
+    say(f"downloading {model} first (about {size:.0f} MB, once; it picks up where it stopped if interrupted)")
+    try:
+        run.download(model)
+        return model
+    except OSError as e:
+        say(f"couldn't download {model} ({e}); splitting with Demucs ({stem_split.FALLBACK_MODEL}) instead")
+        return stem_split.FALLBACK_MODEL
+
+
+def _drum_pieces(parts: dict, folder: Path, device: str, fresh: bool, say) -> dict:
+    """The drum stem split into kit pieces, saved in stems/drums/. Reuses the saved
+    ones when the stems were reused. Empty if DrumSep can't be downloaded."""
+    from .audio import load as load_audio, save_wav
+    from .nets import run
+
+    saved = folder / "stems" / "drums"
+    if not fresh and saved.is_dir() and any(saved.glob("*.wav")):
+        return {p.stem: load_audio(p) for p in sorted(saved.glob("*.wav"))}
+    if not run.downloaded("drumsep"):
+        say(f"downloading drumsep first (about {run.MODELS['drumsep'].size / 1e6:.0f} MB, once)")
+        try:
+            run.download("drumsep")
+        except OSError as e:
+            say(f"couldn't download drumsep ({e}); reading the drums from the whole drum stem instead")
+            return {}
+    say("splitting the drums into kick, snare, toms, hats and cymbals")
+    pieces = drumparts.split(parts["drums"], stem_split.pick_device(device))
+    for old in saved.glob("*.wav") if saved.is_dir() else []:
+        old.unlink()
+    for name, a in pieces.items():
+        save_wav(saved / f"{name}.wav", a.samples, a.sr)
+    return pieces
 
 
 def _genre_info(genre: genres.Choice | None, grid, key) -> dict | None:

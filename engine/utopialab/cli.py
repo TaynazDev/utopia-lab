@@ -37,7 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("--fresh", action="store_true",
                          help="split the stems again, even if they were saved last time")
     analyze.add_argument("--model", default="htdemucs",
-                         help="Demucs model: htdemucs (default) or htdemucs_ft (better, about 4x slower)")
+                         help="stem model: htdemucs (default), htdemucs_ft (better, about 4x slower) or "
+                              "bs-roformer-sw (6 stems, 700 MB download once; can mistake a distorted kick for 808)")
     analyze.add_argument("--device", default="auto", choices=["auto", "mps", "cpu", "cuda"],
                          help="where stem splitting runs (default: the Mac's GPU if it has one)")
     analyze.add_argument("--passes", type=int, default=None, metavar="N",

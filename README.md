@@ -102,7 +102,8 @@ Everything is saved in `~/Music/utopia.lab/<song name>/`:
 
 | File | What's in it |
 |---|---|
-| `stems/` | the song split into drums, 808/bass, music and vocals |
+| `stems/` | the song split into drums, 808/bass, music and vocals (plus guitar and piano with `--model bs-roformer-sw`) |
+| `stems/drums/` | the drums split further: kick, snare, toms, hats and cymbals, one file each |
 | `808.mid`, `drums.mid`, `chords.mid`, `melody.mid`, `keys.mid` | MIDI for each part, lined up with each other |
 | `report.txt` | everything it found, in plain language |
 | `recipe.md` | how to make a beat like it, step by step |
@@ -367,7 +368,8 @@ Real songs are harder. Known limits today:
 | Part | Used |
 |---|---|
 | Analysis engine | Python 3.12+ |
-| Stem separation | [Demucs](https://github.com/adefossez/demucs) (htdemucs), on the Mac's GPU |
+| Stem separation | [Demucs](https://github.com/adefossez/demucs) (htdemucs) by default; BS-Roformer SW with `--model bs-roformer-sw` (6 stems). Both on the Mac's GPU |
+| Drum pieces | MDX23C DrumSep by aufr33 and jarredou: the drum stem into kick, snare, toms, hats and cymbals |
 | Tempo, bars, key, drums, 808 line | utopia.lab's own methods, on top of [librosa](https://librosa.org) |
 | Chord and melody notes | [Basic Pitch](https://github.com/spotify/basic-pitch), bundled and run with ONNX Runtime |
 | Loudness | [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (ITU-R BS.1770 / LUFS) |
@@ -376,13 +378,16 @@ Real songs are harder. Known limits today:
 | Apps *(planned)* | SwiftUI for Mac, iPhone and iPad, with Core ML versions of the models |
 | Online help *(planned)* | Claude via the Anthropic API (optional) |
 
-Every part is under a licence that allows commercial use (MIT, BSD, ISC or Apache-2.0), so utopia.lab can stay MIT and ship in app stores. Essentia (AGPL) and madmom (its models are non-commercial) are left out for that reason.
+All of utopia.lab's code, and every library it uses, is under a licence that allows commercial use (MIT, BSD, ISC or Apache-2.0). The two newest models are the exception: the weights of BS-Roformer SW and MDX23C DrumSep come from the community (via [audio-separator](https://github.com/nomadkaraoke/python-audio-separator)) with no written licence. They were picked because they separate best, and utopia.lab downloads them on first use rather than shipping them. Their network code (in `engine/utopialab/nets/`) is MIT. Until their licences are clear, a build for an app store would leave them out and use Demucs.
+
+**Which model, and why:** on a test song with known parts, BS-Roformer SW beat Demucs on every stem (drums 21.4 vs 17.2 dB, 808 34.0 vs 31.3, music 15.8 vs 11.8). But on ETHANOL, a heavily distorted track, it put the kick in with the 808, so Demucs stays the default until a wider test picks the best model for each stem. On beats built from Logic's drum kits, DrumSep split kick and hats far better than our own method, so it splits the drums.
 
 ## Project layout
 
 ```
 utopia-lab/
 ├── engine/utopialab/   # the analysis engine and the `utopia` command
+│   ├── nets/           # separation networks (BS-Roformer, MDX23C) and the code that runs them
 │   └── vendor/         # bundled third-party code (Basic Pitch, with its licence)
 ├── tests/              # tests against tracks with known answers
 ├── presets/            # (planned) Vital preset writer and templates
@@ -426,6 +431,7 @@ utopia.lab is built in public and contributions are welcome once Phase I starts 
 utopia.lab stands on these open-source projects:
 
 - [Demucs](https://github.com/adefossez/demucs) by Alexandre Défossez and Meta AI (MIT) for stem separation
+- BS-Roformer SW (by jarredou) and MDX23C DrumSep (by aufr33 and jarredou), with network code from [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (MIT), [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) (MIT) and [ZFTurbo's Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) (MIT)
 - [Basic Pitch](https://github.com/spotify/basic-pitch) by Spotify (Apache-2.0) for note transcription. Its model and decoding code are bundled in `engine/utopialab/vendor/basic_pitch`, with its licence and notice, trimmed to run with ONNX Runtime
 - [librosa](https://librosa.org) (ISC), [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (MIT), [mido](https://github.com/mido/mido) (MIT), [ONNX Runtime](https://onnxruntime.ai) (MIT), [NumPy](https://numpy.org) and [SciPy](https://scipy.org) (BSD), [PyTorch](https://pytorch.org) (BSD) and [soundfile](https://github.com/bastibe/python-soundfile) (BSD)
 

@@ -28,9 +28,9 @@ TONAL = 0.22  # share of a hit's new 1-11 kHz energy in its 3 strongest bins: mo
 LATENCY = 0.012  # the spectrogram hears a hit this much before it lands
 KICK_ATTACK = 3  # frames (17 ms): a kick climbs RISE_DB in this long; 808 leakage in a stem swells slower
 
-KINDS = ("kick", "snare", "hat", "open hat", "perc")
-GENERAL_MIDI = {"kick": 36, "snare": 38, "hat": 42, "open hat": 46, "perc": 37}
-SYMBOL = {"kick": "x", "snare": "x", "hat": "x", "open hat": "o", "perc": "x"}
+KINDS = ("kick", "snare", "hat", "open hat", "perc", "tom", "cymbal")
+GENERAL_MIDI = {"kick": 36, "snare": 38, "hat": 42, "open hat": 46, "perc": 37, "tom": 47, "cymbal": 49}
+SYMBOL = {"kick": "x", "snare": "x", "hat": "x", "open hat": "o", "perc": "x", "tom": "x", "cymbal": "x"}
 
 
 @dataclass
@@ -232,7 +232,7 @@ def grid_rows(placed_hits: list[dict], bar: int) -> dict[str, str]:
             mark = "X"
         if cells[h["step"]] in (".", "x") or mark == "r":
             cells[h["step"]] = mark
-    order = ["kick", "snare", "hat", "perc"]
+    order = ["kick", "snare", "hat", "perc", "tom", "cymbal"]
     return {name: " ".join(rows[name]) for name in order if name in rows}
 
 

@@ -14,36 +14,72 @@ from pathlib import Path
 
 TEMPLATE = """# Title: what this teaches (for example, "Dark drill type beat")
 
-Where it's from: the video, the lesson or your own notes.
+Where it's from: the video, the lesson or your own notes. Say what's missing (settings only shown
+on screen, say), so whoever follows it knows what to fill in by ear.
 
-## The setup
-- Tempo:
+**How to read this:** each step says what to do, why, and how to check it. Mark anything that's
+your own general advice, not from the source, with *(general how-to)*. Put new words in the
+glossary at the end.
+
+## The idea in one minute
+- What makes this style sound like itself, in 3 or 4 short points:
+
+## Before you start
+- DAW:
+- Sounds (drums, 808, synths, effects):
+- Effects:
+- Reference song to compare against:
+
+## 1. Set up the project
+- Tempo (BPM):
 - Key and scale:
 - Swing:
 
-## Drums
-- Kick:
-- Snare or clap:
-- Hats and rolls:
+**Check:** how should it feel with just the metronome?
 
-## 808
-- Sound (distortion, layers, pitch drop, glide):
-- Pattern:
+## 2. Drums
+**Why:** what the drums do in this style.
 
-## Chords and melody
-- Progression:
-- Sounds:
+1. Kick:
+2. Snare or clap:
+3. Hats and rolls:
+4. Processing (clipper, EQ, distortion):
 
-## Arrangement
-- Intro, drop, switch-ups, outro:
+**Check:** what should the drums sound like on their own?
 
-## Mix
-- Loudness, effects, width:
+## 3. The 808
+1. Sound (distortion, layers, pitch drop, glide):
+2. Pattern:
 
-## Steps
+**Check:**
+
+## 4. Chords and melody
+1. Progression:
+2. Sounds:
+3. Tricks (layers, octaves, shorter notes):
+
+**Check:**
+
+## 5. Arrangement
+1. Intro:
+2. Verse or main part (how many bars):
+3. Switch-ups and transitions:
+4. Outro:
+
+## 6. Mix
+1. Loudness:
+2. Effects:
+3. Width:
+
+**Check:** compare with the reference song at the same volume.
+
+## Steps (quick version)
 1.
 2.
 3.
+
+## Glossary
+- **word:** what it means, in plain words.
 """
 
 
