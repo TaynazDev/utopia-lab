@@ -115,6 +115,17 @@ utopia reaper ~/Music/my-song.mp3 --open   # a REAPER project: tempo, stems, MID
 utopia fl ~/Music/my-song.mp3 --open       # a folder to drag into FL Studio, with a step-by-step guide
 ```
 
+### 6. Ask Claude about it
+
+utopia.lab writes everything it found into one file in its own format, a **utopia.lab breakdown**, and comes with a skill that teaches Claude how to read it. No API key needed: it works in the Claude app.
+
+```sh
+utopia skill                          # once: makes utopia-lab-skill.zip to add to Claude
+utopia claude ~/Music/my-song.mp3     # writes "my-song (utopia.lab breakdown).md" and shows it in Finder
+```
+
+Add the skill in the Claude app under Settings › Capabilities › Skills (it needs code execution turned on). Then drag the breakdown into a chat and ask something like *"How was this made? Walk me through rebuilding it in FL Studio."* Claude quotes the real notes and patterns, tells you which parts to check by ear, and coaches you one step at a time.
+
 ### More commands
 
 ```sh
