@@ -14,7 +14,7 @@ from . import genres, music, tutorials
 from .report import OUTLINED
 from .stems import LEAK, energy_share
 
-PART_NAMES = {"drums": "drums", "bass": "808", "other": "melody", "vocals": "vocals"}
+PART_NAMES = {"drums": "drums", "bass": "808", "other": "synths", "vocals": "vocals"}
 
 
 def sections(parts: dict, grid, duration: float) -> list[dict]:
@@ -97,18 +97,23 @@ def write(report: dict) -> str:
            "do it all at once: steps 1 to 4 already give you a loop that sounds like the track.", ""]
 
     # Before you start
-    files = [name for name in ("808.mid", "drums.mid", "chords.mid", "melody.mid", "keys.mid")
+    files = [name for name in ("808.mid", "drums.mid", "chords.mid", "melody.mid", "keys.mid",
+                               "guitar.mid", "piano.mid", "vocals.mid")
              if name in (report.get("midi_files") or [])]
     out += ["## Before you start", "",
             "**What you need:** a *DAW* (any music program: FL Studio, REAPER, Ableton, Logic, GarageBand or "
             "Soundtrap all work), an *808* sound, a drum kit and one or two synth sounds. Free ones are fine.", "",
             "**What utopia.lab made for you,** in the same folder as this recipe:", ""]
-    describe = {"808.mid": "the 808 line, note for note", "drums.mid": "every drum hit",
-                "chords.mid": "the chords, as simple block chords", "melody.mid": "the top melody line",
-                "keys.mid": "every note the melody instruments play"}
+    describe = {"808.mid": "the 808 line, note for note, read from the 808 stem",
+                "drums.mid": "every drum hit, each drum read from its own track (one note lane per drum)",
+                "chords.mid": "the chords, as simple block chords", "melody.mid": "the synth's top line, read from the synth stem",
+                "keys.mid": "every note in the synth stem (lead and chords)",
+                "guitar.mid": "the guitar, read from the guitar stem",
+                "piano.mid": "the piano, read from the piano stem",
+                "vocals.mid": "the tune the vocals sing, read from the vocal stem"}
     out += [f"- **{name}**: {describe[name]}." for name in files]
     if stems.get("files"):
-        out.append("- **stems/**: the song split into its parts (drums, 808, music, vocals). Play one on its own "
+        out.append("- **stems/**: the song split into its parts (drums, 808, synths, vocals). Play one on its own "
                    "to hear exactly what that part does.")
     if pieces:
         out.append(f"- **stems/drums/**: the drums split further, one file per drum ({', '.join(pieces)}).")

@@ -23,7 +23,7 @@ TICKS = 960  # REAPER's own ticks per beat
 STEMS = {
     "drums": "drums (stem)",
     "bass": "808 / bass (stem)",
-    "other": "music (stem)",
+    "other": "synths (stem)",
     "guitar": "guitar (stem)",
     "piano": "piano (stem)",
     "vocals": "vocals (stem)",
@@ -34,10 +34,14 @@ MIDI_PARTS = {  # file: (track name, muted at first, instrument, track volume)
     "drums.mid": ("drums", False, "drums", 1.0),
     # Stacked notes on one synth add up, so the chords sit lower.
     "chords.mid": ("chords", False, "synth", 0.2),
-    "melody.mid": ("melody", False, "synth", 0.35),
-    # Every note found in the music stem: chords and melody together. Muted, so it
+    "melody.mid": ("synth lead (synth stem)", False, "synth", 0.35),
+    # Every note in the synth stem: lead and chords together. Muted, so it
     # doesn't double them, but there to copy from.
-    "keys.mid": ("all notes (music stem)", True, "synth", 0.2),
+    "keys.mid": ("all synth notes (synth stem)", True, "synth", 0.2),
+    # Parts with stems of their own, each read from its own stem.
+    "guitar.mid": ("guitar (guitar stem)", False, "synth", 0.25),
+    "piano.mid": ("piano (piano stem)", False, "synth", 0.25),
+    "vocals.mid": ("vocal melody (vocal stem)", True, "synth", 0.3),
 }
 MIDI_FOLDER = "MIDI (starter instruments: swap in your own)"
 EFFECTS = "utopia.lab"  # our instruments' folder in REAPER's Effects folder

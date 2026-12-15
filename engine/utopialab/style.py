@@ -295,6 +295,10 @@ class Steps:
             self.stream.write(f"\r\033[2K  {mark} {self.current}  {self.out.dim(_clock(seconds))}\n")
             self.stream.flush()
         self.current = None
+        if not failed:
+            from . import sounds
+
+            sounds.play("tick", self.stream)
 
 
 def _clock(seconds: float) -> str:

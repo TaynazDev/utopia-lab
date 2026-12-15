@@ -99,8 +99,11 @@ class BassNote:
             yield bounds[i], end, pitch
 
 
-def trace(y: np.ndarray, sr: int, fmax: float = FMAX) -> list[BassNote]:
-    """Find the notes in a mono bass signal, up to `fmax` Hz."""
+def trace(y: np.ndarray, sr: int, fmax: float = FMAX, f0=None) -> list[BassNote]:
+    """Find the notes in a mono bass signal, up to `fmax` Hz.
+
+    `f0` is an optional (Hz per frame, seconds per frame) pitch track from another
+    tracker (nets/rmvpe.py for vocals), used in place of pYIN and YIN; 0 is no pitch."""
     y = np.asarray(y, dtype=np.float32)
     if sr != SR:
         y = librosa.resample(y, orig_sr=sr, target_sr=SR)
@@ -112,14 +115,17 @@ def trace(y: np.ndarray, sr: int, fmax: float = FMAX) -> list[BassNote]:
         return []
     level = 20 * np.log10(np.maximum(centred, 1e-9) / loudest)
 
-    with warnings.catch_warnings():
-        # librosa's trackers cast NaN to an index on frames with nothing to
-        # track, and warn. Those frames come back unvoiced, which is right.
-        warnings.simplefilter("ignore", RuntimeWarning)
-        f0, voiced, _ = librosa.pyin(
-            y, fmin=FMIN, fmax=fmax, sr=SR, frame_length=FRAME, hop_length=HOP, resolution=0.1
-        )
-        fine = librosa.yin(y, fmin=FMIN, fmax=fmax, sr=SR, frame_length=FRAME, hop_length=HOP)
+    if f0 is not None:
+        f0, voiced, fine = _resampled(f0, len(level), fmax)
+    else:
+        with warnings.catch_warnings():
+            # librosa's trackers cast NaN to an index on frames with nothing to
+            # track, and warn. Those frames come back unvoiced, which is right.
+            warnings.simplefilter("ignore", RuntimeWarning)
+            f0, voiced, _ = librosa.pyin(
+                y, fmin=FMIN, fmax=fmax, sr=SR, frame_length=FRAME, hop_length=HOP, resolution=0.1
+            )
+            fine = librosa.yin(y, fmin=FMIN, fmax=fmax, sr=SR, frame_length=FRAME, hop_length=HOP)
     n = min(len(f0), len(level))
     pitch = np.full(n, np.nan)
     ok = voiced[:n] & np.isfinite(f0[:n])
@@ -138,6 +144,16 @@ def trace(y: np.ndarray, sr: int, fmax: float = FMAX) -> list[BassNote]:
     # on something that isn't a bass note (a lead leaking into the stem).
     ceiling = librosa.hz_to_midi(fmax) - 0.5
     return _tidy([n for n in notes if n.pitch < ceiling])
+
+
+def _resampled(track, frames: int, fmax: float):
+    """Another tracker's (Hz, seconds per frame) pitch at our frames, as pYIN's (f0, voiced, fine)."""
+    hz, step = track
+    at = np.clip(np.round(np.arange(frames) * HOP / SR / step).astype(int), 0, len(hz) - 1)
+    f = np.asarray(hz, dtype=float)[at]
+    voiced = (f >= FMIN) & (f <= fmax)
+    f = np.where(voiced, f, np.nan)
+    return f, voiced, np.where(voiced, f, FMIN)
 
 
 def _hold(y: np.ndarray, causal: bool = False) -> np.ndarray:
