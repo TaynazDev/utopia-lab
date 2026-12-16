@@ -11,7 +11,16 @@ def test_sounds_are_made_once_and_quiet_enough(tmp_path, monkeypatch):
     for name in sounds.MAKERS:
         path = sounds._file(name)
         with wave.open(str(path)) as w:
-            assert w.getframerate() == sounds.SR and 0.03 < w.getnframes() / sounds.SR < 2.0
+            length = w.getnframes() / sounds.SR
+            assert w.getframerate() == sounds.SR
+            if name == "open":  # the bells: BELL_ROUNDS rounds, then one more under the pad, ending on the loop
+                assert abs(length - sounds.HOME_STEP * len(sounds.HOME_CHORDS) * (sounds.BELL_ROUNDS + 1)) < 0.01
+            elif name.startswith("screech"):  # a few seconds, plus a long reverb tail
+                assert 3 < length < 15
+            elif name == "home":  # the pad loop: four chords of about 2 seconds
+                assert abs(length - sounds.HOME_STEP * len(sounds.HOME_CHORDS)) < 0.01
+            else:
+                assert 0.03 < length < 2.0
         assert path.parent == tmp_path / "sounds"
 
 

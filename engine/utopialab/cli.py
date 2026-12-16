@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -143,6 +144,15 @@ def main(argv: list[str] | None = None) -> int:
     example.add_argument("path", nargs="?", default="example_track.wav",
                          help="where to save it (default: example_track.wav)")
 
+    accent = commands.add_parser(
+        "accent",
+        help="pick utopia.lab's colour, saved for every Terminal window",
+        description="Pick the accent colour and save it, so every Terminal window uses it. "
+        "On its own, shows every colour. UTOPIA_ACCENT still works for one window and wins over the saved one.",
+    )
+    accent.add_argument("colour", nargs="?",
+                        help="violet, ultraviolet, orchid, magenta, blue, mint, amber, or a hex colour like #9d6cff")
+
     args = parser.parse_args(argv)
     if args.command is None:
         if not _home_screen():
@@ -154,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "example":
             return _example(Path(args.path))
+        if args.command == "accent":
+            return _accent(args.colour)
         if args.command == "notes":
             return _notes(args)
         if args.command == "recipe":
@@ -191,6 +203,37 @@ def _done(message: str) -> None:
     sounds.play("done", sys.stdout)
 
 
+def _accent(colour: str | None) -> int:
+    """`utopia accent`: show the colours, or save one."""
+    from . import style
+
+    if colour is None:
+        out = ink()
+        current = style.accent_name()
+        print(out.bold("utopia.lab colours") + out.dim("   (pick one: utopia accent NAME)"))
+        print()
+        for name, rgb in style.ACCENTS.items():
+            swatch = f"\033[{style._rgb(rgb)}m■■■\033[0m" if out.on else "■■■"
+            mark = out.good("  ← in use") if name == current else ""
+            print(f"  {swatch}  {name}{mark}")
+        if current not in style.ACCENTS:
+            print(f"  {out.accent('■■■')}  {current}{out.good('  ← in use')}")
+        print()
+        print(out.dim("Or any hex colour, like: utopia accent #9d6cff"))
+        if os.environ.get("UTOPIA_ACCENT"):
+            print(out.warn(f"UTOPIA_ACCENT={os.environ['UTOPIA_ACCENT']} is set in this window, so it wins over the saved colour."))
+        return 0
+    if style.parse_accent(colour) is None:
+        _error(f"'{colour}' isn't a colour utopia.lab knows. Try one of: {', '.join(style.ACCENTS)}, or a hex colour like #9d6cff.")
+        return 2
+    style.save_accent(colour)
+    out = ink()
+    print(f"{out.good('✓')} Saved. utopia.lab is {out.accent(colour.strip().lower())} now, in every Terminal window.")
+    if os.environ.get("UTOPIA_ACCENT"):
+        print(out.warn(f"This window still uses UTOPIA_ACCENT={os.environ['UTOPIA_ACCENT']}. Run: unset UTOPIA_ACCENT"))
+    return 0
+
+
 def _home_screen() -> bool:
     """What `utopia` on its own shows in a terminal: the name and the commands."""
     out = ink()
@@ -205,9 +248,10 @@ def _home_screen() -> bool:
         ("tutorials", "your own tutorials"),
         ("genres", "the genres and styles that tune the analysis"),
         ("example", "make a 30-second example track to try it on"),
+        ("accent COLOUR", "pick utopia.lab's colour, saved for every Terminal window"),
     ]
     print(banner(f"v{__version__}", ["Take a track apart and learn how it was made."], out))
-    sounds.play("open", sys.stdout)
+    sounds.home(sys.stdout)  # the bell, then soft music until anything else runs
     print()
     for name, what in rows:
         print(f"  {out.accent('utopia')} {out.bold(f'{name:14}')} {out.dim(what)}")
@@ -215,7 +259,7 @@ def _home_screen() -> bool:
     print(f"  {out.dim('Start here:')}  {out.accent('utopia example')}  {out.dim('then')}  "
           f"{out.accent('utopia analyze example_track.wav')}")
     print(f"  {out.dim('More:')}  {out.accent('utopia COMMAND --help')}  "
-          f"{out.dim('·  accent colour: UTOPIA_ACCENT=orchid (or violet, ultraviolet, magenta, blue, mint, amber, #hex)')}")
+          f"{out.dim('·  colour:')}  {out.accent('utopia accent')}  {out.dim('·  music off: UTOPIA_SOUNDS=off')}")
     return True
 
 

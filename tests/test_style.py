@@ -44,7 +44,8 @@ def test_colour_only_in_a_terminal(monkeypatch, capsys):
     assert not style.enabled()
 
 
-def test_accent_colours(monkeypatch):
+def test_accent_colours(tmp_path, monkeypatch):
+    monkeypatch.setenv("UTOPIA_MODELS", str(tmp_path / "models"))  # not the real saved colour
     monkeypatch.setenv("UTOPIA_ACCENT", "orchid")
     assert style.accent_rgb() == style.ACCENTS["orchid"]
     monkeypatch.setenv("UTOPIA_ACCENT", "#00ff80")
@@ -57,3 +58,18 @@ def test_banner_lines_up():
     box = style.banner("ETHANOL.mp3", ["Taking it apart."], style.Ink(False)).split("\n")
     assert len({len(row) for row in box}) == 1
     assert box[0].startswith("╭") and box[-1].startswith("╰")
+
+
+def test_a_saved_accent_lasts_and_the_window_setting_wins(tmp_path, monkeypatch):
+    from utopialab.cli import main
+
+    monkeypatch.setenv("UTOPIA_MODELS", str(tmp_path / "models"))
+    monkeypatch.delenv("UTOPIA_ACCENT", raising=False)
+    assert style.accent_name() == "violet"
+    assert main(["accent", "mint"]) == 0
+    assert style.accent_rgb() == style.ACCENTS["mint"]  # saved, so a new window keeps it
+    monkeypatch.setenv("UTOPIA_ACCENT", "orchid")
+    assert style.accent_rgb() == style.ACCENTS["orchid"]  # one window's choice wins
+    assert main(["accent", "not-a-colour"]) == 2
+    monkeypatch.delenv("UTOPIA_ACCENT")
+    assert style.accent_name() == "mint"  # a wrong name doesn't overwrite the saved one

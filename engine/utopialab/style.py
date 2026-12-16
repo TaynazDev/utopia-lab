@@ -6,15 +6,17 @@ terminal: section names in the accent colour, numbers and notes in bold, the
 quiet parts dimmed, drum grids lit up. It changes the look, never the words.
 
 Colour is used only when the output is a terminal, and never when NO_COLOR is
-set (https://no-color.org). Pick the accent with UTOPIA_ACCENT: violet (the
-default), ultraviolet, orchid, magenta, blue, mint, amber, or a hex colour like
-#9d6cff. Dim and bold come from the terminal's own text colour, so it reads on
+set (https://no-color.org). Pick the accent with `utopia accent mint` (saved,
+so every Terminal window keeps it) or for one window with `export
+UTOPIA_ACCENT=mint`: violet (the default), ultraviolet, orchid, magenta, blue,
+mint, amber, or a hex colour like #9d6cff. Dim and bold come from the terminal's own text colour, so it reads on
 light and dark backgrounds alike.
 """
 
 from __future__ import annotations
 
 import itertools
+import json
 import os
 import re
 import sys
@@ -44,14 +46,52 @@ def enabled(stream=None) -> bool:
     return hasattr(stream, "isatty") and stream.isatty()
 
 
-def accent_rgb() -> tuple[int, int, int]:
-    name = (os.environ.get("UTOPIA_ACCENT") or "violet").strip().lower()
+def settings_file():
+    """Where `utopia accent` saves its choice, next to the models and sounds."""
+    from pathlib import Path
+
+    base = os.environ.get("UTOPIA_MODELS")
+    root = Path(base).expanduser().parent if base else Path.home() / "Library" / "Application Support" / "utopia.lab"
+    return root / "settings.json"
+
+
+def _settings() -> dict:
+    try:
+        saved = json.loads(settings_file().read_text())
+        return saved if isinstance(saved, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def parse_accent(name: str) -> tuple[int, int, int] | None:
+    """A colour name or a hex colour as RGB, or None if it's neither."""
+    name = name.strip().lower()
     if name in ACCENTS:
         return ACCENTS[name]
     hexed = name.lstrip("#")
     if re.fullmatch(r"[0-9a-f]{6}", hexed):
         return tuple(int(hexed[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
-    return ACCENTS["violet"]
+    return None
+
+
+def accent_name() -> str:
+    """The accent in use: UTOPIA_ACCENT for this window, else the saved one, else violet."""
+    for name in (os.environ.get("UTOPIA_ACCENT"), _settings().get("accent")):
+        if isinstance(name, str) and parse_accent(name):
+            return name.strip().lower()
+    return "violet"
+
+
+def save_accent(name: str) -> None:
+    saved = _settings()
+    saved["accent"] = name.strip().lower()
+    path = settings_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(saved, indent=2) + "\n")
+
+
+def accent_rgb() -> tuple[int, int, int]:
+    return parse_accent(accent_name()) or ACCENTS["violet"]
 
 
 def _rgb(rgb: tuple[int, int, int]) -> str:
@@ -103,7 +143,7 @@ def ink(stream=None) -> Ink:
 # --- painting text ------------------------------------------------------------
 
 HEADING = re.compile(r"^((?=[A-Z0-9 ]*[A-Z])[A-Z0-9]+(?: [A-Z0-9]+)*)(?=\s{2,}|$)")  # TEMPO, 808 LINE
-COMMAND = re.compile(r"(utopia (?:analyze|notes|recipe|reaper|fl|claude|skill|tutorials|genres|example)\b.*?)(?=\s{2,}|$)")
+COMMAND = re.compile(r"(utopia (?:analyze|notes|recipe|reaper|fl|claude|skill|tutorials|genres|example|accent)\b.*?)(?=\s{2,}|$)")
 PATH = re.compile(r"(~/[^\s]+(?: [^\s/]+/?)*|/Users/[^\s]+)")
 DRUM_ROW = re.compile(r"^(\s+)(kick|snare|hat|perc)(\s+)([xXor. ]+)$")
 CAUTION = re.compile(r"^\s+(Distortion|Rough|Stems were skipped|Check|Under half)")
