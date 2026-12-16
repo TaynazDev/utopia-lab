@@ -49,13 +49,20 @@ Each time you open a new Terminal window, run this once and the `utopia` command
 source ~/utopia-lab/.venv/bin/activate
 ```
 
+(That's for a copy of utopia-lab in your home folder. If you put it somewhere else, use that path instead, for example `source ~/Projects/utopia-lab/.venv/bin/activate`.)
+
 Type `utopia` on its own to see the home screen with every command.
 
-utopia.lab glows violet by default. To change the accent light, set `UTOPIA_ACCENT` to `ultraviolet`, `orchid`, `magenta`, `blue`, `mint`, `amber` or any hex colour (add it to `~/.zshrc` to keep it):
+utopia.lab glows violet by default. To change the accent light, pick a colour and it's saved for every Terminal window:
 
 ```sh
-export UTOPIA_ACCENT=orchid
+utopia accent          # see every colour, and which one is in use
+utopia accent orchid   # violet, ultraviolet, orchid, magenta, blue, mint, amber, or a hex colour like #9d6cff
 ```
+
+For one Terminal window only, `export UTOPIA_ACCENT=mint` wins over the saved colour. (It needs `export`: `UTOPIA_ACCENT=mint` on a line of its own doesn't reach utopia.lab.)
+
+On the home screen, four bell chords play (C♯m, A, E, B), then the same chords loop quietly as a soft pad. It stops as soon as you run anything else in that Terminal. Shell built-ins like `cd` and `echo` don't count, because they don't start a program. To turn off all of utopia.lab's sounds, `export UTOPIA_SOUNDS=off`.
 
 Colour turns itself off when the output goes to a file or another program, and whenever `NO_COLOR` is set.
 
@@ -397,7 +404,7 @@ Named after Lil President, who got utopia.wav into making music. prezzy combines
 | Drum pieces | MDX23C DrumSep by aufr33 and jarredou: the drum stem into kick, snare, toms, hats and cymbals |
 | Tempo, bars, key, drums, 808 line | utopia.lab's own methods, on top of [librosa](https://librosa.org) |
 | Synth, guitar, piano and vocal notes | utopia.lab's pitch reader for one-note-at-a-time parts (pYIN, from librosa); [Basic Pitch](https://github.com/spotify/basic-pitch) for chords, bundled and run with ONNX Runtime; [Transkun](https://github.com/Yujia-Yan/Transkun) for piano; [RMVPE](https://github.com/Dream-High/RMVPE) for the vocal tune |
-| Terminal sounds | made in code by utopia.lab, played with macOS's `afplay` (`UTOPIA_SOUNDS=off` to mute) |
+| Terminal sounds and home-screen music | made in code by utopia.lab, played with macOS's `afplay` (`UTOPIA_SOUNDS=off` to mute) |
 | Loudness | [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (ITU-R BS.1770 / LUFS) |
 | MIDI export | [mido](https://github.com/mido/mido) |
 | REAPER window *(planned)* | ReaScript (Lua or Python) talking to the local engine |
