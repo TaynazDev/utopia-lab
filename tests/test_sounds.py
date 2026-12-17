@@ -13,12 +13,14 @@ def test_sounds_are_made_once_and_quiet_enough(tmp_path, monkeypatch):
         with wave.open(str(path)) as w:
             length = w.getnframes() / sounds.SR
             assert w.getframerate() == sounds.SR
-            if name == "open":  # the bells: BELL_ROUNDS rounds, then one more under the pad, ending on the loop
+            if name == "open":  # bells: BELL_ROUNDS rounds, then one more under the pad
                 assert abs(length - sounds.HOME_STEP * len(sounds.HOME_CHORDS) * (sounds.BELL_ROUNDS + 1)) < 0.01
+            elif name == "slowing":  # about a minute of slowing, then one slow round
+                assert sounds.SLOWING < length < sounds.SLOWING + 2 * sounds.SLOW_STEP * len(sounds.PAD_CHORDS)
+            elif name.startswith("home"):  # one slow round
+                assert abs(length - sounds.SLOW_STEP * len(sounds.PAD_CHORDS)) < 0.01
             elif name.startswith("screech"):  # a few seconds, plus a long reverb tail
                 assert 3 < length < 15
-            elif name == "home":  # the pad loop: four chords of about 2 seconds
-                assert abs(length - sounds.HOME_STEP * len(sounds.HOME_CHORDS)) < 0.01
             else:
                 assert 0.03 < length < 2.0
         assert path.parent == tmp_path / "sounds"

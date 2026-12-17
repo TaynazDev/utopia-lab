@@ -15,8 +15,20 @@ from . import __version__, sounds
 from .style import Steps, banner, ink, markdown, paint
 
 
+class _Parser(argparse.ArgumentParser):
+    """argparse, but a mistake in the command gets utopia.lab's look and its error sound."""
+
+    def error(self, message: str):  # type: ignore[override]
+        match = re.search(r"invalid choice: '([^']*)'", message)
+        if match and "command" in message:
+            message = f"'{match.group(1)}' isn't a utopia command. Type utopia to see them all."
+        _error(message)
+        print(ink(sys.stderr).dim(f"usage: {self.format_usage().removeprefix('usage: ').strip()}"), file=sys.stderr)
+        sys.exit(2)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="utopia",
         description="utopia.lab: take a track apart and learn how it was made.",
     )
