@@ -48,7 +48,7 @@ utopia.lab is built in three phases:
 | # | Step | Phase | Status | Rough size |
 |---|---|---|---|---|
 | — | Per-stem MIDI, Transkun, RMVPE, fixes | Functionality | ✅ Done | — |
-| 1 | YourMT3+ for synth chords and pads | Functionality | 🔧 In progress (segment 3 of 5) | 3–4 hours |
+| 1 | YourMT3+ for synth chords and pads | Functionality | 🔧 In progress (segment 5 of 5) | 3–4 hours |
 | 2 | Vital presets, with a sampler option | Functionality | 📋 | 1–2 sessions |
 | 3 | Tempo changes and other time signatures | Functionality | 📋 | 1 session |
 | 4 | Mac app (CLI stays) | Personality | 📋 | Several sessions |
@@ -289,7 +289,10 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
    - It reads a stem only where the "one line or chords?" check says chords. Leads, 808, piano and vocals keep their readers.
    - Basic Pitch is the fallback if it isn't downloaded, fails, or `UTOPIA_YOURMT3=off`. Chord names are still worked out from Basic Pitch's notes for now.
    - utopia.lab moved from MIT to GPL-3.0 to include it (utopia.wav's choice).
-4. 📋 **The vote:** combine YourMT3+ and Basic Pitch. Notes both hear stay; notes only Basic Pitch hears are usually overtones and go; Basic Pitch's precise starts tighten YourMT3+'s timing. Try naming chords from YourMT3+'s notes too.
+4. ✅ **The vote:** a YourMT3+ note stays only if Basic Pitch heard it too (same pitch, starting within 80 ms or already ringing), but only on a stem where Basic Pitch agrees on at least 40% of the notes. On a soft pad it hears almost nothing (15%), and then it has no say. Notes right 0.71 to 0.75, lengths 0.49 to 0.51; guitar 0.85 to 0.96. The result is the same for any cut-off from 30% to 60%.
+   - **Tried and dropped:** snapping YourMT3+'s starts to Basic Pitch's (no change: its timing is already good on these parts), and adding notes only Basic Pitch heard (worse: they're mostly overtones).
+   - **The tune on top** stays Basic Pitch's: on a test song with a lead over chords, YourMT3+'s top line got 32 of 88 notes right against 78+.
+   - **Chord names** stay on Basic Pitch's notes: all four test songs already name every chord right, so a switch couldn't show a gain. Parked until there are harder chord test songs (section 11).
 5. 📋 **Finish:** full suite, a full ETHANOL run, README and roadmap, PR.
 
 ### 6.2 Vital presets 📋
@@ -625,6 +628,7 @@ Ideas that aren't planned yet but are worth keeping:
 
 - **Rebuild score as a feature:** show how close the rebuild sounds to the original, as a percentage. This comes free with the rebuild loop (8.4).
 - **RMVPE for plucks:** it scored slightly better on lengths (section 5.4).
+- **Chord names from YourMT3+'s notes:** make test songs with harder chords (sevenths, inversions, distorted stacks) first, then compare with Basic Pitch's (section 6.1).
 - **More stems:** strings, brass, FX and risers.
 - **Sample detection:** spot when a part is a known sample or loop.
 - **Arrangement maps:** a picture of the whole song's sections, with energy over time.

@@ -63,3 +63,21 @@ def test_it_reads_held_chords_with_their_lengths():
     ref = np.array([[s, e] for s, e, _ in truth]), np.array([440 * 2 ** ((p - 69) / 12) for *_, p in truth])
     est = np.array([[n.start, n.end] for n in found]), np.array([440 * 2 ** ((n.pitch - 69) / 12) for n in found])
     assert prf(*ref, *est, onset_tolerance=0.05, offset_ratio=0.2)[2] >= 0.85
+
+
+def test_the_vote_drops_notes_basic_pitch_never_heard():
+    from utopialab.harmony import Note
+    from utopialab.pipeline import _vote
+
+    found = [Note(0.0, 1.0, 60, 100), Note(0.0, 1.0, 64, 100), Note(1.0, 2.0, 67, 100), Note(2.0, 3.0, 71, 100)]
+    played = [Note(0.01, 0.9, 60, 90), Note(0.03, 0.5, 64, 90), Note(0.5, 2.5, 67, 90)]   # 67 already ringing
+    assert [n.pitch for n in _vote(found, played)] == [60, 64, 67]
+
+
+def test_the_vote_stays_out_where_basic_pitch_barely_hears_the_part():
+    from utopialab.harmony import Note
+    from utopialab.pipeline import _vote
+
+    found = [Note(t, t + 1, 60 + t, 100) for t in range(10)]
+    played = [Note(0.0, 1.0, 60, 90)]   # a soft pad: Basic Pitch heard 1 note in 10
+    assert _vote(found, played) == found

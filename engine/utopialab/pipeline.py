@@ -292,7 +292,25 @@ def _chord_notes(y: np.ndarray, played: list[harmony.Note], say=None) -> list[ha
         if say:
             say(f"YourMT3+ couldn't read this part ({e}); using Basic Pitch's notes instead")
         return played
-    return found or played
+    return _vote(found, played) if found else played
+
+
+AGREE = 0.4   # Basic Pitch must hear this share of YourMT3+'s notes before it gets a vote
+CONFIRM = 0.08  # seconds: a note counts as heard by both if its starts are this close
+
+
+def _vote(found: list[harmony.Note], played: list[harmony.Note]) -> list[harmony.Note]:
+    """YourMT3+'s notes, less those Basic Pitch didn't hear at all.
+
+    Only where Basic Pitch hears the part (it agrees on AGREE of the notes or more):
+    on a soft pad it can miss nearly everything, and then it has no say. On test parts
+    this took notes right from 0.71 to 0.75 (guitar 0.85 to 0.96), lengths 0.49 to 0.51."""
+    def heard(n):  # same pitch, starting with it or already ringing when it starts
+        return any(m.pitch == n.pitch and (abs(m.start - n.start) <= CONFIRM
+                                           or m.start < n.start + CONFIRM and m.end > n.start) for m in played)
+
+    agreed = [n for n in found if heard(n)]
+    return agreed if len(agreed) >= AGREE * len(found) else found
 
 
 def _as_notes(bass_notes) -> list[harmony.Note]:
