@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pedalboard>=0.9"]  # pedalboard plays presets through Vital in the tests
 
 [project.scripts]
 utopia = "utopialab.cli:main"
@@ -44,6 +44,7 @@ where = ["engine"]
 [tool.setuptools.package-data]
 "utopialab.vendor.basic_pitch" = ["nmp.onnx", "LICENSE", "NOTICE"]
 "utopialab.claude_skill" = ["SKILL.md", "reference/*.md"]
+"utopialab.presets" = ["vital_init.json"]
 "utopialab.reaper_fx" = ["*.jsfx"]
 "utopialab.nets" = ["LICENSE-audio-separator", "LICENSE-rvc"]
 "utopialab.vendor" = ["yourmt3/LICENSE", "yourmt3/*.py", "yourmt3/*/*.py", "yourmt3/*/*/*.py"]
