@@ -167,6 +167,10 @@ utopia --help                         # everything else
 
 ### Update it
 
+It updates itself. Each time you type `utopia` on its own, it checks GitHub for anything new and installs it, with a progress bar in your accent colour, then tells you what changed. With no internet it says nothing and carries on.
+
+It only updates when the utopia-lab folder is on `main` with nothing uncommitted, so it never touches changes you're making yourself. To turn it off, `export UTOPIA_UPDATE=off`. To update by hand:
+
 ```sh
 cd ~/utopia-lab && git pull && .venv/bin/pip install -e .
 ```
