@@ -134,6 +134,15 @@ Synth chords and pads are the hardest part. [YourMT3+](https://github.com/mimbre
 
 On songs made in a DAW (the hits sit on the grid, like ETHANOL from Soundtrap), every note snaps to the nearest 16th or triplet, the way it was drawn.
 
+### Sample a sound for Vital
+
+```sh
+utopia sample ETHANOL                              # choose the stem, then a hit from the list
+utopia sample ETHANOL --from 808 --at 0:54.6 --length 1.2
+```
+
+Cuts a moment from one of the stems (808, synths, drums, vocals, guitar, piano) or the full song and saves it as a [Vital](https://vital.audio) preset that plays it on every key, in tune, in `Vital/` in the track's folder. The stems aren't perfectly clean, so you pick the moment by ear: a number plays a hit from the list, `s` and a number lets you fine-tune it, and `m` lets you type any start and length. While you fine-tune, ← → move the start by 10 ms, , . by 100 ms, ↑ ↓ change the length by 50 ms, and every change plays the new cut. Enter keeps it.
+
 ### 5. Rebuild it in your DAW
 
 ```sh

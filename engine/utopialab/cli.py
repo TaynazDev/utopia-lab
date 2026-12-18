@@ -112,6 +112,21 @@ def main(argv: list[str] | None = None) -> int:
                         help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
     folder.add_argument("--open", action="store_true", help="show the folder in Finder")
 
+    cutter = commands.add_parser(
+        "sample",
+        help="cut a hit from a stem by ear and make it a Vital sampler preset",
+        description="Pick a moment from one of a track's stems, or the full song, and turn it into a "
+        "Vital preset that plays it across the keyboard, in tune. Browse a list of likely hits, or type a "
+        "start and length and scrub it by ear. Reads the saved results; run `utopia analyze` first.",
+    )
+    cutter.add_argument("track", help="the audio file you analyzed, or its name (like ETHANOL)")
+    cutter.add_argument("--from", dest="source", choices=["808", "synths", "drums", "vocals", "guitar", "piano",
+                                                          "full"], help="what to sample from (asked if left out)")
+    cutter.add_argument("--at", metavar="TIME", help="start of the cut, like 0:54.6, to skip the list")
+    cutter.add_argument("--length", type=float, metavar="SECONDS", help="length of the cut (default: 1)")
+    cutter.add_argument("--out", metavar="FOLDER",
+                        help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
+
     talk = commands.add_parser(
         "claude",
         help="write a breakdown of a track to give to Claude",
@@ -190,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
             return _fl(args)
         if args.command == "reaper":
             return _reaper(args)
+        if args.command == "sample":
+            return _sample(args)
         if args.command == "tutorials":
             return _tutorials(args)
         if args.command == "genres":
@@ -257,6 +274,7 @@ def _home_screen() -> bool:
         ("recipe TRACK", "how to make a beat like it, step by step"),
         ("reaper TRACK", "rebuild it as a REAPER project  (--open)"),
         ("fl TRACK", "a folder to drag into FL Studio  (--open)"),
+        ("sample TRACK", "cut a hit by ear into a Vital sampler preset"),
         ("tutorials", "your own tutorials"),
         ("genres", "the genres and styles that tune the analysis"),
         ("example", "make a 30-second example track to try it on"),
@@ -289,6 +307,27 @@ def _saved(args) -> dict | None:
     data = json.loads(saved.read_text())
     data["_folder"] = str(folder)
     return data
+
+
+def _sample(args) -> int:
+    from . import sampling
+    from .pipeline import RESULTS
+
+    given = Path(args.track).expanduser()
+    if not given.is_file() and not args.out and (RESULTS / args.track / "report.json").is_file():
+        args.out = str(RESULTS / args.track)   # a track's name works too: utopia sample ETHANOL
+    data = _saved(args)
+    if data is None:
+        return 1
+    try:
+        return sampling.run(Path(data["_folder"]), data, given if given.is_file() else None, args.source,
+                            args.at, args.length, ink())
+    except (ValueError, FileNotFoundError) as e:
+        _error(str(e))
+        return 2
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return 130
 
 
 def _notes(args) -> int:

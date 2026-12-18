@@ -83,14 +83,28 @@ def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
     cut = y[a:b].copy()
     fade_out = min(len(cut), int(0.03 * sr))
     cut[-fade_out:] *= np.linspace(1, 0, fade_out)
-    sampler = vital.Preset(f"{name} 808 (sampled)",
-                           f"A real 808 hit from the stem ({hit.get('note', '')} at {hit['start']:.2f} s), "
-                           "played across the keyboard.")
-    sampler.set(osc_1_on=0.0)
-    sampler.sample(cut, sr, f"{name} 808 hit", transpose=60 - int(hit["pitch"]), cents=-(hit.get("cents") or 0),
-                   level=0.7)
-    sampler.envelope(0.001, 30, 1.0, 0.06)
-    # Every note restarts the hit (legato off): in legato a run of touching notes
-    # never restarts it, and the 1-2 s recording runs out after the first.
-    sampler.mono(glide=(glide or 60) / 1000, legato=False)
+    sampler = sampled(cut, sr, f"{name} 808 (sampled)", hit["pitch"] + (hit.get("cents") or 0) / 100,
+                      about=f"A real 808 hit from the stem ({hit.get('note', '')} at {hit['start']:.2f} s), "
+                            "played across the keyboard. To pick another: utopia sample.",
+                      glide=(glide or 60) / 1000)
     return synth, sampler
+
+
+def sampled(piece: np.ndarray, sr: int, title: str, pitch: float | None, about: str = "",
+            mono: bool = True, glide: float = 0.06) -> vital.Preset:
+    """A sampler preset holding `piece`. With its `pitch` (a MIDI note, cents as the
+    fraction) it's tuned to play in key on every note; without one (a drum) it plays
+    as recorded on every key."""
+    preset = vital.Preset(title, about)
+    preset.set(osc_1_on=0.0)
+    if pitch is None:
+        preset.sample(piece, sr, title, keytrack=False, level=0.7)
+    else:
+        note = int(round(pitch))
+        preset.sample(piece, sr, title, transpose=60 - note, cents=-(pitch - note) * 100, level=0.7)
+    preset.envelope(0.001, 30, 1.0, 0.06)
+    if mono:
+        # Every note restarts the hit (legato off): in legato a run of touching notes
+        # never restarts it, and the recording runs out after the first.
+        preset.mono(glide=glide, legato=False)
+    return preset
