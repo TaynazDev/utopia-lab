@@ -272,6 +272,9 @@ def _home_screen() -> bool:
           f"{out.accent('utopia analyze example_track.wav')}")
     print(f"  {out.dim('More:')}  {out.accent('utopia COMMAND --help')}  "
           f"{out.dim('·  colour:')}  {out.accent('utopia accent')}  {out.dim('·  music off: UTOPIA_SOUNDS=off')}")
+    from . import update
+
+    update.check(out)  # quiet unless GitHub has something new
     return True
 
 

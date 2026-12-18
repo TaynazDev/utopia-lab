@@ -1,10 +1,10 @@
 """The home screen's music: plays while `utopia`'s home screen is the last thing in the Terminal.
 
 `utopia` on its own starts this in the background and returns the prompt. It
-plays the bell chords (soft brushes from the second round, the pad swelling in
-under the third), then the pad slowing down over about a minute, then slow
-rounds of the pad, picked at random: most with a soft melody, one without. It stops by itself the
-moment anything else runs in that Terminal (another utopia command, ls,
+plays the bell chords (once round, then a quieter round with the pad swelling
+in), then the pad slowing down over about a minute, then slow rounds of the
+pad, picked at random: most with a soft melody, one without. It stops by
+itself the moment anything else runs in that Terminal (another utopia command, ls,
 anything), when the Terminal closes, or after MAX_MINUTES.
 
 How it knows: a terminal hands its keyboard to one group of processes at a

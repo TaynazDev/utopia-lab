@@ -6,8 +6,8 @@ Nothing is downloaded. Sounds only play in a terminal, and never when
 UTOPIA_SOUNDS=off.
 
     open   when `utopia` shows its home screen: four rising bell chords,
-           C♯m → A → E → B, 2 seconds each, twice round with soft brushes in
-           the second, then a quieter round as the pad swells in
+           C♯m → A → E → B, 2 seconds each, once round, then a quieter
+           round as the pad swells in
     slowing  then the pad, warm and dark, slowing from 2 to 4.5 seconds a
            chord over about a minute
     home0-4  then slow rounds of the pad, picked at random: four with a soft,
@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 SR = 44100
-VERSION = 11  # bump when a sound changes, so the saved WAVs are made again
+VERSION = 12  # bump when a sound changes, so the saved WAVs are made again
 
 
 def enabled(stream=None) -> bool:
@@ -159,8 +159,7 @@ PAD_CHORDS = [
 HOME_STEP = 2.0  # seconds per chord for the bells, and where the pad starts
 SLOW_STEP = 4.5  # seconds per chord once the pad has slowed down
 SLOWING = 60.0  # seconds the pad takes to slow from HOME_STEP to SLOW_STEP
-BELL_ROUNDS = 2  # the bells go round the four chords this many times, then a quieter round under the pad
-BRUSH_GAIN = 0.22  # soft: about 15 dB under the bells
+BELL_ROUNDS = 1  # the bells go round the four chords this many times, then a quieter round under the pad
 LAST_ROUND_GAIN = (0.5, 0.18)  # the quieter round fades from this to this while the pad swells in
 MELODIES = 5  # versions of the slow loop: one with no melody, the rest with different ones
 SCALE = [61, 63, 64, 66, 68, 69, 71, 73, 75, 76, 78, 80, 81, 83, 85]  # C♯ minor, C♯4 to C♯6
@@ -172,40 +171,6 @@ def _bell_chord(notes: list[int], low: int) -> list[tuple[float, np.ndarray, flo
     t = np.arange(int(1.4 * SR)) / SR
     swell = np.sin(2 * np.pi * _hz(low) * t) * np.minimum(1, t / 0.25) * np.exp(-t / 0.6)
     return parts + [(0.0, swell, 0.18)]
-
-
-def _brush(strength: float, rng: np.random.Generator) -> np.ndarray:
-    """One soft brush on a snare: a short hush of noise with a little body."""
-    from scipy.signal import butter, sosfilt
-
-    t = np.arange(int(0.3 * SR)) / SR
-    hush = sosfilt(butter(2, [1200, 7000], btype="bandpass", fs=SR, output="sos"), rng.standard_normal(len(t)))
-    hush *= np.minimum(1, t / 0.006) * np.exp(-t / 0.1)
-    body = 0.25 * np.sin(2 * np.pi * 185 * t) * np.exp(-t / 0.045)
-    return strength * (0.5 * hush / np.max(np.abs(hush)) + body)
-
-
-def _brushes(rounds: list) -> np.ndarray:
-    """Soft, steady brush snares, one bar per chord (2 seconds, so 120 BPM): one
-    on every beat, perfectly even, with 2 and 4 a little stronger. `rounds`
-    gives each round of four chords its loudness (a number, or one per chord);
-    0 is silent."""
-    rng = np.random.default_rng(21)
-    bar = HOME_STEP
-    beat = bar / 4
-    parts = []
-    for r, loud in enumerate(rounds):
-        for c in range(len(HOME_CHORDS)):
-            fade = loud[c] if isinstance(loud, list) else loud
-            if not fade:
-                continue
-            start = (r * len(HOME_CHORDS) + c) * bar
-            for k, strength in enumerate((0.7, 1.0, 0.7, 1.0)):
-                parts.append((start + k * beat, _brush(strength, rng), BRUSH_GAIN * fade))
-    total = len(rounds) * len(HOME_CHORDS) * bar
-    dry = _place(total, parts)
-    room = _hall(np.stack([dry, dry], axis=1), 1.2, np.random.default_rng(22))[: len(dry)]
-    return np.stack([dry, dry], axis=1) * 0.8 + room * 0.5
 
 
 def _tick() -> np.ndarray:
@@ -375,8 +340,7 @@ def _intro_pad() -> np.ndarray:
 
 def _open() -> np.ndarray:
     """The home screen's opening, in stereo: the four chords as rising bells,
-    BELL_ROUNDS times, with soft brushes from the second round, then once more
-    quieter while the pad swells in on top. It ends exactly where the slowing
+    BELL_ROUNDS times, then once more quieter while the pad swells in on top. It ends exactly where the slowing
     pad (`slowing`) starts, on the first chord."""
     loop_len = HOME_STEP * len(HOME_CHORDS)
     total = loop_len * (BELL_ROUNDS + 1)
@@ -389,7 +353,6 @@ def _open() -> np.ndarray:
             parts += [(r * loop_len + i * HOME_STEP + t, y, g * gain) for t, y, g in _bell_chord(notes, low)]
     bells = _place(total, parts)
     out = np.stack([bells, bells], axis=1)
-    out += _brushes([0.0] * (BELL_ROUNDS - 1) + [1.0, [f / start for f in fades]])[: len(out)]  # rounds 2 and 3
     pad = _intro_pad()
     pad = pad * (LEVEL["slowing"] / LEVEL["open"])  # at the pad's own level once this file is scaled
     n = len(pad)
