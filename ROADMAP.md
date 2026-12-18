@@ -289,11 +289,15 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
    - It reads a stem only where the "one line or chords?" check says chords. Leads, 808, piano and vocals keep their readers.
    - Basic Pitch is the fallback if it isn't downloaded, fails, or `UTOPIA_YOURMT3=off`. Chord names are still worked out from Basic Pitch's notes for now.
    - utopia.lab moved from MIT to GPL-3.0 to include it (utopia.wav's choice).
-4. ✅ **The vote:** a YourMT3+ note stays only if Basic Pitch heard it too (same pitch, starting within 80 ms or already ringing), but only on a stem where Basic Pitch agrees on at least 40% of the notes. On a soft pad it hears almost nothing (15%), and then it has no say. Notes right 0.71 to 0.75, lengths 0.49 to 0.51; guitar 0.85 to 0.96. The result is the same for any cut-off from 30% to 60%.
+4. ✅ **The vote:** a YourMT3+ note stays only if Basic Pitch heard it too (same pitch, starting within 80 ms or already ringing), but only on a stem where Basic Pitch agrees on at least 70% of the notes. On a soft pad it hears almost nothing (15%), and then it has no say. Notes right 0.71 to 0.74, lengths 0.49 to 0.51; guitar 0.85 to 0.96. (40–60% scored 0.75, but it took 29 of ETHANOL's 77 notes, and utopia.wav heard ETHANOL as better without the vote.)
    - **Tried and dropped:** snapping YourMT3+'s starts to Basic Pitch's (no change: its timing is already good on these parts), and adding notes only Basic Pitch heard (worse: they're mostly overtones).
    - **The tune on top** stays Basic Pitch's: on a test song with a lead over chords, YourMT3+'s top line got 32 of 88 notes right against 78+.
    - **Chord names** stay on Basic Pitch's notes: all four test songs already name every chord right, so a switch couldn't show a gain. Parked until there are harder chord test songs (section 11).
-5. 📋 **Finish:** full suite, a full ETHANOL run, README and roadmap, PR.
+5. 🔧 **Finish:**
+   - **ETHANOL was read as one line** (0.54, just over the 0.52 cut-off), so YourMT3+ didn't touch it at first. utopia.wav compared clips: YourMT3+ (clip 4) best, the lead reader (clip 6) a little better at holding the saw after the intro, and keys.mid with Basic Pitch's notes under the lead (clip 7) had bad notes underneath.
+   - **So:** under a lead, `keys.mid` gets YourMT3+'s notes instead of Basic Pitch's (ETHANOL: 5 instead of 60). A close call (one line by less than 0.6) gets YourMT3+'s notes whole in `keys.mid`, and keeps the lead reader for `melody.mid`. ETHANOL's keys.mid went from 186 notes to 77.
+   - ETHANOL's whole breakdown, stems saved: 54 seconds.
+   - 📋 Full suite, then the PR.
 
 ### 6.2 Vital presets 📋
 

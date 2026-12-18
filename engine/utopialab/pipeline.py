@@ -264,13 +264,22 @@ def _stem_notes(y: np.ndarray, bass_notes, say=None) -> tuple[list[harmony.Note]
 
     A part playing one note at a time (most synth leads) is read by its pitch
     (lead.py): Basic Pitch alone turns its overtones into stacks of extra notes.
+    The notes under the line come from YourMT3+, which hears far fewer overtones
+    (ETHANOL: 5 against Basic Pitch's 60). A part that's only just one line
+    (under CLOSE_CALL) gets YourMT3+'s notes whole for its every-note list.
     Chords and pads are read by YourMT3+ (_chord_notes); piano has its own reader
     (piano.py). The third list is always Basic Pitch's: chords are named from it."""
     played = harmony.transcribe(y, tempo.SR)
     line = lead.split_repeats(y, tempo.SR, lead.line(y, tempo.SR), played) if played else []
     known = line + _as_notes(bass_notes)  # what the 808 leaves in a stem is only its overtones
-    if line and harmony.single_line_share(played, known) >= harmony.SINGLE_LINE:
-        under = [n for n, ok in zip(played, harmony.explained(played, known)) if not ok]
+    share = harmony.single_line_share(played, known) if line else 0.0
+    if share >= harmony.SINGLE_LINE:
+        heard = _chord_notes(y, played, say)
+        if heard is not played and share < CLOSE_CALL:
+            # Only just one line (ETHANOL's distorted saw, 0.54): YourMT3+'s notes,
+            # which utopia.wav heard as closest. The tune stays the line reader's.
+            return line, heard, played
+        under = [n for n, ok in zip(heard, harmony.explained(heard, known)) if not ok]
         return line, sorted(line + under, key=lambda n: (n.start, n.pitch)), played
     # The tune on top stays Basic Pitch's: its note starts are sharper (a test song's
     # top line, 78+ of 88 notes right, fell to 32 from YourMT3+'s notes).
@@ -295,7 +304,13 @@ def _chord_notes(y: np.ndarray, played: list[harmony.Note], say=None) -> list[ha
     return _vote(found, played) if found else played
 
 
-AGREE = 0.4   # Basic Pitch must hear this share of YourMT3+'s notes before it gets a vote
+# Basic Pitch must hear this share of YourMT3+'s notes before it gets a vote. 0.4 to 0.6
+# scored best on test parts (notes right 0.75), 0.7 nearly as well (0.74), and 0.7 leaves
+# ETHANOL alone (0.62), which utopia.wav heard as better without the vote.
+AGREE = 0.7
+# A stem that's one line by less than this (harmony.single_line_share) is a close call:
+# leads score 0.93-0.96 and plucks 0.66-0.72, ETHANOL's distorted saw 0.54.
+CLOSE_CALL = 0.6
 CONFIRM = 0.08  # seconds: a note counts as heard by both if its starts are this close
 
 
@@ -304,7 +319,7 @@ def _vote(found: list[harmony.Note], played: list[harmony.Note]) -> list[harmony
 
     Only where Basic Pitch hears the part (it agrees on AGREE of the notes or more):
     on a soft pad it can miss nearly everything, and then it has no say. On test parts
-    this took notes right from 0.71 to 0.75 (guitar 0.85 to 0.96), lengths 0.49 to 0.51."""
+    this took notes right from 0.71 to 0.74 (guitar 0.85 to 0.96), lengths 0.49 to 0.51."""
     def heard(n):  # same pitch, starting with it or already ringing when it starts
         return any(m.pitch == n.pitch and (abs(m.start - n.start) <= CONFIRM
                                            or m.start < n.start + CONFIRM and m.end > n.start) for m in played)
