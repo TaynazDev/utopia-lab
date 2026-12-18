@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -25,6 +26,9 @@ STEMS_VERSION = 4
 # counts a hit that jumps out of the sound before it, which took ETHANOL from
 # ~900 made-up snares, toms and cymbals to ~50 while keeping every kick and hat.
 HITS_FROM_PIECES = True
+# Read chords and pads with YourMT3+ (nets/yourmt3.py) rather than Basic Pitch.
+# UTOPIA_YOURMT3=off turns it off (Basic Pitch alone, the way it was before).
+USE_YOURMT3 = os.environ.get("UTOPIA_YOURMT3", "on").lower() not in ("off", "0", "no")
 
 
 def results_folder(track: Path) -> Path:
@@ -146,7 +150,9 @@ def analyze(
     # stem ("other"), guitar from the guitar stem, and so on.
     say("reading the synth notes")
     synth_signal = parts["other"].mono(tempo.SR) if parts is not None else harmonic
-    tune, played, heard = _stem_notes(synth_signal, notes) if "other" in playing else ([], [], [])
+    if "other" in playing or any(n in playing for n in stem_split.EXTRA):
+        _have_yourmt3(say)
+    tune, played, heard = _stem_notes(synth_signal, notes, say) if "other" in playing else ([], [], [])
     others = {}  # file name: notes, for the parts that have stems of their own
     if parts is not None:
         for name in stem_split.EXTRA:
@@ -155,7 +161,7 @@ def analyze(
                 if name == "piano" and piano.available():
                     others["piano.mid"] = piano.notes(parts["piano"].mono(tempo.SR), tempo.SR)
                 else:
-                    line, every, _ = _stem_notes(parts[name].mono(tempo.SR), notes)
+                    line, every, _ = _stem_notes(parts[name].mono(tempo.SR), notes, say)
                     others[f"{name}.mid"] = every
         if "vocals" in playing:
             _have_rmvpe(say)
@@ -253,19 +259,40 @@ def analyze(
 PROGRAMS = {"guitar.mid": 27, "piano.mid": 0, "vocals.mid": 53}  # General MIDI: clean guitar, piano, voice
 
 
-def _stem_notes(y: np.ndarray, bass_notes) -> tuple[list[harmony.Note], list[harmony.Note], list[harmony.Note]]:
+def _stem_notes(y: np.ndarray, bass_notes, say=None) -> tuple[list[harmony.Note], list[harmony.Note], list[harmony.Note]]:
     """(the top line, every note, everything Basic Pitch heard) of one stem.
 
     A part playing one note at a time (most synth leads) is read by its pitch
     (lead.py): Basic Pitch alone turns its overtones into stacks of extra notes.
-    Chords and piano stay with Basic Pitch."""
+    Chords and pads are read by YourMT3+ (_chord_notes); piano has its own reader
+    (piano.py). The third list is always Basic Pitch's: chords are named from it."""
     played = harmony.transcribe(y, tempo.SR)
     line = lead.split_repeats(y, tempo.SR, lead.line(y, tempo.SR), played) if played else []
     known = line + _as_notes(bass_notes)  # what the 808 leaves in a stem is only its overtones
     if line and harmony.single_line_share(played, known) >= harmony.SINGLE_LINE:
         under = [n for n, ok in zip(played, harmony.explained(played, known)) if not ok]
         return line, sorted(line + under, key=lambda n: (n.start, n.pitch)), played
-    return harmony.melody(played), played, played
+    # The tune on top stays Basic Pitch's: its note starts are sharper (a test song's
+    # top line, 78+ of 88 notes right, fell to 32 from YourMT3+'s notes).
+    chords = _chord_notes(y, played, say) if played else played
+    return harmony.melody(played), chords, played
+
+
+def _chord_notes(y: np.ndarray, played: list[harmony.Note], say=None) -> list[harmony.Note]:
+    """The notes of a stem of chords or pads: YourMT3+'s (nets/yourmt3.py), which
+    writes about the right number of notes where Basic Pitch writes four to six
+    times too many. Basic Pitch's `played` if YourMT3+ isn't there or fails."""
+    from .nets import yourmt3
+
+    if not USE_YOURMT3 or not yourmt3.downloaded():
+        return played
+    try:
+        found = yourmt3.notes(y, tempo.SR)
+    except Exception as e:  # noqa: BLE001 - any failure falls back to Basic Pitch
+        if say:
+            say(f"YourMT3+ couldn't read this part ({e}); using Basic Pitch's notes instead")
+        return played
+    return found or played
 
 
 def _as_notes(bass_notes) -> list[harmony.Note]:
@@ -298,6 +325,21 @@ def _ready(model: str, say) -> str:
     except OSError as e:
         say(f"couldn't download {model} ({e}); splitting with Demucs ({stem_split.FALLBACK_MODEL}) instead")
         return stem_split.FALLBACK_MODEL
+
+
+def _have_yourmt3(say) -> bool:
+    """Download YourMT3+ (the chord and pad reader) the first time it's needed."""
+    from .nets import yourmt3
+
+    if not USE_YOURMT3 or yourmt3.downloaded():
+        return USE_YOURMT3
+    say(f"downloading the chord reader first (YourMT3+, about {yourmt3.SIZE / 1e6:.0f} MB, once)")
+    try:
+        yourmt3.download()
+        return True
+    except OSError as e:
+        say(f"couldn't download YourMT3+ ({e}); reading chords with Basic Pitch instead")
+        return False
 
 
 def _have_rmvpe(say) -> bool:
