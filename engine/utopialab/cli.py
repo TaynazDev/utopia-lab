@@ -160,6 +160,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     guides.add_argument("name", nargs="?", help="the tutorial to show (part of its name is enough)")
 
+    guide = commands.add_parser(
+        "guide",
+        help="how to use utopia.lab, in plain words, chapter by chapter",
+        description="The utopia.lab guide: what it does by itself, how to sample a sound for Vital "
+        "and how to change it, and every command, in plain words. On its own, lists the chapters.",
+    )
+    guide.add_argument("chapter", nargs="?",
+                       help="a chapter's number or word, like 5 or sample, or all for the whole guide")
+
     commands.add_parser(
         "genres",
         help="list the genres and styles that tune the analysis",
@@ -213,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
             return _sample(args)
         if args.command == "tutorials":
             return _tutorials(args)
+        if args.command == "guide":
+            return _guide(args.chapter)
         if args.command == "genres":
             from .genres import listing
 
@@ -279,6 +290,7 @@ def _home_screen() -> bool:
         ("reaper TRACK", "rebuild it as a REAPER project  (--open)"),
         ("fl TRACK", "a folder to drag into FL Studio  (--open)"),
         ("sample TRACK", "cut a hit by ear into a Vital sampler preset"),
+        ("guide", "how to use it, in plain words, chapter by chapter"),
         ("tutorials", "your own tutorials"),
         ("genres", "the genres and styles that tune the analysis"),
         ("example", "make a 30-second example track to try it on"),
@@ -480,6 +492,48 @@ def _tutorials(args) -> int:
         return 1
     print(markdown(path.read_text()))
     return 0
+
+
+def handbook() -> list[tuple[str, str, str]]:
+    """The guide's chapters: (number, word, the chapter's Markdown), from handbook.md.
+    A chapter's heading is "## 5. Make a Vital sound (sample)": its number and its word."""
+    from importlib.resources import files
+
+    text = files("utopialab").joinpath("handbook.md").read_text(encoding="utf-8")
+    chapters = []
+    for part in text.split("\n## ")[1:]:
+        heading = part.split("\n", 1)[0]
+        m = re.match(r"(\d+)\. (.+) \((\w+)\)$", heading)
+        number, title, word = m.groups()
+        chapters.append((number, word, f"## {number}. {title}\n" + part.split("\n", 1)[1]))
+    return chapters
+
+
+def _guide(chapter: str | None) -> int:
+    """`utopia guide`: the chapters, one chapter, or all of it."""
+    chapters = handbook()
+    out = ink()
+    if chapter is None:
+        print(out.head("✶ The utopia.lab guide") + out.dim("  ·  pick a chapter\n"))
+        for number, word, body in chapters:
+            title = re.sub(r"^## \d+\. ", "", body.split("\n", 1)[0])
+            print(f"  {out.accent(f'{number:>2}')}  {out.bold(f'{title:34}')} {out.dim('utopia guide ' + word)}")
+        print("\n  " + out.dim("Read one:") + "  " + out.accent("utopia guide 1") + out.dim("  ·  everything:  ")
+              + out.accent("utopia guide all"))
+        return 0
+    wanted = chapter.strip().lower()
+    if wanted == "all":
+        print(markdown("\n".join(body for _, _, body in chapters)))
+        return 0
+    for number, word, body in chapters:
+        if wanted in (number, word):
+            print(markdown(body.rstrip()))
+            nxt = int(number) + 1
+            if nxt <= len(chapters):
+                print("\n  " + out.dim("Next:") + "  " + out.accent(f"utopia guide {nxt}"))
+            return 0
+    _error(f"there's no chapter \"{chapter}\". Run `utopia guide` to see them all.")
+    return 1
 
 
 def _analyze(args) -> int:

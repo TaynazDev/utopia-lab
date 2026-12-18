@@ -46,3 +46,45 @@ def test_both_808_presets():
     t = sampler.s
     assert t["sample_on"] == 1 and t["osc_1_on"] == 0 and t["sample_transpose"] == 60 - 33
     assert t["sample"]["length"] == pytest.approx(1.4 * SR, rel=0.01)
+
+
+def test_a_slow_wide_pad_swells_rings_and_spreads():
+    from utopialab import patches
+
+    p = patches.pad({"attack_s": 0.9, "sustain": 0.7, "release_s": 2.86, "tilt_db_oct": -12.0},
+                    {"width": 0.3, "brightness_hz": 900}, "Song")
+    s = p.s
+    assert p.data["preset_name"] == "Song pad"
+    assert abs(s["env_1_attack"] ** 4 - 1.0) < 1e-6           # 0.9 s to 90% is a 1 s attack in Vital
+    assert abs(s["env_1_release"] ** 4 - 2.0) < 1e-6          # 60 dB in 2.86 s is a 2 s release
+    assert abs(s["env_1_sustain"] - 0.7) < 1e-6
+    assert s["osc_1_unison_voices"] == 8 and s["chorus_on"] == 1.0 and s["polyphony"] == 8.0
+    assert s["reverb_on"] == 1.0 and s["reverb_dry_wet"] == 0.3
+    assert 110 < s["filter_1_cutoff"] < 120                    # dull overtones need an open filter for 900 Hz
+
+
+def test_pad_cutoff_and_reverb_follow_what_vital_measured():
+    from utopialab import patches
+
+    note = lambda hz: 69 + 12 * np.log2(hz / 440)
+    assert abs(note(patches.pad_cutoff(1245, -1.5)) - 76) < 0.01
+    assert abs(note(patches.pad_cutoff(1196, -8.0)) - 100) < 0.01
+    assert 72 < note(patches.pad_cutoff(1183, -1.8)) < 80        # ETHANOL's synths: not 4.7 kHz
+    assert abs(patches.reverb_decay(1.46) - 0.07) < 0.1         # stored 0 rings about 1.5 s
+    assert abs(patches.reverb_decay(4.96) - 2.0) < 0.1
+
+
+def test_a_narrow_quick_chord_part_stays_tight():
+    from utopialab import patches
+
+    s = patches.pad({"attack_s": 0.01, "sustain": None, "release_s": 0.2, "tilt_db_oct": None},
+                    {"width": 0.02, "brightness_hz": 3000}, "Song").s
+    assert s["osc_1_unison_voices"] == 1 and s["chorus_on"] == 0.0
+    assert s["env_1_sustain"] == 1.0 and s["reverb_dry_wet"] == 0.12
+
+
+def test_nothing_measured_still_gives_a_pad():
+    from utopialab import patches
+
+    s = patches.pad(None, None, "Song").s
+    assert s["osc_1_on"] == 1.0 and s["polyphony"] == 8.0

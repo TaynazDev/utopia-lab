@@ -162,3 +162,95 @@ def synths(stem: np.ndarray, sr: int, notes) -> dict | None:
         + (": try chorus, unison detune or a stereo widener." if width >= 0.12 else "."),
     ] + ([f"Shape: {shape}."] if shape else [])
     return clues
+
+
+# Pads: how a chord part swells in, holds and fades -------------------------------------
+
+HOP = 0.005          # seconds between loudness readings
+TOGETHER = 0.04      # notes starting this close together are one chord
+TAIL = 30.0          # dB a release is measured down to
+CUT_SHORT = 0.4      # seconds: a gap shorter than this was cut short by the next chord
+
+
+def _times(n) -> tuple[float, float]:
+    return (n["start"], n["end"]) if isinstance(n, dict) else (n.start, n.end)
+
+
+def chords_played(notes) -> list[tuple[float, float]]:
+    """(start, end) of each chord: the notes that start together, held as long as the longest."""
+    spans = sorted(_times(n) for n in notes)
+    groups: list[list[float]] = []
+    for s, e in spans:
+        if groups and s - groups[-1][0] <= TOGETHER:
+            groups[-1][1] = max(groups[-1][1], e)
+        else:
+            groups.append([s, e])
+    return [(s, e) for s, e in groups if e - s >= 0.15]
+
+
+def pad(stem: np.ndarray, sr: int, notes) -> dict | None:
+    """How the chord part's sound moves, from its stem (channels, frames) and its notes:
+    attack (seconds to 90% of its loudest), sustain (the level it holds, 0 to 1, against
+    its loudest), release (seconds to fade 60 dB once let go) and tilt (how fast its
+    overtones fall, in dB an octave: a saw is about -6, a soft pad -12 or lower).
+    Each is the median over the chords, so a stray hit doesn't move it."""
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0)
+    chords = chords_played(notes)
+    if not chords or float(np.sqrt(np.mean(mono ** 2))) < 1e-4:
+        return None
+    hop = max(1, int(HOP * sr))
+    frame = 4 * hop
+    env = np.sqrt(np.convolve(mono ** 2, np.ones(frame) / frame, mode="same")[::hop]) + 1e-9
+    at = lambda t: int(round(t / HOP))   # noqa: E731
+
+    attacks, sustains, releases = [], [], []
+    starts = [s for s, _ in chords]
+    for i, (s, e) in enumerate(chords):
+        held = env[at(s):at(e)]
+        if len(held) < 4:
+            continue
+        top = int(np.argmax(held))
+        attacks.append(int(np.argmax(held >= 0.9 * held[top])) * HOP)
+        if e - s >= 0.4:   # long enough to hear what it holds at
+            sustains.append(float(np.median(held[int(len(held) * 0.7):])) / held[top])
+        nxt = starts[i + 1] if i + 1 < len(starts) else len(mono) / sr
+        tail = env[at(e):at(min(nxt - 0.01, e + 3.0))]
+        if len(tail) * HOP >= 0.12 and tail[0] > 1e-4:   # a gap long enough to hear it fade
+            db = 20 * np.log10(tail / tail[0])
+            gone = np.nonzero(db <= -TAIL)[0]
+            if len(gone):
+                releases.append(gone[0] * HOP * 60 / TAIL)
+            elif nxt - e < CUT_SHORT:   # the next chord came first: carry on at the rate it was falling
+                t = np.arange(len(db)) * HOP
+                rate = -np.polyfit(t, db, 1)[0]
+                if rate > 1:
+                    releases.append(60 / rate)
+            # a longer gap that never fades: something else is playing there, so it says nothing
+    if not attacks:
+        return None
+
+    # Tilt: energy in third-octave bands over the chords. A harmonic series puts twice as
+    # many overtones in each octave up, so the bands fall slower than the overtones: 3 dB an
+    # octave for one note, about 5 for a chord's notes together (measured on test pads).
+    spans = np.concatenate([mono[int(s * sr):int(e * sr)] for s, e in chords])[: sr * 60]
+    spec = np.abs(np.fft.rfft(spans * np.hanning(len(spans)))) ** 2
+    freqs = np.fft.rfftfreq(len(spans), 1 / sr)
+    pitches = [n["pitch"] if isinstance(n, dict) else n.pitch for n in notes]
+    low = 440 * 2 ** ((float(np.percentile(pitches, 10)) - 69) / 12) if pitches else 150.0
+    centres = low * 2 ** (np.arange(0, 4 * 3 + 0.5) / 3)   # from the low notes up four octaves
+    centres = centres[centres < sr / 2 * 0.8]
+    bands = [spec[(freqs >= c / 2 ** (1 / 6)) & (freqs < c * 2 ** (1 / 6))].sum() for c in centres]
+    usable = np.array(bands) > 0
+    tilt = None
+    if usable.sum() >= 6:
+        slope = np.polyfit(np.log2(centres[usable]), 10 * np.log10(np.array(bands)[usable]), 1)[0]
+        tilt = round(float(np.clip(slope - 5.0, -24.0, 0.0)), 1)
+
+    return {
+        "attack_s": round(float(np.median(attacks)), 3),
+        "sustain": round(float(np.clip(np.median(sustains), 0, 1)), 2) if sustains else None,
+        "release_s": round(float(np.clip(np.median(releases), 0.02, 10)), 2) if releases else None,
+        "tilt_db_oct": tilt,
+        "chords": len(chords),
+    }

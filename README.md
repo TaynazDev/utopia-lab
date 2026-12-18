@@ -51,7 +51,7 @@ source ~/utopia-lab/.venv/bin/activate
 
 (That's for a copy of utopia-lab in your home folder. If you put it somewhere else, use that path instead, for example `source ~/Projects/utopia-lab/.venv/bin/activate`.)
 
-Type `utopia` on its own to see the home screen with every command.
+Type `utopia` on its own to see the home screen with every command. New to it? `utopia guide` explains everything in plain words, chapter by chapter: what it does by itself, how to sample a sound for Vital, and how to change it.
 
 utopia.lab glows violet by default. To change the accent light, pick a colour and it's saved for every Terminal window:
 
@@ -171,6 +171,7 @@ utopia notes my-song.mp3 --part melody
 utopia recipe my-song.mp3             # the recipe again
 utopia tutorials                      # your own tutorials (Markdown files in ~/Music/utopia.lab/tutorials)
 utopia genres                         # the genres and styles that tune the analysis
+utopia guide                          # how to use it, in plain words, chapter by chapter
 utopia --help                         # everything else
 ```
 
