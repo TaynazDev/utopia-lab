@@ -33,6 +33,10 @@ FRAME = 2048
 DESTINATIONS = {"filter 1": 0, "filter 2": 1, "filter 1+2": 2, "effects": 3, "direct out": 4}
 FILTER_MODELS = {"analog": 0, "dirty": 1, "ladder": 2, "digital": 3, "diode": 4}
 DISTORTIONS = {"soft clip": 0, "hard clip": 1, "linear fold": 2, "sine fold": 3, "bit crush": 4, "down sample": 5}
+# Ranges of the settings modulate() can reach, from Vital's source (an oscillator's
+# setting is named without its osc_N_ prefix).
+RANGES = {"transpose": (-48.0, 48.0), "sample_transpose": (-48.0, 48.0), "filter_1_cutoff": (8.0, 136.0),
+          "filter_2_cutoff": (8.0, 136.0), "level": (0.0, 1.0), "wave_frame": (0.0, 256.0)}
 AU = Path("/Library/Audio/Plug-Ins/Components/Vital.component")
 
 
@@ -112,10 +116,11 @@ class Preset:
         return self
 
     def sample(self, y: np.ndarray, sr: int, name: str, *, keytrack: bool = True, loop: bool = False,
-               level: float = 0.5, transpose: int = 0, destination: str = "filter 1") -> "Preset":
+               level: float = 0.5, transpose: int = 0, cents: float = 0.0,
+               destination: str = "filter 1") -> "Preset":
         """Put a real recording in Vital's sample oscillator (mono, stored in the preset).
         With keytrack on, it plays at its recorded pitch on C4 (note 60): set `transpose`
-        so its own pitch lands there."""
+        (semitones) and `cents` so its own pitch lands there."""
         y = np.asarray(y, dtype=np.float64)
         if y.ndim > 1:
             y = y.mean(axis=0 if y.shape[0] < y.shape[1] else 1)
@@ -128,6 +133,7 @@ class Preset:
         self.s["sample_loop"] = 1.0 if loop else 0.0
         self.s["sample_level"] = float(np.clip(level, 0, 1)) ** 0.5
         self.s["sample_transpose"] = float(np.clip(transpose, -48, 48))
+        self.s["sample_tune"] = float(np.clip(cents / 100, -1, 1))
         self.s["sample_destination"] = float(DESTINATIONS[destination])
         self.s["sample_random_phase"] = 0.0
         return self
@@ -167,6 +173,16 @@ class Preset:
         self.s["polyphony"] = 1.0
         self.s["legato"] = 1.0 if legato else 0.0
         self.s["portamento_time"] = float(np.clip(np.log2(glide), -10, 4)) if glide > 0 else -10.0
+        return self
+
+    def modulate(self, source: str, destination: str, amount: float) -> "Preset":
+        """Route `source` (env_2, lfo_1 ...) to `destination` by `amount` in the destination's
+        own units at full swing (semitones for a transpose). Vital stores the amount as a
+        share of the destination's range: 0.125 of a transpose's 96 semitones is 12."""
+        low, high = RANGES[destination.split("_", 2)[-1] if destination.startswith("osc_") else destination]
+        slot = next(i for i, m in enumerate(self.s["modulations"]) if not m.get("source"))
+        self.s["modulations"][slot] = {"source": source, "destination": destination}
+        self.s[f"modulation_{slot + 1}_amount"] = float(np.clip(amount / (high - low), -1, 1))
         return self
 
     def set(self, **settings: float) -> "Preset":
@@ -223,10 +239,12 @@ def render(preset: Preset | str, notes, seconds: float, sr: int = 44100) -> np.n
     state["jucePluginState"] = (preset.json() if isinstance(preset, Preset) else preset).encode()
     plugin.raw_state = plistlib.dumps(state, fmt=plistlib.FMT_BINARY)
     plugin.reset()
-    messages = []
+    events = []
     for n in notes:
         start, end, pitch = n[:3]
         velocity = int(n[3]) if len(n) > 3 else 100
-        messages.append(mido.Message("note_on", note=int(pitch), velocity=velocity, time=float(start)))
-        messages.append(mido.Message("note_off", note=int(pitch), velocity=0, time=float(end)))
+        events.append((float(start), 1, mido.Message("note_on", note=int(pitch), velocity=velocity)))
+        events.append((float(end), 0, mido.Message("note_off", note=int(pitch), velocity=0)))
+    # At the same moment a note ends before the next starts, as a DAW sends them.
+    messages = [m.copy(time=t) for t, _, m in sorted(events, key=lambda e: (e[0], e[1]))]
     return plugin(messages, duration=seconds, sample_rate=sr, num_channels=2)
