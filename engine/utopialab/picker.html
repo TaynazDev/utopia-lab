@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>utopia.lab · sample</title>
+<style>
+  :root {
+    --accent: #9d6cff;
+    --bg: #0d0d10; --top: #24242a; --bottom: #18181d; --well: #0a0a0d; --edge: #2c2c33;
+    --text: #ebe9f1; --dim: #8b8995; --faint: #3a3a43; --key: #27272e; --keytop: #2f2f37;
+    --bar: #4a4953; --note: #26262d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #cfcfd5; --top: #f1f1f4; --bottom: #e2e2e7; --well: #d6d6dc; --edge: #c2c2ca;
+      --text: #1b1a21; --dim: #6a6874; --faint: #b9b9c1; --key: #f4f4f7; --keytop: #ffffff;
+      --bar: #a7a6b0; --note: #c9c9d1;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    display: grid; place-items: center; min-height: 100vh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--top), var(--bg) 70%);
+    color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  .label { font-family: "Cinzel", Optima, "Trajan Pro", sans-serif; text-transform: uppercase;
+           letter-spacing: .22em; font-size: 11px; color: var(--dim); }
+  .device {
+    width: 880px; padding: 20px 24px 18px; border-radius: 26px;   /* drawn at this size, then zoomed to fit (fit()) */
+    background: linear-gradient(180deg, var(--top), var(--bottom));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.35),
+                0 40px 90px rgba(0,0,0,.45), 0 3px 8px rgba(0,0,0,.3);
+  }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  header .name { flex: 1; min-width: 0; padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                 font: 500 27px/1 "Cormorant Garamond", Cormorant, "Hoefler Text", Georgia, serif; letter-spacing: .03em; }
+  header .lcd { flex: none; }
+  h1 { margin: 2px 0 0; font: 500 34px/1 "Cormorant Garamond", Cormorant, "Hoefler Text", Georgia, serif; letter-spacing: .01em; }
+  .lcd {
+    font: 13px/1 "SF Mono", Menlo, monospace; letter-spacing: .08em; color: var(--accent);
+    background: var(--well); border-radius: 10px; padding: 10px 14px; white-space: nowrap;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.06);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .lcd .off { color: var(--dim); text-shadow: none; }
+
+  .keys { display: flex; gap: 8px; }
+  button {
+    font: inherit; color: var(--text); cursor: pointer; border: 0; border-radius: 11px; padding: 8px 14px;
+    background: linear-gradient(180deg, var(--keytop), var(--key));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 3px 0 rgba(0,0,0,.45), 0 6px 14px rgba(0,0,0,.25);
+    transition: transform .07s, box-shadow .07s;
+  }
+  button:active, button.down {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 5px rgba(0,0,0,.45), 0 0 0 rgba(0,0,0,0);
+  }
+  button.on {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 5px rgba(0,0,0,.45), 0 0 0 1.5px var(--accent),
+                0 0 18px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  button:disabled { opacity: .35; cursor: default; }
+  .src { font-family: "Cinzel", Optima, sans-serif; text-transform: uppercase; letter-spacing: .16em; font-size: 11px; }
+
+  .well {
+    position: relative; height: 196px; border-radius: 18px; overflow: hidden; background: var(--well);
+    box-shadow: inset 0 3px 10px rgba(0,0,0,.6), inset 0 -1px 0 rgba(255,255,255,.04), 0 1px 0 rgba(255,255,255,.06);
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .scroller { position: absolute; inset: 0; overflow-x: scroll; overflow-y: hidden; scrollbar-width: none; cursor: grab; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .scroller.drag { cursor: grabbing; }
+  .spacer { height: 1px; }
+  .window {
+    position: absolute; top: 34px; bottom: 30px; left: 50%; transform: translateX(-50%);
+    border: 2px solid var(--accent); border-radius: 14px; pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 26px color-mix(in srgb, var(--accent) 45%, transparent),
+                inset 0 0 18px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .listen {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;
+    padding: 12px 20px; border-radius: 999px;
+  }
+  .status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); z-index: 3;
+            background: var(--well); font-family: "Cormorant Garamond", Georgia, serif; font-size: 22px; font-style: italic; }
+  .status[hidden] { display: none; }
+
+  .row { display: flex; align-items: flex-end; gap: 12px; margin-top: 12px; }
+  .row .lcd { padding: 8px 12px; font-size: 15px; }
+  .cell .label { display: block; margin-bottom: 5px; font-size: 9px; }
+  .cell:first-child .lcd { width: 128px; }
+  .cell:nth-child(2) .lcd { width: 74px; }
+  .cell.grow { flex: 1; min-width: 0; }
+  #r-length { text-transform: none; color: var(--accent); letter-spacing: .08em; font-family: "SF Mono", Menlo, monospace; }
+  .length { display: flex; align-items: center; gap: 8px; }
+  .length button { padding: 6px 11px; }
+  input[type=range] { flex: 1; min-width: 60px; accent-color: var(--accent); }
+  #play { width: 44px; padding: 10px 0; }
+  .keep {
+    font-family: "Cinzel", Optima, sans-serif; letter-spacing: .2em; text-transform: uppercase; font-size: 13px;
+    padding: 11px 22px; color: #fff;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 0 color-mix(in srgb, var(--accent) 45%, #000),
+                0 0 24px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  .menu { position: absolute; right: 22px; top: 54px; bottom: 14px; overflow-y: auto; scrollbar-width: none;
+          z-index: 6; padding: 6px; border-radius: 14px; min-width: 330px; display: flex; flex-direction: column; justify-content: space-between;
+          background: var(--bottom); box-shadow: 0 18px 40px rgba(0,0,0,.5), 0 0 0 1px var(--edge); font-size: 12px; }
+  .menu[hidden] { display: none; }
+  .menu div { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 7px; color: var(--text); }
+  .menu div:hover { background: var(--key); }
+  .menu span { margin-left: auto; padding-left: 18px; color: var(--dim); }
+  .menu span kbd { margin: 0 2px; }
+  kbd { font: 10.5px "SF Mono", Menlo, monospace; padding: 1px 6px; border-radius: 5px; background: var(--key);
+        box-shadow: 0 1px 0 rgba(0,0,0,.4); color: var(--text); }
+  .menu .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; margin: 0 4px; }
+  .floatonly { display: none; }
+  .floating .floatonly { display: revert; }
+  .floating .menu div.floatonly { display: flex; }
+  /* as its own floating window: only the device shows, with room around it for its shadow */
+  .floating, .floating body { background: transparent; }
+  .floating body { padding: 12px 16px 24px; }
+  .floating .device { box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.35),
+                                              0 14px 30px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.35); }
+  .winkeys { display: flex; gap: 8px; }
+  .winkeys button { width: 26px; height: 26px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 26px; color: var(--dim); }
+  .winkeys button.on, #more.on { color: var(--accent); }
+  .grip { display: none; position: absolute; right: 7px; bottom: 7px; width: 16px; height: 16px; cursor: nwse-resize;
+          background: repeating-linear-gradient(135deg, transparent 0 3px, var(--faint) 3px 4.5px);
+          clip-path: polygon(100% 0, 100% 100%, 0 100%); opacity: .9; }
+  .floating .grip { display: block; }
+  .device { position: relative; }
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 140%); transition: transform .25s, opacity .25s;
+    opacity: 0; pointer-events: none;
+    background: var(--bottom); border-radius: 14px; padding: 12px 14px 12px 18px; display: flex; gap: 14px; align-items: center;
+    box-shadow: 0 16px 40px rgba(0,0,0,.45), 0 0 0 1px var(--edge);
+  }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  .toast .tick { color: var(--accent); }
+  .toast button { padding: 7px 12px; font-size: 12px; }
+</style>
+</head>
+<body>
+<main class="device">
+  <header>
+    <div class="keys" id="sources"></div>
+    <div class="name" id="name"></div>
+    <div class="lcd" id="meta"><span class="off">LOADING</span></div>
+    <div class="winkeys">
+      <button class="floatonly" id="pin" title="keep on top of other windows">⌖</button>
+      <button id="more" title="controls">…</button>
+      <button class="floatonly" id="mini" title="minimise">–</button>
+      <button class="floatonly" id="shut" title="close (esc)">✕</button>
+    </div>
+  </header>
+
+  <div class="well" id="well">
+    <canvas id="wave"></canvas>
+    <div class="scroller" id="scroller"><div class="spacer" id="spacer"></div></div>
+    <div class="window" id="window"></div>
+    <button class="listen" id="listen">▶&nbsp; Listen</button>
+    <div class="status" id="status">Loading…</div>
+  </div>
+
+  <div class="row">
+    <div class="cell"><span class="label">Start</span><div class="lcd" id="r-start">0:00.000</div></div>
+    <div class="cell"><span class="label">Note</span><div class="lcd" id="r-note"><span class="off">—</span></div></div>
+    <div class="cell grow">
+      <span class="label">Length &nbsp;<span id="r-length">1.00 s</span></span>
+      <div class="length">
+        <button id="shorter" title="shorter (↓)">−</button>
+        <input type="range" id="len" min="0" max="1000" value="500">
+        <button id="longer" title="longer (↑)">+</button>
+      </div>
+    </div>
+    <button id="play" title="play / stop (space)">▶</button>
+    <button class="keep" id="keep" title="save as a Vital preset (enter)">Keep</button>
+  </div>
+
+  <div class="menu" id="menu" hidden>
+    <div><kbd>scroll</kbd> or <kbd>drag</kbd><span>move through the song</span></div>
+    <div><kbd>pinch</kbd> or the slider<span>length of the cut</span></div>
+    <div><kbd>←</kbd> <kbd>→</kbd><span>nudge 10 ms, with <kbd>shift</kbd> 100 ms</span></div>
+    <div><kbd>↑</kbd> <kbd>↓</kbd><span>length ± 50 ms</span></div>
+    <div><kbd>space</kbd><span>play / stop</span></div>
+    <div><kbd>enter</kbd><span>keep it as a Vital preset</span></div>
+    <div><i class="dot"></i> under the song<span>clean hits worth sampling</span></div>
+    <div class="floatonly"><kbd>⌘ +</kbd> <kbd>⌘ −</kbd> or the corner<span>resize</span></div>
+    <div class="floatonly"><kbd>⌖</kbd><span>keep it on top of other windows</span></div>
+    <div class="floatonly"><kbd>esc</kbd><span>close</span></div>
+  </div>
+  <div class="grip" id="grip" title="drag to resize (⌘ + / ⌘ −)"></div>
+</main>
+
+<div class="toast" id="toast"><span class="tick">✓</span><span id="toast-text"></span><button id="reveal">Show in Finder</button></div>
+
+<script>
+const KEY = "__KEY__";
+const WANTED = __SOURCE__;
+const SHORTEST = 0.05, LONGEST = 8, BIN = 64, BAR = 3, GAP = 2;
+const $ = id => document.getElementById(id);
+const FLOATING = new URLSearchParams(location.search).has("float");
+const win = () => window.pywebview && window.pywebview.api;
+if (FLOATING) document.documentElement.classList.add("floating");
+const wave = $("wave"), pen = wave.getContext("2d"), scroller = $("scroller"), spacer = $("spacer");
+
+const S = { source: null, buffer: null, peaks: null, seconds: 0, notes: [], hits: [], start: 0, length: 1,
+            grid: null, listening: false, playing: false, node: null, t0: 0, saved: null };
+const cache = new Map();
+const audio = new (window.AudioContext || window.webkitAudioContext)();
+let accent = "#9d6cff";
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { headers: { "X-Key": KEY } }
+    : { method: "POST", headers: { "X-Key": KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { let e = r.status; try { e = (await r.json()).error; } catch {} throw new Error(e); }
+  return r;
+}
+
+// ---- sizes -------------------------------------------------------------------
+// The device is drawn at a fixed size and zoomed as a whole to fit the window, like an object.
+const DESIGN = 880;
+let zoom = 1;
+const device = document.querySelector(".device");
+function pads() {
+  const cs = getComputedStyle(document.body);
+  return [parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + (FLOATING ? 0 : 48),
+          parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + (FLOATING ? 0 : 48)];
+}
+function fit() {
+  device.style.zoom = 1;
+  const [px, py] = pads();
+  zoom = Math.min((innerWidth - px) / DESIGN, (innerHeight - py) / device.offsetHeight);
+  if (!FLOATING) zoom = Math.min(zoom, 1.25);
+  device.style.zoom = Math.max(zoom, 0.3);
+}
+let snapped = false;
+function snap() {   // once: make the floating window exactly the device's shape, no empty glass around it
+  if (snapped || !FLOATING || !win() || !S.buffer) return;
+  snapped = true;
+  device.style.zoom = 1;
+  const [px, py] = pads(), z = (innerWidth - px) / DESIGN;
+  shape = (device.offsetHeight * z + py) / innerWidth;
+  win().fit(Math.round(innerWidth), Math.round(innerWidth * shape));
+  fit();
+}
+// scaling the whole device: the corner grip, or ⌘ + and ⌘ −
+let shape = 0.57, sizing = null, pending = 0;
+function scaleTo(width) {
+  if (!win()) return;
+  width = Math.round(Math.min(screen.availWidth, Math.max(380, width)));
+  cancelAnimationFrame(pending);
+  pending = requestAnimationFrame(() => win().fit(width, Math.round(width * shape)));
+}
+$("grip").addEventListener("pointerdown", e => {
+  e.preventDefault(); $("grip").setPointerCapture(e.pointerId);
+  sizing = { x: e.screenX, width: innerWidth };
+});
+$("grip").addEventListener("pointermove", e => { if (sizing) scaleTo(sizing.width + (e.screenX - sizing.x)); });
+$("grip").addEventListener("pointerup", () => { sizing = null; });
+const winWidth = () => Math.round(Math.min(260, Math.max(150, $("well").clientWidth * 0.24)));
+const pps = () => winWidth() / S.length;              // pixels per second: the window always holds the cut
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const lastStart = () => Math.max(0, S.seconds - S.length);
+
+function layout() {
+  fit();
+  $("window").style.width = winWidth() + "px";
+  spacer.style.width = (lastStart() * pps() + scroller.clientWidth) + "px";
+  S.start = clamp(S.start, 0, lastStart());
+  scroller.scrollLeft = S.start * pps();
+  draw(); readout();
+}
+
+// ---- the waveform --------------------------------------------------------------
+function peaksOf(buffer) {
+  const n = Math.ceil(buffer.length / BIN), p = new Float32Array(n);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const d = buffer.getChannelData(c);
+    for (let i = 0; i < n; i++) {
+      let m = p[i]; const end = Math.min(d.length, (i + 1) * BIN);
+      for (let j = i * BIN; j < end; j++) { const v = d[j] < 0 ? -d[j] : d[j]; if (v > m) m = v; }
+      p[i] = m;
+    }
+  }
+  let top = 0; for (const v of p) if (v > top) top = v;
+  if (top > 0) for (let i = 0; i < n; i++) p[i] /= top;
+  return p;
+}
+
+function clock(t, digits = 3) {
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return `${m}:${s.toFixed(digits).padStart(digits ? 3 + digits : 2, "0")}`;
+}
+
+function draw() {
+  const dpr = (devicePixelRatio || 1) * Math.max(zoom, 1), W = wave.clientWidth, H = wave.clientHeight;
+  if (wave.width !== W * dpr || wave.height !== H * dpr) { wave.width = W * dpr; wave.height = H * dpr; }
+  pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+  pen.clearRect(0, 0, W, H);
+  if (!S.peaks) return;
+  const css = getComputedStyle(document.documentElement);
+  const grey = css.getPropertyValue("--bar").trim(), dim = css.getPropertyValue("--dim").trim(),
+        noteBg = css.getPropertyValue("--note").trim(), faint = css.getPropertyValue("--faint").trim();
+  const k = pps(), ww = winWidth(), left = (W - ww) / 2, t0 = S.start - left / k;   // time at x = 0
+  const x = t => (t - t0) * k;
+  const top = 40, bottom = H - 36, mid = (top + bottom) / 2, half = (bottom - top) / 2;
+  const end = S.start + S.length, sr = S.buffer.sampleRate;
+
+  // the notes the breakdown found, as a lane along the top
+  pen.font = "11px -apple-system, sans-serif"; pen.textBaseline = "middle";
+  for (const n of S.notes) {
+    const a = x(n.start), b = x(n.end);
+    if (b < 0 || a > W) continue;
+    const lit = n.end > S.start && n.start < end;
+    pen.fillStyle = lit ? accent + "55" : noteBg;
+    pen.beginPath(); pen.roundRect(a + 1, 10, Math.max(2, b - a - 2), 18, 5); pen.fill();
+    if (b - a > 28 && n.note) { pen.fillStyle = lit ? css.getPropertyValue("--text") : dim; pen.fillText(n.note, Math.max(a, 0) + 6, 19); }
+  }
+  // the likely hits, as numbered dots
+  S.hits.forEach((h, i) => {
+    const a = x(h.start); if (a < -10 || a > W + 10) return;
+    pen.fillStyle = accent; pen.beginPath(); pen.arc(a, bottom + 6, 2.5, 0, 7); pen.fill();
+  });
+
+  // the bars, on a grid fixed to the song so they don't shimmer while it scrolls
+  const step = (BAR + GAP) / k;
+  for (let i = Math.floor(Math.max(t0, 0) / step); ; i++) {
+    const t = i * step, px = x(t);
+    if (px > W || t >= S.seconds) break;
+    const a = Math.floor(t * sr / BIN), b = Math.max(a + 1, Math.floor((t + step) * sr / BIN));
+    let m = 0; for (let j = a; j < b && j < S.peaks.length; j++) if (S.peaks[j] > m) m = S.peaks[j];
+    const h = Math.max(2, Math.pow(m, 0.7) * half * 2 * 0.92);
+    pen.fillStyle = t + step > S.start && t < end ? accent : grey;
+    pen.beginPath(); pen.roundRect(px, mid - h / 2, BAR, h, 1.5); pen.fill();
+  }
+
+  // the time along the bottom
+  const every = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60].find(s => s * k >= 90) || 60;
+  const digits = every < 0.1 ? 2 : every < 1 ? 1 : 0;
+  pen.fillStyle = dim; pen.font = "10px 'SF Mono', Menlo, monospace"; pen.textAlign = "center";
+  for (let t = Math.ceil(Math.max(t0, 0) / every) * every; x(t) < W && t <= S.seconds; t += every) {
+    pen.fillRect(x(t), H - 26, 1, 5);
+    pen.fillText(clock(t, digits), x(t), H - 12);
+  }
+  pen.textAlign = "start";
+  pen.fillStyle = faint; pen.fillRect(0, mid, W, 1);
+
+  // where the loop is playing
+  if (S.playing && S.node) {
+    const at = S.start + ((audio.currentTime - S.t0) % S.length);
+    pen.fillStyle = "#fff"; pen.fillRect(x(at) - 0.75, top - 4, 1.5, bottom - top + 8);
+  }
+}
+
+function readout() {
+  $("r-start").textContent = clock(S.start);
+  $("r-length").textContent = S.length.toFixed(2) + " s";
+  const n = S.notes.find(n => n.start - 0.03 <= S.start + 0.05 && S.start + 0.05 < n.end);
+  $("r-note").innerHTML = n && n.note ? n.note : '<span class="off">—</span>';
+  const v = Math.log(S.length / SHORTEST) / Math.log(LONGEST / SHORTEST) * 1000;
+  $("len").value = Math.round(v);
+}
+
+// ---- moving through the song -----------------------------------------------------
+let settle = 0;
+scroller.addEventListener("scroll", () => {
+  const t = scroller.scrollLeft / pps();
+  if (Math.abs(t - S.start) * pps() * Math.min(zoom, 1) > 2) S.start = clamp(t, 0, lastStart());   // keyboard nudges finer than a pixel stay put
+  draw(); readout();
+  clearTimeout(settle); settle = setTimeout(replay, 140);
+}, { passive: true });
+
+$("well").addEventListener("wheel", e => {
+  if (e.ctrlKey) {                                          // pinch on the trackpad
+    e.preventDefault(); setLength(S.length * Math.exp(e.deltaY * 0.012));
+  } else if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {      // a mouse wheel scrolls sideways
+    e.preventDefault(); scroller.scrollLeft += e.deltaY;
+  }
+}, { passive: false });
+
+let drag = null;
+scroller.addEventListener("pointerdown", e => {
+  if (e.pointerType !== "mouse") return;
+  drag = { x: e.clientX, left: scroller.scrollLeft }; scroller.setPointerCapture(e.pointerId); scroller.classList.add("drag");
+  wake();
+});
+scroller.addEventListener("pointermove", e => { if (drag) scroller.scrollLeft = drag.left - (e.clientX - drag.x) / zoom; });
+scroller.addEventListener("pointerup", () => { drag = null; scroller.classList.remove("drag"); });
+
+function moveTo(t, smooth) {
+  S.start = clamp(t, 0, lastStart());
+  scroller.scrollTo({ left: S.start * pps(), behavior: smooth ? "smooth" : "instant" });
+  draw(); readout(); clearTimeout(settle); settle = setTimeout(replay, smooth ? 450 : 140);
+}
+
+function setLength(v) {
+  S.length = clamp(v, SHORTEST, LONGEST);
+  layout(); clearTimeout(settle); settle = setTimeout(replay, 140);
+}
+
+$("len").addEventListener("input", e => setLength(SHORTEST * Math.pow(LONGEST / SHORTEST, e.target.value / 1000)));
+$("shorter").onclick = () => setLength(S.length - 0.05);
+$("longer").onclick = () => setLength(S.length + 0.05);
+
+// ---- listening ------------------------------------------------------------------
+function stopNode() {
+  if (!S.node) return;
+  const { src, gain } = S.node, now = audio.currentTime;
+  gain.gain.cancelScheduledValues(now); gain.gain.setValueAtTime(gain.gain.value, now);
+  gain.gain.linearRampToValueAtTime(0, now + 0.01); src.stop(now + 0.012);
+  S.node = null;
+}
+function replay() {
+  if (!S.listening || !S.buffer) return;
+  stopNode();
+  const src = audio.createBufferSource(), gain = audio.createGain(), now = audio.currentTime;
+  src.buffer = S.buffer; src.loop = true; src.loopStart = S.start; src.loopEnd = S.start + S.length;
+  gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(1, now + 0.005);
+  src.connect(gain).connect(audio.destination); src.start(now, S.start);
+  S.node = { src, gain }; S.t0 = now; S.playing = true;
+  $("play").textContent = "■"; $("play").classList.add("on");
+  requestAnimationFrame(frame);
+}
+function frame() { if (!S.playing) return; draw(); requestAnimationFrame(frame); }
+function wake() {
+  if (S.listening) return;
+  S.listening = true; audio.resume(); $("listen").hidden = true; replay();
+}
+function toggle() {
+  if (S.playing) { S.listening = false; S.playing = false; stopNode(); $("play").textContent = "▶"; $("play").classList.remove("on"); draw(); }
+  else { S.listening = true; audio.resume(); $("listen").hidden = true; replay(); }
+}
+$("listen").onclick = wake;
+$("play").onclick = toggle;
+
+// ---- sources and hits -------------------------------------------------------------
+async function load(source) {
+  if (S.source === source) return;
+  stopNode(); S.playing = false;
+  S.source = source;
+  document.querySelectorAll(".src").forEach(b => b.classList.toggle("on", b.dataset.source === source));
+  $("status").hidden = false; $("status").textContent = `Loading the ${source === "full" ? "song" : source + " stem"}…`;
+  try {
+    if (!cache.has(source)) {
+      const [hits, raw] = await Promise.all([api(`/hits?source=${source}`).then(r => r.json()),
+                                             api(`/audio?source=${source}`).then(r => r.arrayBuffer())]);
+      const buffer = await audio.decodeAudioData(raw);
+      cache.set(source, { ...hits, buffer, peaks: peaksOf(buffer) });
+    }
+    if (S.source !== source) return;           // another source was picked while this one loaded
+    const got = cache.get(source);
+    Object.assign(S, { buffer: got.buffer, peaks: got.peaks, notes: got.notes, hits: got.hits, seconds: got.buffer.duration });
+    const first = got.hits[0];
+    S.length = clamp(first ? first.length : 1, SHORTEST, LONGEST);
+    S.start = first ? first.start : 0;
+    $("status").hidden = true;
+    layout(); replay(); snap();
+  } catch (e) {
+    $("status").textContent = "Couldn't load it: " + e.message;
+  }
+}
+
+// ---- keeping a cut ---------------------------------------------------------------
+async function keep() {
+  const b = $("keep"); b.classList.add("down"); b.disabled = true;
+  try {
+    const r = await (await api("/keep", { source: S.source, start: S.start, length: S.length })).json();
+    S.saved = r.path;
+    $("toast-text").textContent = `Saved ${r.file}`;
+    $("reveal").hidden = false;
+  } catch (e) {
+    $("toast-text").textContent = "Couldn't save it: " + e.message; $("reveal").hidden = true;
+  }
+  b.classList.remove("down"); b.disabled = false;
+  $("toast").classList.add("show"); clearTimeout(keep.t); keep.t = setTimeout(() => $("toast").classList.remove("show"), 6000);
+}
+$("keep").onclick = keep;
+$("reveal").onclick = () => S.saved && api("/reveal", { path: S.saved });
+
+document.addEventListener("keydown", e => {
+  if (FLOATING && e.metaKey && (e.key === "=" || e.key === "+" || e.key === "-")) {
+    e.preventDefault(); scaleTo(innerWidth * (e.key === "-" ? 0.9 : 1.1)); return;
+  }
+  if (!S.buffer) return;
+  const step = e.shiftKey ? 0.1 : 0.01;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); wake(); moveTo(S.start + (e.key === "ArrowLeft" ? -step : step)); }
+  else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); wake(); setLength(S.length + (e.key === "ArrowUp" ? 0.05 : -0.05)); }
+  else if (e.key === " ") { e.preventDefault(); toggle(); }
+  else if (e.key === "Enter") { e.preventDefault(); keep(); }
+  else if (e.key === "Escape" && !$("menu").hidden) showMenu(false);
+  else if (e.key === "Escape" && FLOATING && win()) win().close();
+});
+addEventListener("resize", layout);
+
+// ---- the window keys (only when it floats on its own) ------------------------------
+addEventListener("pywebviewready", snap);
+
+// ---- the … menu: how to use it ------------------------------------------------------
+function showMenu(on) { $("menu").hidden = !on; $("more").classList.toggle("on", on); }
+$("more").onclick = e => { e.stopPropagation(); showMenu($("menu").hidden); };
+document.addEventListener("pointerdown", e => { if (!$("menu").hidden && !$("menu").contains(e.target) && e.target !== $("more")) showMenu(false); });
+if (FLOATING) {
+  // what the window can be dragged by: the device's body and labels, never its keys or the song
+  document.querySelectorAll(".device, header, .name, .label, .row, .keys, .cell, .winkeys")
+    .forEach(el => el.classList.add("pywebview-drag-region"));
+  $("shut").onclick = () => win() && win().close();
+  $("mini").onclick = () => win() && win().minimise();
+  $("pin").onclick = async () => {
+    if (!win()) return;
+    const on = await win().pin(!$("pin").classList.contains("on"));
+    $("pin").classList.toggle("on", on);
+    $("pin").title = on ? "stop keeping it on top" : "keep on top of other windows";
+  };
+}
+addEventListener("pagehide", () => navigator.sendBeacon(`/bye?k=${KEY}`));
+
+(async () => {
+  const info = await (await api("/info")).json();
+  accent = info.accent; document.documentElement.style.setProperty("--accent", accent);
+  document.title = `${info.name} · utopia.lab sample`;
+  const key = (info.key || "").replace(" minor", "m").replace(" major", "");
+  $("name").textContent = info.name;
+  $("meta").textContent = [info.bpm ? `${Math.round(info.bpm)} BPM` : "", key].filter(Boolean).join("  ·  ") || "—";
+  const sources = info.sources.filter(s => ["808", "synths", "full"].includes(s));   // what's worth sampling here
+  for (const s of sources) {
+    const b = document.createElement("button");
+    b.className = "src"; b.dataset.source = s; b.textContent = s === "full" ? "full song" : s;
+    b.onclick = () => load(s);
+    $("sources").append(b);
+  }
+  load(sources.includes(WANTED) ? WANTED : sources[0]);
+})();
+</script>
+</body>
+</html>

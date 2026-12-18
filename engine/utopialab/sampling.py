@@ -200,7 +200,12 @@ def save(folder: Path, track_name: str, source: str, audio: Audio, cut: Cut, rep
                              about=f"Cut by hand with utopia sample: {cut.label()} from the {source} "
                                    f"{'mix' if source == 'full' else 'stem'}.",
                              mono=source in ("808", "synths", "vocals"))
-    return preset.write(folder / "Vital" / f"{track_name} {label} (sampled).vital")
+    path = folder / "Vital" / f"{track_name} {label} (sampled).vital"
+    n = 2
+    while path.exists():   # never write over a cut kept before
+        path = folder / "Vital" / f"{track_name} {label} {n} (sampled).vital"
+        n += 1
+    return preset.write(path)
 
 
 def _home(path: Path) -> str:

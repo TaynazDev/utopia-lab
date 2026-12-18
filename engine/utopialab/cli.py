@@ -117,13 +117,17 @@ def main(argv: list[str] | None = None) -> int:
         help="cut a hit from a stem by ear and make it a Vital sampler preset",
         description="Pick a moment from one of a track's stems, or the full song, and turn it into a "
         "Vital preset that plays it across the keyboard, in tune. Browse a list of likely hits, or type a "
-        "start and length and scrub it by ear. Reads the saved results; run `utopia analyze` first.",
+        "start and length and scrub it by ear. Opens a floating sampler where the song scrolls under a window "
+        "(--page opens it in the browser, --text picks in the terminal). Reads the saved results; run `utopia analyze` first.",
     )
     cutter.add_argument("track", help="the audio file you analyzed, or its name (like ETHANOL)")
     cutter.add_argument("--from", dest="source", choices=["808", "synths", "drums", "vocals", "guitar", "piano",
                                                           "full"], help="what to sample from (asked if left out)")
     cutter.add_argument("--at", metavar="TIME", help="start of the cut, like 0:54.6, to skip the list")
     cutter.add_argument("--length", type=float, metavar="SECONDS", help="length of the cut (default: 1)")
+    cutter.add_argument("--page", action="store_true", help="open the sampler in your browser, not its own window")
+    cutter.add_argument("--text", action="store_true",
+                        help="pick in the terminal instead of the visual page in your browser")
     cutter.add_argument("--out", metavar="FOLDER",
                         help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
 
@@ -319,9 +323,14 @@ def _sample(args) -> int:
     data = _saved(args)
     if data is None:
         return 1
+    track = given if given.is_file() else None
     try:
-        return sampling.run(Path(data["_folder"]), data, given if given.is_file() else None, args.source,
-                            args.at, args.length, ink())
+        if args.at is None and not args.text:
+            from . import picker
+
+            return picker.serve(picker.Sampler(Path(data["_folder"]), data, track), args.source, out=ink(),
+                                window=not args.page)
+        return sampling.run(Path(data["_folder"]), data, track, args.source, args.at, args.length, ink())
     except (ValueError, FileNotFoundError) as e:
         _error(str(e))
         return 2

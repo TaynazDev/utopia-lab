@@ -20,6 +20,7 @@ dependencies = [
     "numpy>=2.1",
     "onnxruntime>=1.17",
     "pyloudnorm>=0.1",
+    "pywebview>=5; sys_platform == 'darwin'",  # utopia sample's floating window (BSD)
     "pytorch-lightning>=2.2",  # YourMT3+ (chords and pads) is built on it
     "rotary-embedding-torch>=0.6.1,<0.7",
     "scipy>=1.15",
@@ -44,6 +45,7 @@ where = ["engine"]
 [tool.setuptools.package-data]
 "utopialab.vendor.basic_pitch" = ["nmp.onnx", "LICENSE", "NOTICE"]
 "utopialab.claude_skill" = ["SKILL.md", "reference/*.md"]
+"utopialab" = ["picker.html"]
 "utopialab.presets" = ["vital_init.json"]
 "utopialab.reaper_fx" = ["*.jsfx"]
 "utopialab.nets" = ["LICENSE-audio-separator", "LICENSE-rvc"]
