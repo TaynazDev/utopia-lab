@@ -7,7 +7,7 @@ name = "utopia-lab"
 version = "0.1.0"
 description = "Take a track apart and learn how it was made."
 readme = "README.md"
-license = "MIT"
+license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "Taynazdev" }]
 requires-python = ">=3.12"
@@ -20,9 +20,11 @@ dependencies = [
     "numpy>=2.1",
     "onnxruntime>=1.17",
     "pyloudnorm>=0.1",
+    "pytorch-lightning>=2.2",  # YourMT3+ (chords and pads) is built on it
     "rotary-embedding-torch>=0.6.1,<0.7",
     "scipy>=1.15",
     "soundfile>=0.12",
+    "transformers>=4.45,<4.46",  # YourMT3+'s decoder; newer versions changed what it uses
     "transkun>=2.0.1",  # piano notes (MIT); its weights come with it
 ]
 
@@ -43,7 +45,8 @@ where = ["engine"]
 "utopialab.vendor.basic_pitch" = ["nmp.onnx", "LICENSE", "NOTICE"]
 "utopialab.claude_skill" = ["SKILL.md", "reference/*.md"]
 "utopialab.reaper_fx" = ["*.jsfx"]
-"utopialab.nets" = ["LICENSE-audio-separator"]
+"utopialab.nets" = ["LICENSE-audio-separator", "LICENSE-rvc"]
+"utopialab.vendor" = ["yourmt3/LICENSE", "yourmt3/*.py", "yourmt3/*/*.py", "yourmt3/*/*/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -47,8 +47,8 @@ utopia.lab is built in three phases:
 
 | # | Step | Phase | Status | Rough size |
 |---|---|---|---|---|
-| — | Per-stem MIDI, Transkun, RMVPE, fixes | Functionality | 🔧 Final tests, then commit | — |
-| 1 | YourMT3+ for synth chords and pads | Functionality | ⏭️ Next session | 2–3 hours |
+| — | Per-stem MIDI, Transkun, RMVPE, fixes | Functionality | ✅ Done | — |
+| 1 | YourMT3+ for synth chords and pads | Functionality | ✅ Done (18 Dec 2026) | 3–4 hours |
 | 2 | Vital presets, with a sampler option | Functionality | 📋 | 1–2 sessions |
 | 3 | Tempo changes and other time signatures | Functionality | 📋 | 1 session |
 | 4 | Mac app (CLI stays) | Personality | 📋 | Several sessions |
@@ -98,7 +98,7 @@ Every MIDI file comes from the stem it describes, read by the reader that scored
 | `808.mid` | 808 stem | utopia.lab's own 808 tracer: overlapping notes, slides, pitch drops |
 | `drums.mid` | drum pieces | utopia.lab's own hit finder, one lane per drum |
 | `melody.mid` (FL: "synth lead") | synth stem | utopia.lab's own line reader, with repeated notes split; Basic Pitch if the part is chords |
-| `chords.mid`, `keys.mid` | synth stem and others | Basic Pitch, with the 808's overtones filtered out |
+| `chords.mid`, `keys.mid` | synth stem and others | YourMT3+, read twice and joined (Basic Pitch if it isn't there), with the 808's overtones filtered out |
 | `piano.mid` | piano stem | Transkun |
 | `vocals.mid` | vocal stem | RMVPE pitch, then utopia.lab's line reader |
 | `guitar.mid` | guitar stem | utopia.lab's own line reader |
@@ -149,7 +149,7 @@ They download once, then everything works offline.
 | RMVPE | 181 MB | vocal pitch |
 | Transkun 2.0 | comes with its Python package | piano notes |
 | Basic Pitch | bundled in the code | chords |
-| YourMT3+ *(next)* | about 560 MB | synth chords and pads |
+| YourMT3+ | about 560 MB | synth chords, pads and guitar |
 
 ---
 
@@ -212,19 +212,19 @@ Scores are notes right / notes right with length. Bold marks the reader we use.
 | Synth lead | **0.89 / 0.85** | 0.77 | 0.80 | — | 0.08 |
 | Piano | — | 0.67 / 0.24 | — | **0.99 / 0.47** | 0.92 / 0.62 |
 | Vocals | 0.74 / 0.71 | 0.46 | **0.81 / 0.74** | — | 0.32 |
-| Pads | — | **0.19** | — | 0.28 | 0.49 / 0.35 ⏭️ |
-| Supersaw chords | — | **0.20** | — | 0.17 | 0.40 / 0.17 ⏭️ |
-| Guitar | **0.84** | 0.85 (0.07 with length) | — | 0.86 | 0.86 |
+| Pads | — | 0.19 | — | 0.28 | **0.54 / 0.35** (two runs) |
+| Supersaw chords | — | 0.20 | — | 0.17 | **0.57 / 0.35** (two runs) |
+| Guitar | 0.78 / 0.77 | 0.85 (0.07 with length) | — | 0.86 | **0.79 / 0.75** (two runs) |
 | Pluck | **0.69 / 0.62** | 0.87 / 0.28 | 0.78 / 0.65 | — | 0.63 |
 
-⏭️ marks where YourMT3+ will take over.
+YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 
 ### What it tells us
 
 - **One note at a time** (808, leads, vocals): pitch tracking beats transcription models. Our own reader and RMVPE win.
 - **Piano:** Transkun is close to perfect on where notes start.
-- **Pads and synth chords** are the weak spot for every reader. YourMT3+ is the best of them, at about twice Basic Pitch's score. This is why it's next.
-- **Guitar:** all the readers are within 0.02 of each other, so it stays on ours.
+- **Pads and synth chords** are the weak spot for every reader. YourMT3+ is the best of them, at about three times Basic Pitch's score once it reads each stem twice.
+- **Guitar:** all the readers find about the same notes; YourMT3+ gets the lengths right, so it reads guitar chords now.
 - **Plucks:** Basic Pitch finds more starts (0.87) but gets lengths badly wrong (0.28). RMVPE is slightly better than ours on lengths, so it's worth trying on plucks later.
 
 ---
@@ -238,8 +238,8 @@ Scores are notes right / notes right with length. Bold marks the reader we use.
   - an Attitude kit plays kicks on beats 1–3 and 8th-note hats from bar 7;
   - a Factory kit plays a metronome click on every beat;
   - there's no snare.
-- **What's needed:** utopia.wav to say what that sound is. Soloing the Attitude and Factory tracks in Soundtrap and exporting them would settle it.
-- **Then:** if it's a real kick, nothing changes. If it's another sound, such as a clap or an FX hit, add a rule so it isn't read as a kick. No rule gets added on a guess.
+- **Answer (18 Dec 2026):** utopia.wav thinks it's a snare: very bass-heavy, very rattly and very processed. That fits: its low end reads as a kick and its rattle as a loud hat.
+- **Plan:** a hit that lands in the kick and hats at the same moment, with a loud noisy top, is a snare. Test that ordinary kick-and-hat hits on one beat stay as they are, then re-run ETHANOL. About 30–45 minutes.
 
 ### 5.2 One line or chords, on distorted parts 📋
 
@@ -260,50 +260,45 @@ Scores are notes right / notes right with length. Bold marks the reader we use.
 
 ### 5.5 Timing in the README 📋
 
-- Add how long a 5-minute song takes from start to finish.
+- Add how long a 5-minute song takes from start to finish. Measured 18 Dec 2026: about 13 minutes on an Apple Silicon Mac, stems split fresh (section 6.1).
 
 ---
 
 ## 6. Phase I: functionality
 
-### 6.1 YourMT3+ for synth chords and pads ⏭️
+### 6.1 YourMT3+ for synth chords and pads ✅
 
-**Goal:** read synth chords and pads about twice as well as now.
+**Goal:** read synth chords and pads about twice as well as Basic Pitch.
 
-**Why:** pads score 0.19 and supersaw chords 0.20 with Basic Pitch. YourMT3+ scored 0.49 and 0.40 on the same parts, the best of every reader tested. Chords are the part that most often comes out wrong.
+**Done so far (18 December 2026), in five segments so it can stop at any point:**
+1. ✅ **Set up.** The code and its 560 MB checkpoint were still on the Mac. It reads ETHANOL's whole synth stem in 26 seconds.
+2. ✅ **Head to head.** On the test parts (notes right / lengths right):
 
-**What we know:**
-- The code and its 560 MB checkpoint are already downloaded. It worked in the comparison, run in its own environment.
-- It pins older libraries (transformers 4.45.1, Lightning) that clash with the app's environment.
-- It needed wandb and torchcodec. The audio reading was swapped to soundfile to avoid torchcodec.
-- It's heavy and slow compared with the other readers.
+   | Part | Basic Pitch | YourMT3+, one run | YourMT3+, two runs joined |
+   |---|---|---|---|
+   | Pads | 0.19 / 0.02 | 0.49 / 0.35 | 0.54 / 0.35 |
+   | Supersaws | 0.20 / 0.00 | 0.40 / 0.17 | 0.57 / 0.35 |
+   | Guitar | 0.85 / 0.07 | 0.86 / 0.79 | 0.79 / 0.75 |
+   | Plucks | 0.87 / 0.28 | 0.63 / 0.44 | 0.83 / 0.53 |
 
-**Plan:**
-1. Choose how to package it. Either:
-   - (a) give it its own small environment that utopia.lab calls; this is quicker and safer; or
-   - (b) trim its code down to only the parts we use, so it runs in the main environment; this is cleaner but takes longer.
-2. Add a `chords.py`-style wrapper, following the pattern of `piano.py`:
-   - `available()`;
-   - `notes(y, sr)` returning utopia.lab notes;
-   - a resumable download with a message, like RMVPE's.
-3. Use it only where the "one line or chords?" check says chords. Leads, 808, piano and vocals keep their readers.
-4. If it isn't downloaded, or the download fails offline, fall back to Basic Pitch.
-5. Re-score on the pad and supersaw test parts, and check ETHANOL by ear.
-6. Add tests, update the README tables and credits, and run the whole test suite.
-
-**Done when:**
-- pads and supersaw chords score at least as well as in the comparison;
-- every other part's score is unchanged;
-- the full suite passes;
-- a 5-minute song still finishes within 15 minutes.
-
-**Risks:**
-- Its old libraries may fight with ours, which is why option (a) is the safe default.
-- It may be slower on some songs than in the comparison.
-
-**Estimate:** about 2–3 hours: 1 for packaging, 30 minutes for wiring, 1 for testing.
-
-**Licence:** Apache-2.0.
+   - **Held notes:** utopia.wav heard that YourMT3+ didn't hold notes. It listens in 2.048 s chunks and often loses a note that runs past the end of one. Reading each stem twice, the second time with the chunks 1.024 s later, and joining the two fixed it (notes right 0.60 to 0.72, lengths 0.44 to 0.49 across the parts).
+   - **Tried and dropped:** stretching each note while its pitch still rang in the stem. It stretched pads into their reverb and joined repeated chords (lengths 0.44 to 0.35).
+   - **Limit:** on a heavily distorted song like ETHANOL, a long-held supersaw can still come out as one short note. utopia.wav: it doesn't need to be perfect on a song that distorted.
+3. ✅ **Plugged in:**
+   - `nets/yourmt3.py` runs it as a program of its own, so its 2 GB of memory is given back when it's done. Its model code is in `vendor/yourmt3` with its GPL-3.0 licence.
+   - It reads a stem only where the "one line or chords?" check says chords. Leads, 808, piano and vocals keep their readers.
+   - Basic Pitch is the fallback if it isn't downloaded, fails, or `UTOPIA_YOURMT3=off`. Chord names are still worked out from Basic Pitch's notes for now.
+   - utopia.lab moved from MIT to GPL-3.0 to include it (utopia.wav's choice).
+4. ✅ **The vote:** a YourMT3+ note stays only if Basic Pitch heard it too (same pitch, starting within 80 ms or already ringing), but only on a stem where Basic Pitch agrees on at least 70% of the notes. On a soft pad it hears almost nothing (15%), and then it has no say. Notes right 0.71 to 0.74, lengths 0.49 to 0.51; guitar 0.85 to 0.96. (40–60% scored 0.75, but it took 29 of ETHANOL's 77 notes, and utopia.wav heard ETHANOL as better without the vote.)
+   - **Tried and dropped:** snapping YourMT3+'s starts to Basic Pitch's (no change: its timing is already good on these parts), and adding notes only Basic Pitch heard (worse: they're mostly overtones).
+   - **The tune on top** stays Basic Pitch's: on a test song with a lead over chords, YourMT3+'s top line got 32 of 88 notes right against 78+.
+   - **Chord names** stay on Basic Pitch's notes: all four test songs already name every chord right, so a switch couldn't show a gain. Parked until there are harder chord test songs (section 11).
+5. ✅ **Finish:**
+   - **ETHANOL was read as one line** (0.54, just over the 0.52 cut-off), so YourMT3+ didn't touch it at first. utopia.wav compared clips: YourMT3+ (clip 4) best, the lead reader (clip 6) a little better at holding the saw after the intro, and keys.mid with Basic Pitch's notes under the lead (clip 7) had bad notes underneath.
+   - **So:** under a lead, `keys.mid` gets YourMT3+'s notes instead of Basic Pitch's (ETHANOL: 5 instead of 60). A close call (one line by less than 0.6) gets YourMT3+'s notes whole in `keys.mid`, and keeps the lead reader for `melody.mid`. ETHANOL's keys.mid went from 186 notes to 77.
+   - ETHANOL's whole breakdown, stems saved: 54 seconds.
+   - ✅ Full suite: 131 passed, 1 expected failure (38 minutes).
+   - ✅ A fresh 5½-minute song (ETHANOL looped four times, stems split from scratch): 12 minutes 52 seconds, inside the 15-minute budget. It read the loop at 180 BPM instead of 120, most likely from the jumps where the copies join; the real ETHANOL reads 120.
 
 ### 6.2 Vital presets 📋
 
@@ -625,6 +620,10 @@ The commands above are a proposed design. The exact form is decided when it's bu
 | 15 Dec 2026 | `utopia fix` is CLI only and part of prezzy | It's for training data |
 | 15 Dec 2026 | Licences don't block a tool any more | utopia.lab is a non-commercial side project |
 | 15 Dec 2026 | REA goes on the roadmap | For file formats and look-and-feel research |
+| 18 Dec 2026 | YourMT3+ reads chords, pads and guitar; Basic Pitch is the checker and fallback | Two to three times Basic Pitch's score on pads and supersaws (section 6.1) |
+| 18 Dec 2026 | Read each stem with YourMT3+ twice, chunks offset, and join | It lost held notes at its 2-second chunk edges |
+| 18 Dec 2026 | utopia.lab moves from MIT to GPL-3.0 | YourMT3+'s code is GPL-3.0; utopia.wav chose to switch over keeping it separate |
+| 18 Dec 2026 | Build YourMT3+ in segments, each a safe place to stop | utopia.wav may need to leave mid-session |
 
 ---
 
@@ -634,6 +633,7 @@ Ideas that aren't planned yet but are worth keeping:
 
 - **Rebuild score as a feature:** show how close the rebuild sounds to the original, as a percentage. This comes free with the rebuild loop (8.4).
 - **RMVPE for plucks:** it scored slightly better on lengths (section 5.4).
+- **Chord names from YourMT3+'s notes:** make test songs with harder chords (sevenths, inversions, distorted stacks) first, then compare with Basic Pitch's (section 6.1).
 - **More stems:** strings, brass, FX and risers.
 - **Sample detection:** spot when a part is a known sample or loop.
 - **Arrangement maps:** a picture of the whole song's sections, with energy over time.
@@ -644,17 +644,17 @@ Ideas that aren't planned yet but are worth keeping:
 
 ## 12. Licences
 
-utopia.lab is a non-commercial side project that happens to be on GitHub and downloadable. Its own code is MIT. Licences don't stop us using a tool, but every part is credited with its licence. Anyone reusing utopia.lab should know that some parts are non-commercial even though our own code is MIT.
+utopia.lab is a non-commercial side project that happens to be on GitHub and downloadable. Its code is GPL-3.0 since 18 December 2026, because it includes YourMT3+ (GPL-3.0); before that it was MIT. Licences don't stop us using a tool, but every part is credited with its licence. Anyone reusing utopia.lab has to keep what they share open source (GPL), and should know that some model weights have no written licence.
 
 | Part | Licence |
 |---|---|
-| utopia.lab's own code | MIT |
+| utopia.lab's own code | GPL-3.0-or-later (MIT up to 0.1.0) |
 | Demucs | MIT |
 | BS-Roformer SW, MDX23C DrumSep weights | No written licence (community weights); network code MIT |
 | Basic Pitch | Apache-2.0 |
 | Transkun | MIT |
 | RMVPE | Code from RVC (MIT; the official repo is Apache-2.0); weights from lj1995/VoiceConversionWebUI |
-| YourMT3+ *(next)* | Apache-2.0 |
+| YourMT3+ | GPL-3.0 (code in `vendor/yourmt3`); weights from the YourMT3 Hugging Face space |
 | librosa | ISC |
 | mido, pyloudnorm | MIT |
 | Vital *(planned)* | GPL-3.0 (presets are our own output) |

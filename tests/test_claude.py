@@ -10,6 +10,7 @@ from utopialab.cli import main
 def test_breakdown_from_the_example(tmp_path, capsys, monkeypatch):
     opened = []
     monkeypatch.setattr("subprocess.run", lambda cmd, **kw: opened.append(cmd))  # don't open Finder
+    monkeypatch.setattr("utopialab.pipeline.USE_YOURMT3", False)  # it runs as a program of its own too
     track = tmp_path / "example_track.wav"
     out = tmp_path / "results"
     assert main(["example", str(track)]) == 0

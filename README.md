@@ -124,13 +124,13 @@ Everything is saved in `~/Music/utopia.lab/<song name>/`:
 | `808.mid` | the 808/bass stem | utopia.lab's 808 reader: follows the pitch; slides are overlapping notes, so a mono 808 glides | 0.82 (RMVPE 0.07, YourMT3+ 0.29) |
 | `drums.mid` | each drum's own track in `stems/drums/` | utopia.lab's hit reader, on each of kick, snare, hats, toms and cymbals; one note lane each | kick 0.98–1.00, snare 0.80–1.00, hats 0.85–0.99 |
 | `melody.mid` | the synth stem | utopia.lab's pitch reader (a synth playing one note at a time is read by its pitch, so overtones aren't mistaken for notes), with Basic Pitch's note starts to catch the same note played twice | 0.89 (Basic Pitch 0.77, RMVPE 0.80) |
-| `keys.mid` | the synth stem | the lead plus any chord notes under it ([Basic Pitch](https://github.com/spotify/basic-pitch)) | chords: 0.20 (see below) |
+| `keys.mid` | the synth stem | every note: [YourMT3+](https://github.com/mimbres/YourMT3), read twice and joined (see below); for a lead, the lead plus the notes YourMT3+ hears under it | pads 0.55, supersaws 0.57 (Basic Pitch 0.19 and 0.20) |
 | `piano.mid` | the piano stem | [Transkun](https://github.com/Yujia-Yan/Transkun) | 0.99 (Basic Pitch 0.67) |
-| `guitar.mid` | the guitar stem | Basic Pitch, or by pitch if it's one note at a time | 0.84 (Transkun and YourMT3+ 0.86: too close to be worth a switch) |
+| `guitar.mid` | the guitar stem | YourMT3+, or by pitch if it's one note at a time | 0.79 with lengths right 0.75 (Basic Pitch 0.85, but lengths right 0.07) |
 | `vocals.mid` | the vocal stem | [RMVPE](https://github.com/Dream-High/RMVPE)'s pitch, through utopia.lab's note finder | 0.81 (ours 0.74) |
 | `chords.mid` | all the notes above | the chord on each beat, with the 808 as the root | |
 
-Synth chords and pads are the weak spot: every reader scores 0.2 or less on them except [YourMT3+](https://github.com/mimbres/YourMT3) (0.40–0.49), which is next to add.
+Synth chords and pads are the hardest part. [YourMT3+](https://github.com/mimbres/YourMT3) reads them far better than Basic Pitch, which writes four to six times too many notes on a pad or a supersaw. YourMT3+ listens in 2-second chunks and tends to lose a note that runs past the end of one, so utopia.lab reads each stem twice, the second time with the chunks a second later, and joins the two (notes right 0.60 to 0.72, lengths right 0.44 to 0.49). On a heavily distorted song like ETHANOL, a long-held supersaw can still come out as one short note. Where Basic Pitch hears most of the same notes (70% or more), a note only YourMT3+ heard is dropped (guitar 0.85 to 0.96). A synth that's only just one line, like ETHANOL's distorted saw, keeps the lead reader for `melody.mid` and gets YourMT3+'s notes in `keys.mid`. It takes about 20 seconds a stem. To read chords with Basic Pitch alone, the way it was before, `export UTOPIA_YOURMT3=off`.
 
 On songs made in a DAW (the hits sit on the grid, like ETHANOL from Soundtrap), every note snaps to the nearest 16th or triplet, the way it was drawn.
 
@@ -407,7 +407,7 @@ Named after Lil President, who got utopia.wav into making music. prezzy combines
 | Stem separation | Each stem from the model that splits it best: drums, 808 and vocals from [Demucs](https://github.com/adefossez/demucs) (htdemucs); synths, guitar and piano from BS-Roformer SW. Both on the Mac's GPU |
 | Drum pieces | MDX23C DrumSep by aufr33 and jarredou: the drum stem into kick, snare, toms, hats and cymbals |
 | Tempo, bars, key, drums, 808 line | utopia.lab's own methods, on top of [librosa](https://librosa.org) |
-| Synth, guitar, piano and vocal notes | utopia.lab's pitch reader for one-note-at-a-time parts (pYIN, from librosa); [Basic Pitch](https://github.com/spotify/basic-pitch) for chords, bundled and run with ONNX Runtime; [Transkun](https://github.com/Yujia-Yan/Transkun) for piano; [RMVPE](https://github.com/Dream-High/RMVPE) for the vocal tune |
+| Synth, guitar, piano and vocal notes | utopia.lab's pitch reader for one-note-at-a-time parts (pYIN, from librosa); [YourMT3+](https://github.com/mimbres/YourMT3) for chords and pads, with [Basic Pitch](https://github.com/spotify/basic-pitch) (bundled and run with ONNX Runtime) as the checker and the fallback; [Transkun](https://github.com/Yujia-Yan/Transkun) for piano; [RMVPE](https://github.com/Dream-High/RMVPE) for the vocal tune |
 | Terminal sounds and home-screen music | made in code by utopia.lab, played with macOS's `afplay` (`UTOPIA_SOUNDS=off` to mute) |
 | Loudness | [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (ITU-R BS.1770 / LUFS) |
 | MIDI export | [mido](https://github.com/mido/mido) |
@@ -415,7 +415,7 @@ Named after Lil President, who got utopia.wav into making music. prezzy combines
 | Apps *(planned)* | SwiftUI for Mac, iPhone and iPad, with Core ML versions of the models |
 | Online help *(planned)* | Claude via the Anthropic API (optional) |
 
-All of utopia.lab's code, and every library it uses, is under a licence that allows commercial use (MIT, BSD, ISC or Apache-2.0). The two newest models are the exception: the weights of BS-Roformer SW and MDX23C DrumSep come from the community (via [audio-separator](https://github.com/nomadkaraoke/python-audio-separator)) with no written licence. They were picked because they separate best, and utopia.lab downloads them on first use rather than shipping them. Their network code (in `engine/utopialab/nets/`) is MIT. Until their licences are clear, a build for an app store would leave them out and use Demucs.
+utopia.lab is GPL-3.0, because it includes YourMT3+'s code (GPL-3.0). Every other library it uses is MIT, BSD, ISC or Apache-2.0, which a GPL project can include. Two models are the exception: the weights of BS-Roformer SW and MDX23C DrumSep come from the community (via [audio-separator](https://github.com/nomadkaraoke/python-audio-separator)) with no written licence. They were picked because they separate best, and utopia.lab downloads them on first use rather than shipping them. Their network code (in `engine/utopialab/nets/`) is MIT. Until their licences are clear, a build for an app store would leave them out and use Demucs.
 
 **Which model, and why:** on a test song with known parts, BS-Roformer SW beat Demucs on every stem (drums 21.4 vs 17.2 dB, 808 34.0 vs 31.3, music 15.8 vs 11.8). But on ETHANOL, a heavily distorted track, it put the kick in with the 808, so the drums and 808 come from Demucs. Demucs, though, leaves so much of ETHANOL's distorted 808 in its "other" stem that a note reader there hears the 808, not the synth; SW's synth stem holds the synth alone. So each stem comes from the model that's best at it. On beats built from Logic's drum kits, DrumSep split kick and hats far better than our own method, so it splits the drums.
 
@@ -425,7 +425,7 @@ All of utopia.lab's code, and every library it uses, is under a licence that all
 utopia-lab/
 ├── engine/utopialab/   # the analysis engine and the `utopia` command
 │   ├── nets/           # separation networks (BS-Roformer, MDX23C) and the code that runs them
-│   └── vendor/         # bundled third-party code (Basic Pitch, with its licence)
+│   └── vendor/         # bundled third-party code (Basic Pitch and YourMT3+, each with its licence)
 ├── tests/              # tests against tracks with known answers
 ├── presets/            # (planned) Vital preset writer and templates
 ├── reaper/             # (planned) REAPER scripts and the in-DAW window
@@ -436,13 +436,13 @@ utopia-lab/
 
 - macOS on Apple Silicon (Intel Macs and Windows later if possible)
 - Python 3.12 or newer
-- About 1.5 GB of free disk space (the engine's libraries, plus the 80 MB stem-splitting model)
+- About 3 GB of free disk space (the engine's libraries and the models, which download the first time they're needed)
 - Later: [REAPER](https://www.reaper.fm) for the in-DAW window, and [Vital](https://vital.audio) (the free version works) to open generated presets
 
 ## FAQ
 
 **Is it free?**
-Yes. utopia.lab is open source under the MIT license. The optional Claude connection uses your own Anthropic API key, which is billed by Anthropic.
+Yes. utopia.lab is open source under the GPL-3.0 licence: you can use, change and share it, and anything you share that's built on it has to stay open source too. The optional Claude connection uses your own Anthropic API key, which is billed by Anthropic.
 
 **Does it upload my music?**
 No. All audio processing happens on your computer. If you turn on the Claude connection, only text (the analysis results and your questions) is sent.
@@ -471,11 +471,13 @@ utopia.lab stands on these open-source projects:
 - BS-Roformer SW (by jarredou) and MDX23C DrumSep (by aufr33 and jarredou), with network code from [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (MIT), [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) (MIT) and [ZFTurbo's Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) (MIT)
 - [Transkun](https://github.com/Yujia-Yan/Transkun) by Yujia Yan and Zhiyao Duan (MIT) for piano notes, installed as a package with its weights.
 - [RMVPE](https://github.com/Dream-High/RMVPE) by Haojie Wei and others, as packaged by [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) (MIT) for the vocal tune: its network code is in `engine/utopialab/nets/rmvpe.py` with RVC's licence, and its weights (about 180 MB) download the first time a song has vocals.
+- [YourMT3+](https://github.com/mimbres/YourMT3) by Sungkyun Chang, Emmanouil Benetos, Holger Kirchhoff and Simon Dixon (GPL-3.0) for chords and pads. Its model code is in `engine/utopialab/vendor/yourmt3` with its licence, and its weights (YPTF.MoE+Multi, about 560 MB) download the first time a song has chords.
 - [Basic Pitch](https://github.com/spotify/basic-pitch) by Spotify (Apache-2.0) for note transcription. Its model and decoding code are bundled in `engine/utopialab/vendor/basic_pitch`, with its licence and notice, trimmed to run with ONNX Runtime
+- [PyTorch Lightning](https://lightning.ai) and [Transformers](https://github.com/huggingface/transformers) (Apache-2.0), which YourMT3+ is built on
 - [librosa](https://librosa.org) (ISC), [pyloudnorm](https://github.com/csteinmetz1/pyloudnorm) (MIT), [mido](https://github.com/mido/mido) (MIT), [ONNX Runtime](https://onnxruntime.ai) (MIT), [NumPy](https://numpy.org) and [SciPy](https://scipy.org) (BSD), [PyTorch](https://pytorch.org) (BSD) and [soundfile](https://github.com/bastibe/python-soundfile) (BSD)
 
 ## License
 
-[MIT](LICENSE) © 2026 Taynazdev
+[GPL-3.0-or-later](LICENSE) © 2026 Taynazdev. Up to and including version 0.1.0 (December 2026), utopia.lab was MIT; it moved to GPL when YourMT3+ (GPL-3.0) became part of it.
 
 Made by Taynazdev, the artist behind **utopia.wav**. UTOPIAN MUSIC.
