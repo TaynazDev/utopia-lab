@@ -48,7 +48,7 @@ utopia.lab is built in three phases:
 | # | Step | Phase | Status | Rough size |
 |---|---|---|---|---|
 | — | Per-stem MIDI, Transkun, RMVPE, fixes | Functionality | ✅ Done | — |
-| 1 | YourMT3+ for synth chords and pads | Functionality | 🔧 In progress (segment 5 of 5) | 3–4 hours |
+| 1 | YourMT3+ for synth chords and pads | Functionality | ✅ Done (18 Dec 2026) | 3–4 hours |
 | 2 | Vital presets, with a sampler option | Functionality | 📋 | 1–2 sessions |
 | 3 | Tempo changes and other time signatures | Functionality | 📋 | 1 session |
 | 4 | Mac app (CLI stays) | Personality | 📋 | Several sessions |
@@ -260,13 +260,13 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 
 ### 5.5 Timing in the README 📋
 
-- Add how long a 5-minute song takes from start to finish.
+- Add how long a 5-minute song takes from start to finish. Measured 18 Dec 2026: about 13 minutes on an Apple Silicon Mac, stems split fresh (section 6.1).
 
 ---
 
 ## 6. Phase I: functionality
 
-### 6.1 YourMT3+ for synth chords and pads 🔧
+### 6.1 YourMT3+ for synth chords and pads ✅
 
 **Goal:** read synth chords and pads about twice as well as Basic Pitch.
 
@@ -284,7 +284,7 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
    - **Held notes:** utopia.wav heard that YourMT3+ didn't hold notes. It listens in 2.048 s chunks and often loses a note that runs past the end of one. Reading each stem twice, the second time with the chunks 1.024 s later, and joining the two fixed it (notes right 0.60 to 0.72, lengths 0.44 to 0.49 across the parts).
    - **Tried and dropped:** stretching each note while its pitch still rang in the stem. It stretched pads into their reverb and joined repeated chords (lengths 0.44 to 0.35).
    - **Limit:** on a heavily distorted song like ETHANOL, a long-held supersaw can still come out as one short note. utopia.wav: it doesn't need to be perfect on a song that distorted.
-3. 🔧 **Plugged in** (branch `yourmt3`):
+3. ✅ **Plugged in:**
    - `nets/yourmt3.py` runs it as a program of its own, so its 2 GB of memory is given back when it's done. Its model code is in `vendor/yourmt3` with its GPL-3.0 licence.
    - It reads a stem only where the "one line or chords?" check says chords. Leads, 808, piano and vocals keep their readers.
    - Basic Pitch is the fallback if it isn't downloaded, fails, or `UTOPIA_YOURMT3=off`. Chord names are still worked out from Basic Pitch's notes for now.
@@ -293,11 +293,12 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
    - **Tried and dropped:** snapping YourMT3+'s starts to Basic Pitch's (no change: its timing is already good on these parts), and adding notes only Basic Pitch heard (worse: they're mostly overtones).
    - **The tune on top** stays Basic Pitch's: on a test song with a lead over chords, YourMT3+'s top line got 32 of 88 notes right against 78+.
    - **Chord names** stay on Basic Pitch's notes: all four test songs already name every chord right, so a switch couldn't show a gain. Parked until there are harder chord test songs (section 11).
-5. 🔧 **Finish:**
+5. ✅ **Finish:**
    - **ETHANOL was read as one line** (0.54, just over the 0.52 cut-off), so YourMT3+ didn't touch it at first. utopia.wav compared clips: YourMT3+ (clip 4) best, the lead reader (clip 6) a little better at holding the saw after the intro, and keys.mid with Basic Pitch's notes under the lead (clip 7) had bad notes underneath.
    - **So:** under a lead, `keys.mid` gets YourMT3+'s notes instead of Basic Pitch's (ETHANOL: 5 instead of 60). A close call (one line by less than 0.6) gets YourMT3+'s notes whole in `keys.mid`, and keeps the lead reader for `melody.mid`. ETHANOL's keys.mid went from 186 notes to 77.
    - ETHANOL's whole breakdown, stems saved: 54 seconds.
-   - 📋 Full suite, then the PR.
+   - ✅ Full suite: 131 passed, 1 expected failure (38 minutes).
+   - ✅ A fresh 5½-minute song (ETHANOL looped four times, stems split from scratch): 12 minutes 52 seconds, inside the 15-minute budget. It read the loop at 180 BPM instead of 120, most likely from the jumps where the copies join; the real ETHANOL reads 120.
 
 ### 6.2 Vital presets 📋
 
