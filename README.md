@@ -336,7 +336,7 @@ Every analysis writes these into the track's `Vital/` folder. Double-click one t
 
 | Preset | What it's built from |
 |---|---|
-| `<song> 808` | the 808 rebuilt: its overtones (distortion and all), pitch drop, glide and fade |
+| `<song> 808` | the 808 rebuilt: its overtones (distortion and all), pitch drop, glide and fade, with the real hit's first moment (its click and drop) layered on top in Vital's sampler |
 | `<song> 808 hit` | the 808's first clean hit (its cleanest, when another synth shares the 808's stem), in Vital's sampler, playable on every key |
 | `<song> lead` | the melody: its own overtones, tilted to its brightness; mono and legato, with the attack and release read after the rests |
 | `<song> pluck` | in place of the lead when the melody's notes fade away by themselves: how fast they fade and how much darker they get |
@@ -400,7 +400,7 @@ FUNCTIONALITY first, then PERSONALITY: the engine has to work before the apps an
 - [x] Claude connection: the utopia.lab skill reads a breakdown and coaches you through it
 - [x] [YourMT3+](https://github.com/mimbres/YourMT3) for synth chords and pads
 - [x] Vital presets: 808, lead, pluck, pad and supersaw, plus `utopia sample` to load a real hit into Vital's sampler
-- [ ] A layered sampler: the song's real hit on top of a rebuilt body
+- [x] A layered sampler: the song's real hit on top of a rebuilt body
 - [x] The Vital presets loaded into `utopia reaper` and `utopia fl` projects
 - [ ] Tempo changes and other time signatures
 

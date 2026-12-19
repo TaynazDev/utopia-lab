@@ -44,7 +44,7 @@ When you run `utopia analyze`, it does all of this for you, with no clicking:
 - **Writes a report** of everything it found (`report.txt`) and a **recipe**: how to make a beat like it, step by step (`recipe.md`).
 - **Saves it all** in one folder: `~/Music/utopia.lab/` and then the song's name. In Finder, that's your Music folder, then utopia.lab.
 - **Makes starting sounds for Vital**, in the song's **Vital** folder:
-  - `ETHANOL 808.vital`: an 808 rebuilt to sound like the song's (same tone, same pitch drop, same fade).
+  - `ETHANOL 808.vital`: an 808 rebuilt to sound like the song's (same tone, same pitch drop, same fade). Its very start is the song's real 808 hit, so it has the same punch.
   - `ETHANOL 808 hit.vital`: the song's own 808, using its cleanest hit, so you can play it on every key.
   - `ETHANOL lead.vital`: a sound for the melody, with the same buzz and brightness as the song's.
     If the melody's notes fade away by themselves, like a bell or a plucked string, you get `ETHANOL pluck.vital` instead: it fades and gets darker just like the song's.

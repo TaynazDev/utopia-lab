@@ -182,6 +182,7 @@ def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
 
     if hit is None:
         return synth, None
+    _layer(synth, y, sr, hit, drop)
     a = max(0, int((hit["start"] - 0.003) * sr))
     b = min(len(y), int(min(hit["end"], hit["start"] + LONGEST) * sr))
     cut = y[a:b].copy()
@@ -192,6 +193,48 @@ def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
                             "played across the keyboard. To pick another: utopia sample.",
                       glide=(glide or 60) / 1000)
     return synth, sampler
+
+
+ATTACK_SHORTEST, ATTACK_LONGEST = 0.05, 0.15   # seconds of the real hit layered over the rebuilt body
+HANDOVER = 0.02   # seconds the real hit and the body cross-fade over
+SAMPLER_QUIETER = 2.9   # dB Vital's sampler plays under an oscillator at the same level (ETHANOL's 808:
+                        # predicted from the two sounds -2.3 dB, rendered -5.2)
+
+
+def _layer(synth: vital.Preset, y: np.ndarray, sr: int, hit: dict, drop: dict | None) -> None:
+    """Layer the 808's real attack over its rebuilt body: Vital's sampler plays the first
+    moment of the real hit (its click and the pitch falling into place, which a rebuilt
+    wave doesn't have) and fades out, while envelope 3 fades the body in over the same
+    moment, so they hand over instead of stacking (two lows at once can cancel)."""
+    attack = float(np.clip(1.5 * drop["ms"] / 1000 if drop else ATTACK_SHORTEST, ATTACK_SHORTEST, ATTACK_LONGEST))
+    a = max(0, int((hit["start"] - 0.003) * sr))
+    cut = np.asarray(y[a:a + int((attack + HANDOVER) * sr)], dtype=np.float64).copy()
+    tail = min(len(cut), int(HANDOVER * sr))
+    cut[-tail:] *= np.linspace(1, 0, tail)
+    pitch = hit["pitch"] + (hit.get("cents") or 0) / 100
+    note = int(round(pitch))
+    # As loud as the body it hands over to: the hit's level (normalised to its peak, as
+    # the sampler stores it) against the body's wave, plus the sampler's own drop.
+    import base64
+
+    peak = float(np.max(np.abs(cut))) or 1.0
+    held = cut[int(HANDOVER * sr):int(attack * sr)] / peak
+    wave = np.frombuffer(base64.b64decode(synth.s["wavetables"][0]["groups"][0]["components"][0]
+                                          ["keyframes"][0]["wave_data"]), "<f4")
+    gap = 20 * np.log10(np.sqrt(np.mean(held ** 2)) / max(np.sqrt(np.mean(wave ** 2)), 1e-9) + 1e-12) - SAMPLER_QUIETER
+    lift = 10 ** (-gap / 20)
+    body_level = synth.s["osc_1_level"] ** 2       # stored as the square root
+    hit_level = body_level * lift
+    if hit_level > 1.0:                            # can't go louder: take the body down instead
+        body_level, hit_level = body_level / hit_level, 1.0
+    synth.sample(cut, sr, f"{synth.data['preset_name']} attack", transpose=60 - note,
+                 cents=-(pitch - note) * 100, level=hit_level)
+    body = body_level ** 0.5
+    synth.s["osc_1_level"] = 0.0
+    synth.envelope(attack, 1.0, 1.0, 0.06, n=3)
+    synth.modulate("env_3", "osc_1_level", body)
+    synth.data["comments"] += (f" Its first {attack * 1000:.0f} ms are the real hit, in Vital's sampler; "
+                               "the rebuilt body takes over from there.")
 
 
 def sampled(piece: np.ndarray, sr: int, title: str, pitch: float | None, about: str = "",

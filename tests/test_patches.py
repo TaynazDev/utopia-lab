@@ -45,6 +45,13 @@ def test_both_808_presets():
     assert s["modulations"][0] == {"source": "env_2", "destination": "osc_1_transpose"}
     assert s["modulation_1_amount"] * 96 == pytest.approx(3.0)
     assert s["polyphony"] == 1 and s["legato"] == 0
+    # The real hit's first moment layered over the body: the sampler plays it (180 ms here,
+    # 1.5 times the drop) and fades, while envelope 3 brings the body in over it.
+    assert s["sample_on"] == 1 and s["sample_loop"] == 0
+    assert s["sample"]["length"] == pytest.approx((0.18 + patches.HANDOVER) * SR, rel=0.02) or \
+        s["sample"]["length"] == pytest.approx((patches.ATTACK_LONGEST + patches.HANDOVER) * SR, rel=0.02)
+    assert s["osc_1_level"] == 0 and {"source": "env_3", "destination": "osc_1_level"} in s["modulations"]
+    assert "the real hit" in synth.data["comments"]
     t = sampler.s
     assert t["sample_on"] == 1 and t["osc_1_on"] == 0 and t["sample_transpose"] == 60 - 36
     assert t["sample"]["length"] == pytest.approx(0.5 * SR, rel=0.02)
