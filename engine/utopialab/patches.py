@@ -86,7 +86,7 @@ def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
     cut = y[a:b].copy()
     fade_out = min(len(cut), int(0.03 * sr))
     cut[-fade_out:] *= np.linspace(1, 0, fade_out)
-    sampler = sampled(cut, sr, f"{name} 808 (sampled)", hit["pitch"] + (hit.get("cents") or 0) / 100,
+    sampler = sampled(cut, sr, f"{name} 808 hit", hit["pitch"] + (hit.get("cents") or 0) / 100,
                       about=f"A real 808 hit from the stem ({hit.get('note', '')} at {hit['start']:.2f} s), "
                             "played across the keyboard. To pick another: utopia sample.",
                       glide=(glide or 60) / 1000)

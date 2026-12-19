@@ -43,8 +43,14 @@ When you run `utopia analyze`, it does all of this for you, with no clicking:
 - **Writes the notes** of each part as MIDI: `808.mid`, `drums.mid`, `melody.mid`, `keys.mid` and `chords.mid`.
 - **Writes a report** of everything it found (`report.txt`) and a **recipe**: how to make a beat like it, step by step (`recipe.md`).
 - **Saves it all** in one folder: `~/Music/utopia.lab/` and then the song's name. In Finder, that's your Music folder, then utopia.lab.
+- **Makes starting sounds for Vital**, in the song's **Vital** folder:
+  - `ETHANOL 808.vital`: an 808 rebuilt to sound like the song's (same tone, same pitch drop, same fade).
+  - `ETHANOL 808 hit.vital`: the song's own 808, using its cleanest hit, so you can play it on every key.
+  - `ETHANOL pad.vital`: a sound for the chords, with the same swell, fade, brightness and width.
 
-It does **not** make Vital sounds by itself. You pick the sound you want, by ear, with `utopia sample`. That's the next chapter.
+  (They're named after your song, so yours say your song's name, not ETHANOL.) Double-click one to open it in Vital.
+
+These are **starting points**. The computer picked them for you. If you want a different sound, pick it yourself, by ear, with `utopia sample`. That's the next chapter.
 
 ## 5. Make a Vital sound (sample)
 
@@ -65,7 +71,10 @@ Your sound is saved in the song's folder, inside **Vital**, with a name like `ET
 
 ## 6. Change your sound (change)
 
-Don't like the sound you kept? Easy:
+Don't like a sound? Easy:
+
+- **Swap the starting 808.** Don't like `ETHANOL 808 hit.vital`? Make your own with `utopia sample ETHANOL` (chapter 5) and use that one instead. The starting sounds stay, and yours sit next to them with **(sampled)** in the name.
+- **Your sounds are safe.** Taking the song apart again remakes the starting sounds, but it never touches the ones with **(sampled)** in the name.
 
 - **Make another one.** Run `utopia sample ETHANOL` again and keep a different moment. It never wipes out the old one. The new one gets a number: `ETHANOL 808 2 (sampled).vital`, then 3, and so on.
 - **Throw one away.** Open the song's **Vital** folder in Finder and drag the one you don't want to the Bin.

@@ -248,6 +248,9 @@ def analyze(
     data = report.build(track=track, sha=sha, audio=audio, stems=stems_info, grid=grid,
                         key=key, notes=notes, tips=tips, midi_bar=midi_bar, extra=extra)
     data["bass"]["midi"] = "808.mid" if notes else None
+    if parts is not None:
+        say("making the Vital presets")
+        data["vital"] = _presets(folder, parts, data, played)
     data = _finite(data)
     text = report.render(data, folder)
     (folder / "report.json").write_text(json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
@@ -285,6 +288,33 @@ def _stem_notes(y: np.ndarray, bass_notes, say=None) -> tuple[list[harmony.Note]
     # top line, 78+ of 88 notes right, fell to 32 from YourMT3+'s notes).
     chords = _chord_notes(y, played, say) if played else played
     return harmony.melody(played), chords, played
+
+
+def _presets(folder: Path, parts, data: dict, played) -> dict:
+    """Starting Vital presets, written by every analysis into Vital/: the 808 rebuilt
+    ("<song> 808"), the 808 played from its cleanest hit ("<song> 808 hit") and a pad
+    for the chord part ("<song> pad"). Hand-cut ones (utopia sample) are named
+    "(sampled)", so a new analysis never writes over them. {kind: file name}."""
+    from . import patches, sound
+
+    name = Path(data["source"]["file"]).stem
+    out = folder / "Vital"
+    made = {}
+    try:
+        bass_notes = data["bass"]["notes"]
+        if bass_notes:
+            y = parts["bass"].mono(parts["bass"].sr)
+            synth, hit = patches.eight08(y, parts["bass"].sr, bass_notes, data["sound"].get("808"), name)
+            made["808"] = synth.write(out / f"{name} 808.vital").name
+            if hit is not None:
+                made["808 hit"] = hit.write(out / f"{name} 808 hit.vital").name
+        shape = sound.pad(parts["other"].samples, parts["other"].sr, played) if played else None
+        if shape is not None:
+            preset = patches.pad(shape, data["sound"].get("synths"), name)
+            made["pad"] = preset.write(out / f"{name} pad.vital").name
+    except Exception as e:  # a preset is a bonus: never lose the analysis over one
+        made["error"] = str(e)
+    return made
 
 
 def _chord_notes(y: np.ndarray, played: list[harmony.Note], say=None) -> list[harmony.Note]:

@@ -88,3 +88,40 @@ def test_nothing_measured_still_gives_a_pad():
 
     s = patches.pad(None, None, "Song").s
     assert s["osc_1_on"] == 1.0 and s["polyphony"] == 8.0
+
+
+def test_every_analysis_writes_starting_presets_and_spares_hand_cut_ones(tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    from test_pads import _pad
+    from utopialab import pipeline
+
+    bass = _808(NOTES)
+    pad, chord_notes = _pad()
+    parts = {"bass": SimpleNamespace(samples=bass[None, :], sr=SR, mono=lambda sr=None: bass),
+             "other": SimpleNamespace(samples=pad, sr=SR)}
+    data = {"source": {"file": "Song.mp3"}, "bass": {"notes": NOTES},
+            "sound": {"808": None, "synths": {"width": 0.2, "brightness_hz": 1200}}}
+    mine = tmp_path / "Vital" / "Song 808 (sampled).vital"
+    mine.parent.mkdir()
+    mine.write_text("hand cut")
+
+    made = pipeline._presets(tmp_path, parts, data, chord_notes)
+    assert made == {"808": "Song 808.vital", "808 hit": "Song 808 hit.vital", "pad": "Song pad.vital"}
+    for f in made.values():
+        assert json.loads((tmp_path / "Vital" / f).read_text())["settings"]
+    assert mine.read_text() == "hand cut"
+
+
+def test_no_chords_no_pad_and_a_failure_never_stops_the_analysis(tmp_path):
+    from types import SimpleNamespace
+
+    from utopialab import pipeline
+
+    bass = _808(NOTES)
+    parts = {"bass": SimpleNamespace(samples=bass[None, :], sr=SR, mono=lambda sr=None: bass)}
+    data = {"source": {"file": "Song.mp3"}, "bass": {"notes": NOTES}, "sound": {}}
+    assert "pad" not in pipeline._presets(tmp_path, parts, data, [])
+    broken = pipeline._presets(tmp_path, {}, data, [])
+    assert "error" in broken

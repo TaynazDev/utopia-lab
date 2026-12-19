@@ -5,7 +5,7 @@
 
 This is the full plan for utopia.lab: what's built, what's next, why, how each step will be done, and how we'll know it's finished. The README has a short version of the roadmap. This file has everything.
 
-Last updated: 15 December 2026.
+Last updated: 19 December 2026.
 
 **Status marks used below**
 
@@ -49,7 +49,7 @@ utopia.lab is built in three phases:
 |---|---|---|---|---|
 | — | Per-stem MIDI, Transkun, RMVPE, fixes | Functionality | ✅ Done | — |
 | 1 | YourMT3+ for synth chords and pads | Functionality | ✅ Done (18 Dec 2026) | 3–4 hours |
-| 2 | Vital presets, with a sampler option | Functionality | 📋 | 1–2 sessions |
+| 2 | Vital presets, with a sampler option | Functionality | 🔧 808, pad, sampler and auto presets done | 1–2 sessions |
 | 3 | Tempo changes and other time signatures | Functionality | 📋 | 1 session |
 | 4 | Mac app (CLI stays) | Personality | 📋 | Several sessions |
 | 5 | REAPER window | Personality | 📋 | 1–2 sessions |
@@ -231,7 +231,7 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 
 ## 5. Loose ends
 
-### 5.1 ETHANOL, beat 4 📋
+### 5.1 ETHANOL, beat 4 ✅ (no snare)
 
 - **What we see:** something plays on beat 4 every two bars: bars 5, 7, 9 … 31, first around 0:13.5, again around 0:29.5. It's detected as a kick, and also as a hi-hat at velocity 120–124. Four of the eight hits look like the song's kick; four don't.
 - **What we know:** ETHANOL was made in Soundtrap at 120 BPM:
@@ -239,7 +239,8 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
   - a Factory kit plays a metronome click on every beat;
   - there's no snare.
 - **Answer (18 Dec 2026):** utopia.wav thinks it's a snare: very bass-heavy, very rattly and very processed. That fits: its low end reads as a kick and its rattle as a loud hat.
-- **Plan:** a hit that lands in the kick and hats at the same moment, with a loud noisy top, is a snare. Test that ordinary kick-and-hat hits on one beat stay as they are, then re-run ETHANOL. About 30–45 minutes.
+- **Settled (19 Dec 2026), no snare:** utopia.wav exported the drum track alone from Soundtrap. Every bar is a kick on beats 1, 2 and 3 (a rattly, processed kick) and a hat on every 8th note; beat 4 is a hat alone, with the beat-3 kick still ringing under it. The "snare" was the kick's rattle.
+- **What utopia.lab gets wrong:** the distorted kick and the 808 land together, so stem splitting puts most kicks into the 808 stem (93 kicks found where there should be about 3 a bar). utopia.wav is fine with the kick being rebuilt as part of the 808, so this stays open, not urgent. The export is a ground truth for a later kick fix: line it up with the song and score the kicks.
 
 ### 5.2 One line or chords, on distorted parts 📋
 
@@ -300,7 +301,7 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
    - ✅ Full suite: 131 passed, 1 expected failure (38 minutes).
    - ✅ A fresh 5½-minute song (ETHANOL looped four times, stems split from scratch): 12 minutes 52 seconds, inside the 15-minute budget. It read the loop at 180 BPM instead of 120, most likely from the jumps where the copies join; the real ETHANOL reads 120.
 
-### 6.2 Vital presets 📋
+### 6.2 Vital presets 🔧
 
 **Goal:** for each synth part, a Vital preset that sounds like the song's sound, ready to load.
 
@@ -328,6 +329,15 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 5. **Choose clean hits automatically:** the loudest note with the least overlap from other parts, trimmed at the next note.
 6. **Hook into the rebuilds:** `utopia reaper` and `utopia fl` load or point to the presets.
 7. **Test:** render the MIDI through each preset and compare it with the stem (brightness, envelope, loudness).
+
+**Progress (19 Dec 2026), on the `vital` branch:**
+- ✅ Format learned (`vital.py`): presets are JSON, and a sample is stored inside the preset, so it carries its own sound. Vital's Audio Unit renders a preset from code (pedalboard), for checks by ear and by numbers.
+- ✅ 808, synthesised (overtones, fade, pitch drop, glide) and sampled (the cleanest hit, chosen automatically).
+- ✅ Pad, from the chord part's attack, sustain, release, overtone tilt, brightness and width. Cutoff and reverb length come from tables measured in Vital: ETHANOL's synth stem reads 1168 Hz and the pad renders at 1161 Hz.
+- ✅ `utopia sample`: a floating sampler window to cut any hit by ear (`--page` for the browser, `--text` for the terminal).
+- ✅ Every analysis writes `<song> 808`, `<song> 808 hit` and `<song> pad` into `Vital/`. Hand-cut presets are named "(sampled)" and never written over.
+- ✅ `utopia guide`: the plain-words handbook, with these steps.
+- Still to do: lead, pluck and supersaw presets; the layered sampler (a real attack over a rebuilt body); hooking the presets into `utopia reaper` and `utopia fl`.
 
 **Done when:** for the test track and ETHANOL, each synth part has a preset, plus a sampler version where it makes sense, and the rendered result is measurably close to the stem.
 
