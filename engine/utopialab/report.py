@@ -223,6 +223,7 @@ def render(report: dict, folder=None, full: bool = False) -> str:
         if report["stems"]:
             files.append("  ".join(f"stems/{name}.wav" for name in report["stems"]["share"]))
         files.append("  ".join(report.get("midi_files") or (["808.mid"] if notes else [])))
+        files.append("  ".join(f"Vital/{f}" for k, f in (report.get("vital") or {}).items() if k != "error"))
         files.append("recipe.md  report.txt  report.json")
         out += [f"  {f}" for f in files if f]
         if notes:

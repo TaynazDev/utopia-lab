@@ -112,6 +112,25 @@ def main(argv: list[str] | None = None) -> int:
                         help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
     folder.add_argument("--open", action="store_true", help="show the folder in Finder")
 
+    cutter = commands.add_parser(
+        "sample",
+        help="cut a hit from a stem by ear and make it a Vital sampler preset",
+        description="Pick a moment from one of a track's stems, or the full song, and turn it into a "
+        "Vital preset that plays it across the keyboard, in tune. Browse a list of likely hits, or type a "
+        "start and length and scrub it by ear. Opens a floating sampler where the song scrolls under a window "
+        "(--page opens it in the browser, --text picks in the terminal). Reads the saved results; run `utopia analyze` first.",
+    )
+    cutter.add_argument("track", help="the audio file you analyzed, or its name (like ETHANOL)")
+    cutter.add_argument("--from", dest="source", choices=["808", "synths", "drums", "vocals", "guitar", "piano",
+                                                          "full"], help="what to sample from (asked if left out)")
+    cutter.add_argument("--at", metavar="TIME", help="start of the cut, like 0:54.6, to skip the list")
+    cutter.add_argument("--length", type=float, metavar="SECONDS", help="length of the cut (default: 1)")
+    cutter.add_argument("--page", action="store_true", help="open the sampler in your browser, not its own window")
+    cutter.add_argument("--text", action="store_true",
+                        help="pick in the terminal instead of the visual page in your browser")
+    cutter.add_argument("--out", metavar="FOLDER",
+                        help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
+
     talk = commands.add_parser(
         "claude",
         help="write a breakdown of a track to give to Claude",
@@ -140,6 +159,15 @@ def main(argv: list[str] | None = None) -> int:
         "~/Music/utopia.lab/tutorials. List them, or show one by name.",
     )
     guides.add_argument("name", nargs="?", help="the tutorial to show (part of its name is enough)")
+
+    guide = commands.add_parser(
+        "guide",
+        help="how to use utopia.lab, in plain words, chapter by chapter",
+        description="The utopia.lab guide: what it does by itself, how to sample a sound for Vital "
+        "and how to change it, and every command, in plain words. On its own, lists the chapters.",
+    )
+    guide.add_argument("chapter", nargs="?",
+                       help="a chapter's number or word, like 5 or sample, or all for the whole guide")
 
     commands.add_parser(
         "genres",
@@ -190,8 +218,12 @@ def main(argv: list[str] | None = None) -> int:
             return _fl(args)
         if args.command == "reaper":
             return _reaper(args)
+        if args.command == "sample":
+            return _sample(args)
         if args.command == "tutorials":
             return _tutorials(args)
+        if args.command == "guide":
+            return _guide(args.chapter)
         if args.command == "genres":
             from .genres import listing
 
@@ -257,6 +289,8 @@ def _home_screen() -> bool:
         ("recipe TRACK", "how to make a beat like it, step by step"),
         ("reaper TRACK", "rebuild it as a REAPER project  (--open)"),
         ("fl TRACK", "a folder to drag into FL Studio  (--open)"),
+        ("sample TRACK", "cut a hit by ear into a Vital sampler preset"),
+        ("guide", "how to use it, in plain words, chapter by chapter"),
         ("tutorials", "your own tutorials"),
         ("genres", "the genres and styles that tune the analysis"),
         ("example", "make a 30-second example track to try it on"),
@@ -289,6 +323,32 @@ def _saved(args) -> dict | None:
     data = json.loads(saved.read_text())
     data["_folder"] = str(folder)
     return data
+
+
+def _sample(args) -> int:
+    from . import sampling
+    from .pipeline import RESULTS
+
+    given = Path(args.track).expanduser()
+    if not given.is_file() and not args.out and (RESULTS / args.track / "report.json").is_file():
+        args.out = str(RESULTS / args.track)   # a track's name works too: utopia sample ETHANOL
+    data = _saved(args)
+    if data is None:
+        return 1
+    track = given if given.is_file() else None
+    try:
+        if args.at is None and not args.text:
+            from . import picker
+
+            return picker.serve(picker.Sampler(Path(data["_folder"]), data, track), args.source, out=ink(),
+                                window=not args.page)
+        return sampling.run(Path(data["_folder"]), data, track, args.source, args.at, args.length, ink())
+    except (ValueError, FileNotFoundError) as e:
+        _error(str(e))
+        return 2
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return 130
 
 
 def _notes(args) -> int:
@@ -432,6 +492,48 @@ def _tutorials(args) -> int:
         return 1
     print(markdown(path.read_text()))
     return 0
+
+
+def handbook() -> list[tuple[str, str, str]]:
+    """The guide's chapters: (number, word, the chapter's Markdown), from handbook.md.
+    A chapter's heading is "## 5. Make a Vital sound (sample)": its number and its word."""
+    from importlib.resources import files
+
+    text = files("utopialab").joinpath("handbook.md").read_text(encoding="utf-8")
+    chapters = []
+    for part in text.split("\n## ")[1:]:
+        heading = part.split("\n", 1)[0]
+        m = re.match(r"(\d+)\. (.+) \((\w+)\)$", heading)
+        number, title, word = m.groups()
+        chapters.append((number, word, f"## {number}. {title}\n" + part.split("\n", 1)[1]))
+    return chapters
+
+
+def _guide(chapter: str | None) -> int:
+    """`utopia guide`: the chapters, one chapter, or all of it."""
+    chapters = handbook()
+    out = ink()
+    if chapter is None:
+        print(out.head("✶ The utopia.lab guide") + out.dim("  ·  pick a chapter\n"))
+        for number, word, body in chapters:
+            title = re.sub(r"^## \d+\. ", "", body.split("\n", 1)[0])
+            print(f"  {out.accent(f'{number:>2}')}  {out.bold(f'{title:34}')} {out.dim('utopia guide ' + word)}")
+        print("\n  " + out.dim("Read one:") + "  " + out.accent("utopia guide 1") + out.dim("  ·  everything:  ")
+              + out.accent("utopia guide all"))
+        return 0
+    wanted = chapter.strip().lower()
+    if wanted == "all":
+        print(markdown("\n".join(body for _, _, body in chapters)))
+        return 0
+    for number, word, body in chapters:
+        if wanted in (number, word):
+            print(markdown(body.rstrip()))
+            nxt = int(number) + 1
+            if nxt <= len(chapters):
+                print("\n  " + out.dim("Next:") + "  " + out.accent(f"utopia guide {nxt}"))
+            return 0
+    _error(f"there's no chapter \"{chapter}\". Run `utopia guide` to see them all.")
+    return 1
 
 
 def _analyze(args) -> int:
