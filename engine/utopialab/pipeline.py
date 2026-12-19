@@ -306,7 +306,9 @@ def _presets(folder: Path, parts, data: dict, played) -> dict:
     ("<song> 808"), the 808 played from its cleanest hit ("<song> 808 hit"), a lead for
     the melody ("<song> lead", "<song> supersaw lead" when its voices are detuned wide, or
     "<song> pluck" when its notes die away while held) and one for the chord part ("<song> pad",
-    or "<song> supersaw"). Hand-cut ones (utopia sample) are named
+    or "<song> supersaw"). When the notes under the melody are mostly the melody again in
+    octaves (layers stacked on it), one "<song> super synth" takes the place of both, with
+    "<song> held" for a note held under it for seconds. Hand-cut ones (utopia sample) are named
     "(sampled)", so a new analysis never writes over them. {kind: file name}."""
     from . import patches, sound
 
@@ -327,21 +329,37 @@ def _presets(folder: Path, parts, data: dict, played) -> dict:
         key = lambda n: (round(sound._times(n)[0], 2), sound._pitch(n))   # noqa: E731
         lead_keys = {key(n) for n in tune}
         under = [n for n in (played or []) if key(n) not in lead_keys]
+        leads = ("lead", "supersaw lead", "pluck", "super synth")
+        pads = ("pad", "supersaw", "held")
+        if tune and other is not None and under and patches.stacked(tune, under):
+            # Layers stacked in octaves on the melody (ETHANOL): one super synth for all of
+            # them, and a preset for a note held under it, in place of a lead and a pad.
+            split = patches.layers(other.samples, other.sr)
+            clues = data["sound"].get("synths")
+            preset = patches.super_synth(other.samples, other.sr, tune, clues, name, split=split)
+            if preset is not None:
+                made["super synth"] = _replace(preset, out, name, "super synth", leads)
+                held = patches.held_part(other.samples, other.sr, clues, name, split=split)
+                for kind in pads:
+                    (out / f"{name} {kind}.vital").unlink(missing_ok=True)
+                if held is not None:
+                    made["held"] = held.write(out / f"{name} held.vital").name
+                return made
         if tune and other is not None:
             fading = sound.pluck(other.samples, other.sr, tune)
             if fading and fading["plucky"]:   # notes that die away while held: a pluck, not a lead
                 preset = patches.pluck(other.samples, other.sr, tune, fading, data["sound"].get("synths"), name)
-                made["pluck"] = _replace(preset, out, name, "pluck", ("lead", "supersaw lead", "pluck"))
+                made["pluck"] = _replace(preset, out, name, "pluck", leads)
             else:
                 preset = patches.lead(other.samples, other.sr, tune, data["sound"].get("synths"), name,
                                       around=under)
                 kind = preset.data["preset_name"][len(name) + 1:]   # "lead" or "supersaw lead"
-                made[kind] = _replace(preset, out, name, kind, ("lead", "supersaw lead", "pluck"))
+                made[kind] = _replace(preset, out, name, kind, leads)
         preset = patches.chord_part(other.samples, other.sr, under or played, tune if under else (),
                                     data["sound"].get("synths"), name) if played and other is not None else None
         if preset is not None:
             kind = preset.data["preset_name"][len(name) + 1:]   # "pad" or "supersaw"
-            made[kind] = _replace(preset, out, name, kind, ("pad", "supersaw"))
+            made[kind] = _replace(preset, out, name, kind, pads)
     except Exception as e:  # a preset is a bonus: never lose the analysis over one
         made["error"] = str(e)
     return made

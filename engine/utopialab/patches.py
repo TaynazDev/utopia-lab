@@ -434,3 +434,211 @@ def pluck(stem: np.ndarray, sr: int, notes: list[dict], fading: dict, clues: dic
         preset.set(chorus_on=1.0, chorus_dry_wet=float(np.clip(width * 0.8, 0.1, 0.3)))
     preset.set(reverb_on=1.0, reverb_dry_wet=0.12, reverb_decay_time=reverb_decay(1.5))
     return preset
+
+
+# One super synth for a stack of layers playing the same notes -------------------
+
+HELD_FOR = 4.0     # seconds a sound stays the same to count as held under the tune (a drone or long pad note)
+CHANGE = 3.0       # a step in sound this many times the usual one starts a new section
+STEP = 2.0         # seconds per step when looking for where the sound changes
+BODY = 4           # overtones 1-4 are the solid middle; the rest are the wide top
+SUB_FROM = -20.0   # dB under the note: an octave below this loud gets a sub layer
+MID_SPREAD = 1.9   # Vital's stereo spread for a middle this wide (ETHANOL's organ: full spread read 0.53)
+TOP_WIDEST = 0.43  # the top's width at full spread, 7 voices (measured in Vital)
+
+
+def layers(x: np.ndarray, sr: int) -> tuple[np.ndarray, np.ndarray]:
+    """(held, moving): the stem split into what stays the same for HELD_FOR seconds
+    (each frequency's 30th percentile over that long) and what's left, the notes that move.
+    On ETHANOL this pulls Glidey's long held note away from the organ playing over it."""
+    import librosa
+    from scipy.ndimage import percentile_filter
+
+    x = np.atleast_2d(np.asarray(x, dtype=np.float32))
+    held, moving = np.zeros_like(x), np.zeros_like(x)
+    hop = 1024
+    for c in range(x.shape[0]):
+        s = librosa.stft(x[c], n_fft=4096, hop_length=hop)
+        mag, phase = np.abs(s), np.exp(1j * np.angle(s))
+        floor = np.minimum(percentile_filter(mag, 30, size=(1, max(3, int(HELD_FOR * sr / hop)))), mag)
+        held[c] = librosa.istft(floor * phase, hop_length=hop, length=x.shape[1])
+        moving[c] = librosa.istft((mag - floor) * phase, hop_length=hop, length=x.shape[1])
+    return held, moving
+
+
+def sections(mono: np.ndarray, sr: int) -> list[tuple[float, float]]:
+    """Stretches where the sound stays the same: cut wherever the timbre (MFCCs, every
+    STEP seconds) jumps CHANGE times the usual step, or the part goes quiet. On ETHANOL:
+    the intro lead (0:00-0:08), the organ stack (0:08-0:40) and what comes after."""
+    import librosa
+
+    w = int(STEP * sr)
+    rows = []
+    for i in range(len(mono) // w):
+        seg = np.asarray(mono[i * w:(i + 1) * w], dtype=np.float32)
+        loud = np.sqrt(np.mean(seg ** 2)) >= 1e-3
+        rows.append(librosa.feature.mfcc(y=seg, sr=sr, n_mfcc=13)[1:].mean(axis=1) if loud else None)
+    steps = [float(np.linalg.norm(rows[i] - rows[i - 1])) for i in range(1, len(rows))
+             if rows[i] is not None and rows[i - 1] is not None]
+    usual = float(np.median(steps)) if steps else 0.0
+    out, start = [], None
+    for i, r in enumerate(rows):
+        jump = (i > 0 and r is not None and rows[i - 1] is not None
+                and np.linalg.norm(r - rows[i - 1]) > CHANGE * usual)
+        if start is not None and (r is None or jump):
+            out.append((start * STEP, i * STEP))
+            start = None
+        if r is not None and start is None:
+            start = i
+    if start is not None:
+        out.append((start * STEP, len(rows) * STEP))
+    return out
+
+
+def _band(x: np.ndarray, sr: int, low: float | None, high: float | None) -> np.ndarray:
+    from scipy.signal import butter, sosfiltfilt
+
+    if low and high:
+        sos = butter(4, [low, high], "band", fs=sr, output="sos")
+    elif low:
+        sos = butter(4, low, "high", fs=sr, output="sos")
+    else:
+        sos = butter(4, high, "low", fs=sr, output="sos")
+    return sosfiltfilt(sos, x, axis=-1)
+
+
+def _octave_below(mono: np.ndarray, sr: int, note: dict) -> float:
+    """dB of the octave below the note against the note itself."""
+    a, b = int((note["start"] + 0.05) * sr), int(min(note["end"], note["start"] + 0.5) * sr)
+    seg = mono[a:b] * np.hanning(b - a)
+    spec = np.abs(np.fft.rfft(seg, 1 << 16))
+    f = np.fft.rfftfreq(1 << 16, 1 / sr)
+    hz = 440 * 2 ** ((note["pitch"] - 69) / 12)
+    peak = lambda h: float(spec[(f > h * 0.97) & (f < h * 1.03)].max())   # noqa: E731
+    return 20 * np.log10(peak(hz / 2) / max(peak(hz), 1e-12) + 1e-12)
+
+
+def stacked(tune, under) -> bool:
+    """True when the notes under the tune are mostly the tune again (octaves stacked under
+    it, as on ETHANOL), not chords of their own: most of their time is under a tune note."""
+    from . import sound
+
+    total = shared = 0.0
+    for n in under:
+        a, b = sound._times(n)
+        total += b - a
+        for m in tune:
+            c, d = sound._times(m)
+            shared += max(0.0, min(b, d) - max(a, c))
+    return total > 0 and shared / total >= 0.8
+
+
+def super_synth(stem: np.ndarray, sr: int, tune, clues: dict | None, name: str,
+                split=None) -> vital.Preset | None:
+    """One wide Vital synth for a stack of layers that play the same notes: built from the
+    first clear note of the longest section (sections()) of the moving layer (layers()).
+    Oscillator 1 is the solid middle (overtones 1-BODY, narrow); oscillator 3 the rest of
+    the same overtones, wide with unison; oscillator 2 a sine an octave down when the
+    song has one under the note. Together they make the note's measured overtones."""
+    from types import SimpleNamespace
+
+    from . import sound
+
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    held, moving = split if split is not None else layers(x, sr)
+    mono = moving.mean(axis=0)
+    parts = sections(x.mean(axis=0), sr)   # the whole stem: the moving layer alone hides a change of sound
+    if not parts:
+        return None
+    a0, b0 = max(parts, key=lambda p: p[1] - p[0])
+    inside = [n for n in tune if a0 <= sound._times(n)[0] < b0]
+    one = cleanest(moving, sr, inside, shortest=0.2) if inside else None
+    if not one:
+        return None
+    note = one[0] if isinstance(one[0], dict) else {"start": one[0].start, "end": one[0].end, "pitch": one[0].pitch}
+    a, b = _span(note)
+    pitches = [note["pitch"]]
+    levels = overtones(mono, sr, [note], count=LEAD_HARMONICS, shortest=0.15, until=min(0.4, b - a))
+    target = _stem_brightness(mono, sr, [note])
+    if target:
+        levels = tilt_to(levels, pitches, target)
+    body, top = levels.copy(), levels.copy()
+    body[BODY:], top[:BODY] = 0.0, 0.0
+    seg = x[:, int(a * sr):int(b * sr)]
+    wide = x.shape[0] == 2
+    mid_w = sound._width(_band(seg, sr, 250, 3000)) if wide else 0.0
+    top_w = sound._width(_band(seg, sr, 3000, None)) if wide else 0.0
+    spread = sound.detune(moving, sr, [note])
+    under = _octave_below(mono, sr, note)
+
+    gain = lambda v: float(np.sqrt(np.sum(v ** 2)))   # noqa: E731
+    loudest = max(gain(body), gain(top), 1e-9)
+    where_ = where([SimpleNamespace(start=a, end=b, pitch=note["pitch"])])
+    about = (f"Rebuilt by utopia.lab as one synth for the layers that play the melody together, from "
+             f"{where_}: the middle (its first {BODY} overtones, width {mid_w:.2f}), the top (the rest, "
+             f"spread wide, width {top_w:.2f})" + (", and a sub an octave down" if under > SUB_FROM else "")
+             + f"; brightness {target or 0:.0f} Hz.")
+    if spread:
+        about += f" Its voices spread {spread['cents']:.0f} cents."
+    preset = vital.Preset(f"{name} super synth", about)
+    u = unison(spread, mid_w, 3, 15.0)
+    preset.oscillator(1, vital.from_harmonics(body), level=0.6 * gain(body) / loudest, voices=u["voices"],
+                      detune=u["detune"], spread=float(np.clip(mid_w * MID_SPREAD, 0, 1)))
+    if gain(top) > 0.05 * loudest:
+        preset.oscillator(3, vital.from_harmonics(top), level=0.6 * gain(top) / loudest, voices=7,
+                          detune=max(u["detune"], 20.0), spread=float(np.clip(top_w / TOP_WIDEST, 0, 1)))
+    if under > SUB_FROM:
+        preset.oscillator(2, "sine", level=0.6 * 10 ** (under / 20), voices=1, transpose=-12)
+    preset.envelope(0.005 / 0.9, 0.3, 1.0, 0.12 / 1.43)
+    preset.set(polyphony=8.0, legato=0.0)
+    preset.set(chorus_on=1.0, chorus_dry_wet=float(np.clip(top_w * 0.8, 0.1, 0.3)))
+    preset.set(reverb_on=1.0, reverb_dry_wet=0.1, reverb_decay_time=reverb_decay(1.2))
+    return preset
+
+
+GLIDE = 0.2   # seconds; a held part's glide can't be read from one note, so a smooth default
+
+
+def held_part(stem: np.ndarray, sr: int, clues: dict | None, name: str, split=None) -> vital.Preset | None:
+    """A Vital preset for a note held under the tune for seconds (ETHANOL's Glidey):
+    the held layer (layers()) where it's loudest for HELD_FOR seconds, its note found
+    from its spectrum, its overtones, swell and width; mono with a smooth glide.
+    None when nothing is held that long."""
+    import librosa
+
+    from . import sound
+
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    held, moving = split if split is not None else layers(x, sr)
+    mono = held.mean(axis=0)
+    w = int(HELD_FOR * sr)
+    if len(mono) < w:
+        return None
+    energy = np.convolve(mono ** 2, np.ones(sr // 10), "valid")[:: sr // 10]
+    win = int(HELD_FOR * 10)
+    if len(energy) <= win:
+        return None
+    sums = np.convolve(energy, np.ones(win), "valid")
+    i = int(np.argmax(sums))
+    a, b = i / 10, i / 10 + HELD_FOR
+    if 10 * np.log10(sums[i] / max(float(np.sum(moving.mean(axis=0)[int(a * sr):int(b * sr)] ** 2)), 1e-12)
+                     + 1e-12) < -6:
+        return None   # what's held is quiet next to what moves: no held part
+    seg = mono[int(a * sr):int(b * sr)].astype(np.float32)
+    f0 = librosa.yin(seg, fmin=50, fmax=1200, sr=sr, frame_length=4096)
+    pitch = int(round(float(np.median(librosa.hz_to_midi(f0)))))
+    note = {"start": a, "end": b, "pitch": pitch}
+    levels = overtones(mono, sr, [note], count=LEAD_HARMONICS, shortest=1.0, at=0.5, until=HELD_FOR - 0.5)
+    width = sound._width(held[:, int(a * sr):int(b * sr)]) if held.shape[0] == 2 else 0.0
+    from types import SimpleNamespace
+    note_text = where([SimpleNamespace(start=a, end=b, pitch=pitch)])
+    preset = vital.Preset(f"{name} held", (
+        f"Rebuilt by utopia.lab from the note held under the melody ({note_text}): its overtones and "
+        f"width {width:.2f}; mono, gliding {GLIDE:.1f} s into the next note. A fade drawn in your DAW "
+        "(volume automation) isn't in the preset: draw it on the track."))
+    preset.oscillator(1, vital.from_harmonics(levels), level=0.6, voices=3 if width >= 0.04 else 1,
+                      detune=10.0, spread=float(np.clip(width * 2, 0, 1)))
+    preset.envelope(0.1, 0.5, 1.0, 0.8)
+    preset.mono(glide=GLIDE, legato=True)
+    preset.set(reverb_on=1.0, reverb_dry_wet=0.2, reverb_decay_time=reverb_decay(2.5))
+    return preset
