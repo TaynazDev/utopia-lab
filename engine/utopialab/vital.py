@@ -100,16 +100,21 @@ class Preset:
             self.wavetable(n, shape(wave) if isinstance(wave, str) else wave)
         return self
 
-    def wavetable(self, n: int, cycle: np.ndarray, name: str = "utopia.lab") -> "Preset":
-        """Oscillator n's wavetable: one cycle of FRAME samples."""
-        cycle = np.asarray(cycle, dtype="<f4")
-        if len(cycle) != FRAME:
-            cycle = np.interp(np.arange(FRAME) / FRAME, np.arange(len(cycle)) / len(cycle), cycle).astype("<f4")
+    def wavetable(self, n: int, cycle, name: str = "utopia.lab") -> "Preset":
+        """Oscillator n's wavetable: one cycle of FRAME samples, or a list of cycles spread
+        evenly over Vital's frames 0-256 (it blends between them as wave_frame moves)."""
+        cycles = cycle if isinstance(cycle, (list, tuple)) else [cycle]
+        frames = []
+        for i, c in enumerate(cycles):
+            c = np.asarray(c, dtype="<f4")
+            if len(c) != FRAME:
+                c = np.interp(np.arange(FRAME) / FRAME, np.arange(len(c)) / len(c), c).astype("<f4")
+            position = round(256 * i / (len(cycles) - 1)) if len(cycles) > 1 else 0
+            frames.append({"position": position, "wave_data": base64.b64encode(c.tobytes()).decode()})
         table = copy.deepcopy(self.s["wavetables"][n - 1])
         table["name"] = name
         table["groups"] = [{"components": [{
-            "type": "Wave Source", "interpolation": 1, "interpolation_style": 1,
-            "keyframes": [{"position": 0, "wave_data": base64.b64encode(cycle.tobytes()).decode()}],
+            "type": "Wave Source", "interpolation": 1, "interpolation_style": 1, "keyframes": frames,
         }]}]
         self.s["wavetables"][n - 1] = table
         self.s[f"osc_{n}_wave_frame"] = 0.0

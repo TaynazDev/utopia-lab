@@ -23,14 +23,15 @@ STRONG = 3.0     # dB under the hardest hit that still counts as a strong one
 
 
 def overtones(y: np.ndarray, sr: int, notes: list[dict], count: int = HARMONICS,
-              shortest: float = 0.3) -> np.ndarray:
-    """Median level of each overtone against the fundamental, over the long notes."""
+              shortest: float = 0.3, at: float = 0.05, until: float = 0.4) -> np.ndarray:
+    """Median level of each overtone against the fundamental, over the long notes,
+    read from `at` to `until` seconds into each note."""
     rows = []
     for n in notes:
         if n["end"] - n["start"] < shortest:
             continue
-        a, b = int((n["start"] + 0.05) * sr), int(min(n["end"], n["start"] + 0.4) * sr)
-        if b - a < int(0.1 * sr):
+        a, b = int((n["start"] + at) * sr), int(min(n["end"], n["start"] + until) * sr)
+        if b - a < int(min(0.1, 0.8 * (until - at)) * sr):
             continue
         f0 = 440 * 2 ** ((n["pitch"] + (n.get("cents") or 0) / 100 - 69) / 12)
         seg = y[a:b] * np.hanning(b - a)
@@ -177,6 +178,8 @@ def pad(shape: dict | None, clues: dict | None, name: str) -> vital.Preset:
 
 
 LEAD_HARMONICS = 32
+PLUCK_FADE = 34.0  # a short Vital decay of D fades about this / D dB a second, with the wave
+                   # sweeping under it (measured on the example's bells: D 0.93 s read 36.4 dB/s)
 REST = 0.15       # seconds of gap before a note that shows how the lead starts and ends
 FEW_RESTS = 4     # fewer notes after a rest than this: the envelope can't be seen
 LEAD_LIFT = 1.33  # Vital plays the lead this much brighter than its wavetable alone (unison and
@@ -262,4 +265,37 @@ def lead(stem: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
     if width >= 0.12:
         preset.set(chorus_on=1.0, chorus_dry_wet=float(np.clip(width * 0.8, 0.1, 0.3)))
     preset.set(reverb_on=1.0, reverb_dry_wet=0.1, reverb_decay_time=reverb_decay(1.2))
+    return preset
+
+
+def pluck(stem: np.ndarray, sr: int, notes: list[dict], fading: dict, clues: dict | None,
+          name: str) -> vital.Preset:
+    """A Vital pluck from how its notes fade (sound.pluck): two wavetable frames, the
+    overtones in a note's first 60 ms and once it has faded (0.15-0.3 s in), with an
+    envelope sweeping from the first to the second, so it darkens as it was measured to;
+    the volume falls to silence at the measured speed, held or not."""
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0)
+    clues = clues or {}
+    width = clues.get("width") or 0.0
+    early = overtones(mono, sr, notes, count=LEAD_HARMONICS, shortest=0.15, at=0.005, until=0.065)
+    late = overtones(mono, sr, notes, count=LEAD_HARMONICS, shortest=0.3, at=0.15, until=0.3)
+    fade = max(float(fading.get("fade_db_s") or 30.0), 3.0)
+    decay = float(np.clip(PLUCK_FADE / fade, 0.05, 10.0))
+
+    preset = vital.Preset(f"{name} pluck", "Rebuilt by utopia.lab from the plucks: each note fades "
+                          f"{fade:.0f} dB a second and darkens {fading.get('darkens_oct') or 0:.1f} octave, width {width:.2f}.")
+    voices = 1 if width < 0.04 else int(np.clip(round(2 + width * 10), 2, 5))
+    preset.oscillator(1, [vital.from_harmonics(early), vital.from_harmonics(late)], level=0.6, voices=voices,
+                      detune=float(np.clip(8 + width * 50, 5, 40)), spread=float(np.clip(width * 3, 0, 1)))
+    preset.envelope(0.002, decay, 0.0, decay)            # fades the same, held or let go
+    # Envelope 2 holds the wave on the bright frame at the hit and lets it slide to the
+    # faded one over the first 0.3 s, where the darkening was read.
+    preset.set(osc_1_wave_frame=256.0)
+    preset.envelope(0.0, 0.3, 0.0, 0.3, n=2)
+    preset.modulate("env_2", "osc_1_wave_frame", -256.0)
+    preset.set(polyphony=8.0, legato=0.0)
+    if width >= 0.12:
+        preset.set(chorus_on=1.0, chorus_dry_wet=float(np.clip(width * 0.8, 0.1, 0.3)))
+    preset.set(reverb_on=1.0, reverb_dry_wet=0.12, reverb_decay_time=reverb_decay(1.5))
     return preset

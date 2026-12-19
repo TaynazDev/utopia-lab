@@ -167,3 +167,62 @@ def test_a_line_that_never_rests_gets_a_quick_clean_envelope():
     assert abs(p.s["env_1_release"] ** 4 - 0.12 / 1.43) < 1e-6
     assert abs(p.s["env_1_attack"] ** 4 - 0.005 / 0.9) < 1e-6
     assert p.s["osc_1_unison_voices"] == 5 and "can't be measured" in p.data["comments"]
+
+
+def _plucks(notes, fade_db_s=30.0, darken=True):
+    """Plucked notes: each fades `fade_db_s` dB a second while held, and its upper
+    overtones fade faster than the fundamental when `darken`."""
+    y = np.zeros(int(SR * (max(n["end"] for n in notes) + 0.5)))
+    tau = 20 * np.log10(np.e) / fade_db_s
+    for n in notes:
+        f = 440 * 2 ** ((n["pitch"] - 69) / 12)
+        t = np.arange(int((n["end"] - n["start"]) * SR)) / SR
+        tone = sum(np.exp(-t * (k - 1) * 4.0 if darken else 0 * t) / k * np.sin(2 * np.pi * k * f * t)
+                   for k in range(1, 20) if k * f < SR / 2)
+        i = int(n["start"] * SR)
+        y[i:i + len(t)] += 0.3 * tone * np.exp(-t / tau) * np.minimum(1, t / 0.002)
+    return np.stack([y, y])
+
+
+PLUCKED = [{"start": 0.1 + i * 0.5, "end": 0.55 + i * 0.5, "pitch": 60 + (i % 5) * 2} for i in range(10)]
+
+
+def test_plucks_are_heard_fading_and_darkening():
+    from utopialab import sound
+
+    got = sound.pluck(_plucks(PLUCKED, fade_db_s=30.0), SR, PLUCKED)
+    assert got["plucky"] and 22 < got["fade_db_s"] < 38
+    assert got["darkens_oct"] > 0.2
+
+
+def test_a_held_synth_is_not_a_pluck():
+    from utopialab import sound
+
+    got = sound.pluck(_plucks(PLUCKED, fade_db_s=0.5, darken=False), SR, PLUCKED)
+    assert not got["plucky"] and abs(got["darkens_oct"]) < 0.1
+
+
+def test_a_pluck_preset_fades_and_sweeps_from_bright_to_dark():
+    from utopialab import sound
+
+    stem = _plucks(PLUCKED, fade_db_s=30.0)
+    p = patches.pluck(stem, SR, PLUCKED, sound.pluck(stem, SR, PLUCKED), {"width": 0.0}, "Song")
+    s = p.s
+    assert p.data["preset_name"] == "Song pluck"
+    assert len(s["wavetables"][0]["groups"][0]["components"][0]["keyframes"]) == 2
+    assert s["env_1_sustain"] == 0.0 and 0.8 < s["env_1_decay"] ** 4 < 1.6    # 34 / ~30 dB a second
+    assert s["osc_1_wave_frame"] == 256.0 and s["polyphony"] == 8.0
+    sweep = [m for m in s["modulations"] if m.get("destination") == "osc_1_wave_frame"]
+    assert sweep and sweep[0]["source"] == "env_2"
+
+
+def test_a_plucked_melody_gets_a_pluck_not_a_lead(tmp_path):
+    from types import SimpleNamespace
+
+    from utopialab import pipeline
+
+    stem = _plucks(PLUCKED, fade_db_s=30.0)
+    parts = {"other": SimpleNamespace(samples=stem, sr=SR)}
+    data = {"source": {"file": "Song.mp3"}, "bass": {"notes": []}, "melody": {"notes": PLUCKED}, "sound": {}}
+    made = pipeline._presets(tmp_path, parts, data, [])
+    assert made == {"pluck": "Song pluck.vital"}

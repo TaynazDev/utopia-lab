@@ -150,10 +150,17 @@ def synths(stem: np.ndarray, sr: int, notes) -> dict | None:
     }
     tone = "dark" if brightness < 1200 else "warm" if brightness < 2500 else "bright"
     shape = None
-    if clues["median_note_s"] is not None:
-        shape = ("short, plucky notes (a fast decay)" if clues["median_note_s"] < 0.3
+    fading = pluck(x, sr, notes) if notes else None
+    clues["pluck"] = fading
+    if fading and fading["plucky"]:
+        shape = (f"plucks: each note fades about {fading['fade_db_s']:.0f} dB a second while it's held"
+                 + (f" and darkens by {fading['darkens_oct']:.1f} octave as it goes" if fading["darkens_oct"] >= 0.2
+                    else ""))
+    elif clues["median_note_s"] is not None:
+        shape = ("short notes that hold their level: a lead played fast, not a pluck"
+                 if clues["median_note_s"] < 0.3 and fading
                  else "held notes and pads (a slow attack or long release)" if clues["median_note_s"] > 1.0
-                 else "a mix of plucks and held notes")
+                 else "a mix of short and held notes")
     clues["notes"] = [
         f"Tone: {tone} (the energy centres around {brightness / 1000:.1f} kHz)."
         + (" Roll the filter down, or pick darker sounds: bells, keys, soft pads." if tone == "dark"
@@ -254,3 +261,47 @@ def pad(stem: np.ndarray, sr: int, notes) -> dict | None:
         "tilt_db_oct": tilt,
         "chords": len(chords),
     }
+
+
+# Plucks: notes that fade away while they're held, and darken as they go ----------------
+
+PLUCK_WINDOW = 0.3   # seconds after a note's peak that its fade is read over
+PLUCKY = 15.0        # dB a second: a part whose notes fade at least this fast is a pluck
+FEW_PLUCKS = 5       # notes it needs to tell
+
+
+def pluck(stem: np.ndarray, sr: int, notes) -> dict | None:
+    """How a part's notes fade while held: {"fade_db_s" (median, positive is fading),
+    "darkens_oct" (how far the brightness falls from a note's start to where it's read
+    to), "notes" (how many were read), "plucky"}. None if too few notes to tell.
+    Whatever was already sounding just before a note (a pad under it, the last note's
+    tail) is taken away first, so only the note's own fade is read."""
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0).astype(np.float32)
+    hop = max(1, int(HOP * sr))
+    power = librosa.feature.rms(y=mono, frame_length=4 * hop, hop_length=hop)[0].astype(np.float64) ** 2
+    centroid = librosa.feature.spectral_centroid(y=mono, sr=sr, n_fft=2048, hop_length=hop)[0]
+    starts = sorted(_times(n)[0] for n in notes)
+    fades, darker = [], []
+    for n in notes:
+        s, e = _times(n)
+        later = [t for t in starts if t > s + TOGETHER]
+        stop = min(e, s + PLUCK_WINDOW, later[0] if later else e)
+        a, b = int(s / HOP), min(int(stop / HOP), len(power))
+        if stop - s < 0.15 or a < 10:
+            continue
+        peak = a + int(np.argmax(power[a:a + 8]))
+        own = power[peak:b] - float(np.median(power[a - 10:a - 1]))
+        if len(own) < 20 or own[0] <= 0:
+            continue
+        keep = own > 0.03 * own[0]          # down to 15 dB under the hit, above what was there
+        if keep.sum() < 15:
+            continue
+        t = np.arange(len(own)) * HOP
+        fades.append(-float(np.polyfit(t[keep], 10 * np.log10(own[keep]), 1)[0]))
+        darker.append(float(np.log2(np.median(centroid[peak:peak + 8]) / np.median(centroid[b - 8:b]))))
+    if len(fades) < FEW_PLUCKS:
+        return None
+    fade = float(np.median(fades))
+    return {"fade_db_s": round(fade, 1), "darkens_oct": round(float(np.median(darker)), 2),
+            "notes": len(fades), "plucky": fade >= PLUCKY}
