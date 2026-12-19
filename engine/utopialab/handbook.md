@@ -108,11 +108,11 @@ Don't like a sound? Easy:
 
     `utopia reaper ETHANOL.mp3 --open`
 
-makes a **REAPER** project with everything lined up: the stems, the MIDI, and sounds that already play.
+makes a **REAPER** project with everything lined up: the stems, the MIDI, and sounds that already play. If you have Vital, the 808, melody and chords open in Vital with the presets utopia.lab built from the song.
 
     `utopia fl ETHANOL.mp3 --open`
 
-makes a folder for **FL Studio**. Drag the files in. A guide inside tells you each step.
+makes a folder for **FL Studio**. Drag the files in. A guide inside tells you each step, including which Vital preset goes on which part.
 
 ## 9. Ask Claude how it was made (claude)
 

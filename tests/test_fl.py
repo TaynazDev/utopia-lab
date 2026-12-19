@@ -79,3 +79,24 @@ def test_fl_folder_from_the_example(tmp_path, capsys):
 def test_note_names_match_fl():
     assert fl.note_name(60) == "C5"
     assert fl.note_name(36) == "C3"
+
+
+def test_each_part_brings_its_vital_preset(tmp_path):
+    for name in ("808.mid", "melody.mid"):
+        song = mido.MidiFile(type=1, ticks_per_beat=480)
+        song.tracks.append(mido.MidiTrack([mido.MetaMessage("set_tempo", tempo=500000),
+                                           mido.Message("note_on", note=48, velocity=100, time=0),
+                                           mido.Message("note_off", note=48, velocity=0, time=480)]))
+        song.save(str(tmp_path / name))
+    (tmp_path / "Vital").mkdir()
+    for file in ("Song 808.vital", "Song lead.vital"):
+        (tmp_path / "Vital" / file).write_text("{}")
+    data = {"source": {"file": "Song.mp3", "duration": 4.0, "sample_rate": 44100},
+            "tempo": {"bpm": 120.0, "beats_per_bar": 4, "bar_one": 0.0},
+            "bass": {"midi_starts_at_bar": 1}, "midi_files": ["808.mid", "melody.mid"],
+            "vital": {"808": "Song 808.vital", "lead": "Song lead.vital"}}
+    folder = fl.write(data, tmp_path)
+    assert sorted(p.name for p in (folder / "Vital").iterdir()) == ["Song 808.vital", "Song lead.vital"]
+    guide = (folder / "How to rebuild it in FL Studio.txt").read_text()
+    assert "- 808.mid: Song 808.vital" in guide and "- synth lead.mid: Song lead.vital" in guide
+    assert "drag the preset file" in guide and "Porta" not in guide      # Vital's 808 already glides

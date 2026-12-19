@@ -327,7 +327,7 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
    - **Lead:** a short real attack layered over a rebuilt wavetable body;
    - **Drums:** not in Vital. They stay as the separated drum pieces in the DAW's own sampler.
 5. **Choose clean hits automatically:** the loudest note with the least overlap from other parts, trimmed at the next note.
-6. **Hook into the rebuilds:** `utopia reaper` and `utopia fl` load or point to the presets.
+6. **Hook into the rebuilds:** `utopia reaper` and `utopia fl` load or point to the presets. ✅ REAPER opens each part in Vital with its preset inside (written the way REAPER saves Vital; checked in REAPER 7.86: Vital reports the preset's name, and the render matches Vital's own); the FL folder brings the presets and says which goes where.
 7. **Test:** render the MIDI through each preset and compare it with the stem (brightness, envelope, loudness).
 
 **Progress (19 Dec 2026), on the `vital` branch:**
@@ -340,7 +340,7 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 - ✅ Supersaw: `sound.detune` reads how far apart a synth's unison voices are tuned, from how wide each overtone is smeared (a long window, the hiss and the window's own smear taken away, skipping overtones near another note's; a wide spread is read again from the low overtones, which have room for it). Made-up saw chords read within 1.5 cents up to a spread of 53. Vital's detune setting was measured against it (7 voices: about 1.05 cents of spread per point, 2 and 3 voices wider). A spread of 12 cents or more is a supersaw: the chord part gets `<song> supersaw` instead of the pad and the melody `<song> supersaw lead`, with 7 voices at the matching setting; under that, 3 voices or 1. ETHANOL: lead 34.5 cents, renders at 34.7; chords 21.0, renders at 21.7 (read from only 6 to 8 overtones, since the chords sit under the lead). The example's 2-voice pad (true 7) reads 9.8, so it stays a pad. The report gets a "Detune:" line.
 - ✅ Every analysis writes `<song> 808`, `<song> 808 hit`, `<song> lead` (or `<song> supersaw lead` or `<song> pluck`) and `<song> pad` (or `<song> supersaw`) into `Vital/`. A part that changes kind takes the old starting preset's place. Hand-cut presets are named "(sampled)" and never written over.
 - ✅ `utopia guide`: the plain-words handbook, with these steps.
-- Still to do: the layered sampler (a real attack over a rebuilt body); hooking the presets into `utopia reaper` and `utopia fl`.
+- Still to do: the layered sampler (a real attack over a rebuilt body).
 
 **Done when:** for the test track and ETHANOL, each synth part has a preset, plus a sampler version where it makes sense, and the rendered result is measurably close to the stem.
 

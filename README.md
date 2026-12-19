@@ -153,7 +153,7 @@ utopia reaper ~/Music/my-song.mp3 --open   # a REAPER project: tempo, stems, MID
 utopia fl ~/Music/my-song.mp3 --open       # a folder to drag into FL Studio, with a step-by-step guide
 ```
 
-In REAPER every MIDI part plays straight away. The 808 gets utopia.lab's own 808, set from what the analysis measured (glide, pitch drop, distortion, fade), the drums get a small utopia.lab drum synth, and the chords and melody get REAPER's ReaSynth. They're starting points: swap in your own sounds whenever you like. (`utopia reaper` copies the two utopia.lab instruments into REAPER's Effects folder, under `utopia.lab`.)
+In REAPER every MIDI part plays straight away. With [Vital](https://vital.audio) installed, the 808, melody and chords open in Vital with the presets the analysis built from the song (see [Vital presets](#vital-presets)). Without it, the 808 gets utopia.lab's own 808, set from what the analysis measured (glide, pitch drop, distortion, fade), and the chords and melody get REAPER's ReaSynth. The drums get a small utopia.lab drum synth. In FL Studio, the folder brings the same Vital presets, and its guide says which one goes on which part. They're starting points: swap in your own sounds whenever you like. (`utopia reaper` copies the two utopia.lab instruments into REAPER's Effects folder, under `utopia.lab`.)
 
 ### 6. Ask Claude about it
 
@@ -401,7 +401,7 @@ FUNCTIONALITY first, then PERSONALITY: the engine has to work before the apps an
 - [x] [YourMT3+](https://github.com/mimbres/YourMT3) for synth chords and pads
 - [x] Vital presets: 808, lead, pluck, pad and supersaw, plus `utopia sample` to load a real hit into Vital's sampler
 - [ ] A layered sampler: the song's real hit on top of a rebuilt body
-- [ ] The Vital presets loaded into `utopia reaper` and `utopia fl` projects
+- [x] The Vital presets loaded into `utopia reaper` and `utopia fl` projects
 - [ ] Tempo changes and other time signatures
 
 ### Phase II: Apps and extras (personality)
