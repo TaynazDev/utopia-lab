@@ -46,6 +46,7 @@ When you run `utopia analyze`, it does all of this for you, with no clicking:
 - **Makes starting sounds for Vital**, in the song's **Vital** folder:
   - `ETHANOL 808.vital`: an 808 rebuilt to sound like the song's (same tone, same pitch drop, same fade).
   - `ETHANOL 808 hit.vital`: the song's own 808, using its cleanest hit, so you can play it on every key.
+  - `ETHANOL lead.vital`: a sound for the melody, with the same buzz and brightness as the song's.
   - `ETHANOL pad.vital`: a sound for the chords, with the same swell, fade, brightness and width.
 
   (They're named after your song, so yours say your song's name, not ETHANOL.) Double-click one to open it in Vital.

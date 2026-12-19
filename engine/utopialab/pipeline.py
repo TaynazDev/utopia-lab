@@ -292,8 +292,8 @@ def _stem_notes(y: np.ndarray, bass_notes, say=None) -> tuple[list[harmony.Note]
 
 def _presets(folder: Path, parts, data: dict, played) -> dict:
     """Starting Vital presets, written by every analysis into Vital/: the 808 rebuilt
-    ("<song> 808"), the 808 played from its cleanest hit ("<song> 808 hit") and a pad
-    for the chord part ("<song> pad"). Hand-cut ones (utopia sample) are named
+    ("<song> 808"), the 808 played from its cleanest hit ("<song> 808 hit"), a lead for
+    the melody ("<song> lead") and a pad for the chord part ("<song> pad"). Hand-cut ones (utopia sample) are named
     "(sampled)", so a new analysis never writes over them. {kind: file name}."""
     from . import patches, sound
 
@@ -308,6 +308,10 @@ def _presets(folder: Path, parts, data: dict, played) -> dict:
             made["808"] = synth.write(out / f"{name} 808.vital").name
             if hit is not None:
                 made["808 hit"] = hit.write(out / f"{name} 808 hit.vital").name
+        tune = (data.get("melody") or {}).get("notes") or []
+        if tune:
+            preset = patches.lead(parts["other"].samples, parts["other"].sr, tune, data["sound"].get("synths"), name)
+            made["lead"] = preset.write(out / f"{name} lead.vital").name
         shape = sound.pad(parts["other"].samples, parts["other"].sr, played) if played else None
         if shape is not None:
             preset = patches.pad(shape, data["sound"].get("synths"), name)

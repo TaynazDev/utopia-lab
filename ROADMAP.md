@@ -49,7 +49,7 @@ utopia.lab is built in three phases:
 |---|---|---|---|---|
 | — | Per-stem MIDI, Transkun, RMVPE, fixes | Functionality | ✅ Done | — |
 | 1 | YourMT3+ for synth chords and pads | Functionality | ✅ Done (18 Dec 2026) | 3–4 hours |
-| 2 | Vital presets, with a sampler option | Functionality | 🔧 808, pad, sampler and auto presets done | 1–2 sessions |
+| 2 | Vital presets, with a sampler option | Functionality | 🔧 808, lead, pad, sampler and auto presets done | 1–2 sessions |
 | 3 | Tempo changes and other time signatures | Functionality | 📋 | 1 session |
 | 4 | Mac app (CLI stays) | Personality | 📋 | Several sessions |
 | 5 | REAPER window | Personality | 📋 | 1–2 sessions |
@@ -335,9 +335,10 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 - ✅ 808, synthesised (overtones, fade, pitch drop, glide) and sampled (the cleanest hit, chosen automatically).
 - ✅ Pad, from the chord part's attack, sustain, release, overtone tilt, brightness and width. Cutoff and reverb length come from tables measured in Vital: ETHANOL's synth stem reads 1168 Hz and the pad renders at 1161 Hz.
 - ✅ `utopia sample`: a floating sampler window to cut any hit by ear (`--page` for the browser, `--text` for the terminal).
-- ✅ Every analysis writes `<song> 808`, `<song> 808 hit` and `<song> pad` into `Vital/`. Hand-cut presets are named "(sampled)" and never written over.
+- ✅ Lead, mono and legato: its wavetable from the overtones the stem's notes really have, tilted to the stem's brightness inside the melody (ETHANOL: 1130 Hz, renders at 1107 Hz). Its envelope comes from notes after a rest; a line that never rests (ETHANOL: 97 of 133 notes touch the next) gets a quick, clean default, since the reading there is the chords ringing underneath.
+- ✅ Every analysis writes `<song> 808`, `<song> 808 hit`, `<song> lead` and `<song> pad` into `Vital/`. Hand-cut presets are named "(sampled)" and never written over.
 - ✅ `utopia guide`: the plain-words handbook, with these steps.
-- Still to do: lead, pluck and supersaw presets; the layered sampler (a real attack over a rebuilt body); hooking the presets into `utopia reaper` and `utopia fl`.
+- Still to do: pluck and supersaw presets; the layered sampler (a real attack over a rebuilt body); hooking the presets into `utopia reaper` and `utopia fl`.
 
 **Done when:** for the test track and ETHANOL, each synth part has a preset, plus a sampler version where it makes sense, and the rendered result is measurably close to the stem.
 

@@ -102,13 +102,15 @@ def test_every_analysis_writes_starting_presets_and_spares_hand_cut_ones(tmp_pat
     parts = {"bass": SimpleNamespace(samples=bass[None, :], sr=SR, mono=lambda sr=None: bass),
              "other": SimpleNamespace(samples=pad, sr=SR)}
     data = {"source": {"file": "Song.mp3"}, "bass": {"notes": NOTES},
+            "melody": {"notes": chord_notes},
             "sound": {"808": None, "synths": {"width": 0.2, "brightness_hz": 1200}}}
     mine = tmp_path / "Vital" / "Song 808 (sampled).vital"
     mine.parent.mkdir()
     mine.write_text("hand cut")
 
     made = pipeline._presets(tmp_path, parts, data, chord_notes)
-    assert made == {"808": "Song 808.vital", "808 hit": "Song 808 hit.vital", "pad": "Song pad.vital"}
+    assert made == {"808": "Song 808.vital", "808 hit": "Song 808 hit.vital", "lead": "Song lead.vital",
+                    "pad": "Song pad.vital"}
     for f in made.values():
         assert json.loads((tmp_path / "Vital" / f).read_text())["settings"]
     assert mine.read_text() == "hand cut"
@@ -125,3 +127,43 @@ def test_no_chords_no_pad_and_a_failure_never_stops_the_analysis(tmp_path):
     assert "pad" not in pipeline._presets(tmp_path, parts, data, [])
     broken = pipeline._presets(tmp_path, {}, data, [])
     assert "error" in broken
+
+
+def _lead(notes, release=0.3, slope=-6.0):
+    """A saw-like lead: each note's overtones fall `slope` dB an octave, and it fades
+    60 dB in `release` seconds after the note ends."""
+    end = max(n["end"] for n in notes) + release + 1.0
+    y = np.zeros(int(SR * end))
+    for n in notes:
+        f = 440 * 2 ** ((n["pitch"] - 69) / 12)
+        t = np.arange(int((n["end"] - n["start"] + release) * SR)) / SR
+        tone = sum(k ** (slope / 6.02) * np.sin(2 * np.pi * k * f * t) for k in range(1, 30) if k * f < SR / 2)
+        env = np.where(t < n["end"] - n["start"], 1.0, 10 ** (-3 * (t - (n["end"] - n["start"])) / release))
+        i = int(n["start"] * SR)
+        y[i:i + len(t)] += 0.3 * tone * env
+    return np.stack([y, y])
+
+
+def test_tilting_overtones_reaches_a_brightness():
+    levels = 1 / np.arange(1, 33)
+    for target in (500, 1200, 3000):
+        got = patches._brightness(patches.tilt_to(levels, [60, 64, 67], target), [60, 64, 67])
+        assert abs(np.log(got / target)) < 0.05
+
+
+def test_a_lead_with_rests_gets_its_release_measured():
+    notes = [{"start": 0.2 + i * 0.9, "end": 0.6 + i * 0.9, "pitch": 60 + (i % 3) * 2} for i in range(8)]
+    p = patches.lead(_lead(notes, release=0.3), SR, notes, {"width": 0.0}, "Song")
+    s = p.s
+    assert p.data["preset_name"] == "Song lead"
+    assert s["polyphony"] == 1.0 and s["legato"] == 1.0 and s["osc_1_unison_voices"] == 1
+    assert 0.15 < s["env_1_release"] ** 4 * 1.43 < 0.5          # about 0.3 s to fade 60 dB
+    assert s["env_1_attack"] ** 4 < 0.05
+
+
+def test_a_line_that_never_rests_gets_a_quick_clean_envelope():
+    notes = [{"start": i * 0.25, "end": (i + 1) * 0.25, "pitch": 60 + (i % 4)} for i in range(24)]
+    p = patches.lead(_lead(notes, release=2.0), SR, notes, {"width": 0.3}, "Song")
+    assert abs(p.s["env_1_release"] ** 4 - 0.12 / 1.43) < 1e-6
+    assert abs(p.s["env_1_attack"] ** 4 - 0.005 / 0.9) < 1e-6
+    assert p.s["osc_1_unison_voices"] == 5 and "can't be measured" in p.data["comments"]

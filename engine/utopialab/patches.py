@@ -22,11 +22,12 @@ LONGEST = 2.0    # seconds of a hit the sampler keeps
 STRONG = 3.0     # dB under the hardest hit that still counts as a strong one
 
 
-def overtones(y: np.ndarray, sr: int, notes: list[dict], count: int = HARMONICS) -> np.ndarray:
+def overtones(y: np.ndarray, sr: int, notes: list[dict], count: int = HARMONICS,
+              shortest: float = 0.3) -> np.ndarray:
     """Median level of each overtone against the fundamental, over the long notes."""
     rows = []
     for n in notes:
-        if n["end"] - n["start"] < 0.3:
+        if n["end"] - n["start"] < shortest:
             continue
         a, b = int((n["start"] + 0.05) * sr), int(min(n["end"], n["start"] + 0.4) * sr)
         if b - a < int(0.1 * sr):
@@ -172,4 +173,93 @@ def pad(shape: dict | None, clues: dict | None, name: str) -> vital.Preset:
         preset.set(chorus_on=1.0, chorus_dry_wet=float(np.clip(width, 0.1, 0.4)))
     room = float(np.clip(release * 1.5, 1.0, 6.0)) if slow else 1.2
     preset.set(reverb_on=1.0, reverb_dry_wet=0.3 if slow else 0.12, reverb_decay_time=reverb_decay(room))
+    return preset
+
+
+LEAD_HARMONICS = 32
+REST = 0.15       # seconds of gap before a note that shows how the lead starts and ends
+FEW_RESTS = 4     # fewer notes after a rest than this: the envelope can't be seen
+LEAD_LIFT = 1.33  # Vital plays the lead this much brighter than its wavetable alone (unison and
+                  # chorus add top; measured on ETHANOL: 705 Hz -> ~900, 1130 Hz -> 1524)
+
+
+def _brightness(levels: np.ndarray, pitches) -> float:
+    """The spectral centroid (Hz) a wavetable with these overtone levels has, over these
+    notes (median): what librosa reads from the render, worked out without one."""
+    k = np.arange(1, len(levels) + 1)
+    return float(np.median([np.sum(k * 440 * 2 ** ((p - 69) / 12) * levels) / np.sum(levels)
+                            for p in pitches]))
+
+
+def _stem_brightness(mono: np.ndarray, sr: int, notes: list[dict]) -> float | None:
+    """The stem's spectral centroid (Hz) inside the notes, past their first 30 ms."""
+    import librosa
+
+    hop = 512
+    c = librosa.feature.spectral_centroid(y=mono.astype(np.float32), sr=sr, hop_length=hop)[0]
+    t = np.arange(len(c)) * hop / sr
+    inside = np.zeros(len(c), bool)
+    for n in notes:
+        inside |= (t >= n["start"] + 0.03) & (t < n["end"])
+    return float(np.median(c[inside])) if inside.any() else None
+
+
+def tilt_to(levels: np.ndarray, pitches, target_hz: float) -> np.ndarray:
+    """The overtones tilted (dB an octave, -12 to +12) so their brightness is target_hz."""
+    k = np.arange(1, len(levels) + 1)
+    tilts = np.linspace(-12, 12, 241)
+    got = [_brightness(levels * k ** (t / 6.02), pitches) for t in tilts]
+    best = tilts[int(np.argmin(np.abs(np.log(np.array(got) / target_hz))))]
+    return levels * k ** (best / 6.02)
+
+
+def lead(stem: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name: str) -> vital.Preset:
+    """A mono Vital lead for the melody. Its wavetable: the overtones the stem's long
+    notes really have (distortion and all), tilted to the stem's brightness where the
+    melody plays. Its envelope: from the notes after a rest (in a line where every note
+    runs into the next, how a note starts and ends can't be heard, so a quick, clean
+    default). Its unison: from the stem's width."""
+    from types import SimpleNamespace
+
+    from . import sound
+
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0)
+    clues = clues or {}
+    pitches = [n["pitch"] for n in notes]
+    levels = overtones(mono, sr, notes, count=LEAD_HARMONICS, shortest=0.25)
+    target = _stem_brightness(mono, sr, notes)
+    if target:
+        levels = tilt_to(levels, pitches, target / LEAD_LIFT)
+
+    after_rest = [b for a, b in zip(notes, notes[1:]) if b["start"] - a["end"] >= REST]
+    alone = [SimpleNamespace(start=n["start"], end=n["end"], pitch=n["pitch"]) for n in after_rest]
+    shape = sound.pad(x, sr, alone) if len(alone) >= FEW_RESTS else None
+    held = sound.pad(x, sr, [SimpleNamespace(start=n["start"], end=n["end"], pitch=n["pitch"]) for n in notes])
+    rests = [b["start"] - a["end"] for a, b in zip(notes, notes[1:]) if b["start"] - a["end"] >= REST]
+    typical = float(np.median([n["end"] - n["start"] for n in notes])) if notes else 0.25
+    attack = (shape or {}).get("attack_s")
+    release = (shape or {}).get("release_s")
+    if attack is None or attack > 0.5 * typical:          # slower than half a note: not heard
+        attack = 0.005
+    if release is None or release > 2 * float(np.median(rests)):   # rings past the rests: not heard
+        release = 0.12
+    shape = shape if (attack, release) != (0.005, 0.12) else None
+    sustain = (held or {}).get("sustain")
+    width = clues.get("width") or 0.0
+
+    about = (f"Rebuilt by utopia.lab from the melody: its overtones (brightness {target or 0:.0f} Hz), "
+             + (f"attack {attack:.2f} s, release {release:.2f} s" if shape else
+                "a quick attack and release (the notes run into each other, so they can't be measured)")
+             + f", width {width:.2f}.")
+    preset = vital.Preset(f"{name} lead", about)
+    voices = 1 if width < 0.04 else int(np.clip(round(2 + width * 10), 2, 5))
+    preset.oscillator(1, vital.from_harmonics(levels), level=0.6, voices=voices,
+                      detune=float(np.clip(8 + width * 50, 5, 40)), spread=float(np.clip(width * 3, 0, 1)))
+    # Same timing rules as the pad (measured in Vital): 90% at 0.9 of the attack, 60 dB in 1.43 R.
+    preset.envelope(attack / 0.9, max(0.2, attack * 2), 1.0 if sustain is None else sustain, release / 1.43)
+    preset.mono(glide=0.0, legato=True)   # a run of touching notes doesn't restart the envelope
+    if width >= 0.12:
+        preset.set(chorus_on=1.0, chorus_dry_wet=float(np.clip(width * 0.8, 0.1, 0.3)))
+    preset.set(reverb_on=1.0, reverb_dry_wet=0.1, reverb_decay_time=reverb_decay(1.2))
     return preset
