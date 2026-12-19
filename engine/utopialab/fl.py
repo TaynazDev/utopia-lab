@@ -5,7 +5,8 @@ writes a folder where everything starts at the same moment: drop each file at
 the very start of the Playlist and it lines up. The audio is padded so the
 song's bar 1 lands on a bar line, the MIDI is moved to match, and the drums are
 split into one MIDI file per drum, because FL plays each drum sample on its own
-channel. A guide in the folder walks through it.
+channel. The analysis's Vital presets come along, one per part. A guide in the
+folder walks through it.
 """
 
 from __future__ import annotations
@@ -72,12 +73,19 @@ def write(data: dict, folder: Path, track: Path | None = None) -> Path:
         audio_files.append((name, f"the {label} stem"))
         number += 1
 
-    midi_files = []
+    from .reaper import vital_preset
+
+    midi_files, presets = [], []
     for file, (name, what) in PARTS.items():
         source = folder / file
         if file in (data.get("midi_files") or []) and source.is_file():
             _moved(source, lay.at(lay.midi_start) / lay.beat, out / "MIDI" / f"{name}.mid")
             midi_files.append((f"{name}.mid", what))
+            preset = vital_preset(file, data, folder)
+            if preset is not None:
+                (out / "Vital").mkdir(exist_ok=True)
+                shutil.copy2(preset, out / "Vital" / preset.name)
+                presets.append((f"{name}.mid", preset.name))
 
     drum_files = []
     hits = (data.get("drums") or {}).get("hits") or []
@@ -88,7 +96,7 @@ def write(data: dict, folder: Path, track: Path | None = None) -> Path:
             drum_files.append(f"{kind}.mid")
 
     (out / "How to rebuild it in FL Studio.txt").write_text(
-        guide(data, lay, audio_files, midi_files, drum_files))
+        guide(data, lay, audio_files, midi_files, drum_files, presets))
     return out
 
 
@@ -134,7 +142,7 @@ def _drum_file(hits: list[dict], lay: daw.Layout, kind: str, path: Path) -> None
     song.save(str(path))
 
 
-def guide(data: dict, lay: daw.Layout, audio_files, midi_files, drum_files) -> str:
+def guide(data: dict, lay: daw.Layout, audio_files, midi_files, drum_files, presets=()) -> str:
     name = Path(data["source"]["file"]).stem
     key = (data.get("key") or {}).get("name")
     bpm = f"{lay.bpm:g}"
@@ -173,8 +181,15 @@ def guide(data: dict, lay: daw.Layout, audio_files, midi_files, drum_files) -> s
                   "   Load an instrument on a channel, then drag the part's MIDI file from MIDI onto it",
                   "   (or open the channel's Piano roll and drag it in). Put the pattern at bar 1."]
         lines += [f"     - {file}: {what}" for file, what in midi_files]
-        lines += ["   For the 808: turn on Mono and Porta in the channel's settings, so notes that overlap",
-                  "   glide into each other the way the original slides.", ""]
+        if presets:
+            lines += ["   utopia.lab built a Vital preset for these parts from the song (in Vital). Vital is a",
+                      "   free synth (vital.audio): load it on the part's channel, then drag the preset file",
+                      "   onto Vital's window."]
+            lines += [f"     - {file}: {preset}" for file, preset in presets]
+        if not any(file == "808.mid" for file, _ in presets):
+            lines += ["   For the 808: turn on Mono and Porta in the channel's settings, so notes that overlap",
+                      "   glide into each other the way the original slides."]
+        lines += [""]
         step += 1
     lines += [f"{step}. The sound",
               "   The recipe (recipe.md, one folder up) says how each part sounds and how the mix is set:",

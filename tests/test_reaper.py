@@ -176,3 +176,49 @@ def test_drum_pieces_and_extra_stems_get_tracks(tmp_path):
                            reaper.DRUM_FOLDER, "kick (drum piece)", "hats (drum piece)"]
     assert all(_field(t, "MUTESOLO").startswith("1") for t in tracks[-2:])
     assert _field(tracks[-1], "ISBUS") == "2 -1"
+
+
+def test_with_vital_the_parts_open_playing_their_presets(tmp_path):
+    """Vital installed: the 808, melody and chord tracks get Vital with the analysis's
+    presets inside, written the way REAPER saves Vital (checked by loading one in REAPER
+    7.86, where Vital reported the preset's name, and rendering it: the same sound)."""
+    import base64
+    import struct
+
+    for name in ("808.mid", "drums.mid", "chords.mid", "melody.mid"):
+        song = mido.MidiFile(type=1, ticks_per_beat=480)
+        song.tracks.append(mido.MidiTrack([mido.Message("note_on", note=48, velocity=100, time=0),
+                                           mido.Message("note_off", note=48, velocity=0, time=480)]))
+        song.save(str(tmp_path / name))
+    (tmp_path / "Vital").mkdir()
+    presets = {"808": "Song 808.vital", "super synth": "Song super synth.vital", "held": "Song held.vital"}
+    for kind, file in presets.items():
+        (tmp_path / "Vital" / file).write_text(json.dumps({"preset_name": f"Song {kind}", "settings": {}}))
+    data = {
+        "source": {"file": "song.mp3", "duration": 4.0, "sample_rate": 44100},
+        "tempo": {"bpm": 120.0, "beats_per_bar": 4, "bar_one": 0.0},
+        "bass": {"midi_starts_at_bar": 1},
+        "midi_files": ["808.mid", "drums.mid", "chords.mid", "melody.mid"],
+        "sound": {}, "vital": presets,
+    }
+    text = reaper.build(data, tmp_path, vital=True)
+    tracks = dict(zip([_field(t, "NAME").strip('"') for t in _tracks(text)], _tracks(text)))
+
+    def loaded(track):
+        block = re.search(r"<VST \"VSTi: Vital \(Vital Audio\)\" Vital.vst [^\n]*\n(.*?)\n\s*>", track, re.S)
+        lines = [line.strip() for line in block.group(1).split("\n")]
+        head = base64.b64decode(lines[0])
+        state = b"".join(base64.b64decode(line) for line in lines[1:-1])
+        uid, marker, _, outs = struct.unpack("<IIII", head[:16])
+        size, whole = struct.unpack("<II", head[32:40])
+        assert (uid, marker, outs, size, whole) == (reaper.VITAL_ID, 0xFEED5EEE, 2, len(state), 1)
+        assert state.endswith(b"\0")
+        return json.loads(state[:-1])["preset_name"]
+
+    assert loaded(tracks["808"]) == "Song 808"
+    assert loaded(tracks["synth lead (synth stem)"]) == "Song super synth"
+    assert loaded(tracks["chords"]) == "Song held"
+    assert "Vital" not in tracks["drums"]
+
+    without = reaper.build(data, tmp_path, vital=False)
+    assert "Vital.vst" not in without

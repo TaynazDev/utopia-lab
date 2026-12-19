@@ -53,6 +53,15 @@ REASYNTH = [
     "  AAAQAAAA",
     ">",
 ]
+# Vital (VST2), as REAPER names it; its saved state is the preset's own JSON, so each
+# MIDI part opens playing the Vital preset the analysis built for it (see _vital).
+VITAL_ID = 1449751649            # "Vita"
+VITAL_LINE = '<VST "VSTi: Vital (Vital Audio)" Vital.vst 0 "" 1449751649<56535456697461766974616C00000000> ""'
+VITAL_PRESETS = {  # MIDI file: the Vital presets that can play it, best first (pipeline._presets' kinds)
+    "808.mid": ("808",),
+    "melody.mid": ("super synth", "supersaw lead", "lead", "pluck"),
+    "chords.mid": ("supersaw", "pad", "held"),
+}
 COLOURS = {  # the app's palette: graphite, with the purple accent for the parts you play
     "original": (92, 94, 102),
     "stem": (120, 124, 136),
@@ -66,11 +75,13 @@ def project_name(data: dict) -> str:
     return f"{stem} (utopia.lab).RPP"
 
 
-def build(data: dict, folder: Path, track: Path | None = None, instruments: bool = True) -> str:
+def build(data: dict, folder: Path, track: Path | None = None, instruments: bool = True,
+          vital: bool = False) -> str:
     """The .RPP text for an analysis saved in `folder`. `track` is the original
-    audio file, if it can still be found. `instruments` puts utopia.lab's 808
-    and drum instruments on those tracks (they must be installed in REAPER);
-    the other parts always get REAPER's ReaSynth, so every part plays."""
+    audio file, if it can still be found. `vital` (Vital installed) puts the analysis's
+    Vital presets on the 808, melody and chord tracks. `instruments` puts utopia.lab's
+    808 and drum instruments on the tracks still without one (they must be installed in
+    REAPER); the rest get REAPER's ReaSynth, so every part plays."""
     lay = daw.layout(data)
     bpm, beats_per_bar, bar, origin = lay.bpm, lay.beats_per_bar, lay.bar, lay.origin
     lead, midi_start, at = lay.lead, lay.midi_start, lay.at
@@ -125,7 +136,8 @@ def build(data: dict, folder: Path, track: Path | None = None, instruments: bool
     if parts:
         out += _folder_start(MIDI_FOLDER, COLOURS["folder"])
         for i, (file, label, muted, kind, volume) in enumerate(parts):
-            fx = _instrument(kind, data, instruments)
+            preset = vital_preset(file, data, folder) if vital else None
+            fx = _chain(_vital(preset)) if preset else _instrument(kind, data, instruments)
             out += _midi_track(label, folder / file, at(midi_start), bpm, beats_per_bar,
                                COLOURS["midi"], muted, last=i == len(parts) - 1, fx=fx, volume=volume)
     out.append(">")
@@ -134,7 +146,8 @@ def build(data: dict, folder: Path, track: Path | None = None, instruments: bool
 
 def write(data: dict, folder: Path, track: Path | None = None) -> Path:
     path = folder / project_name(data)
-    path.write_text(build(data, folder, track, instruments=install_effects() is not None))
+    path.write_text(build(data, folder, track, instruments=install_effects() is not None,
+                          vital=vital_installed()))
     return path
 
 
@@ -184,6 +197,45 @@ def eight08_settings(data: dict) -> list[float]:
             drive, max(0.0, min(60.0, fade)), -11]
 
 
+def vital_installed() -> bool:
+    """Vital's VST2 is where REAPER looks for it (macOS)."""
+    return any((d / "Vital.vst").exists() for d in (Path("/Library/Audio/Plug-Ins/VST"),
+                                                     Path.home() / "Library" / "Audio" / "Plug-Ins" / "VST"))
+
+
+def vital_preset(midi_file: str, data: dict, folder: Path) -> Path | None:
+    """The Vital preset the analysis built for this MIDI part, if there is one."""
+    made = data.get("vital") or {}
+    for kind in VITAL_PRESETS.get(midi_file, ()):
+        name = made.get(kind)
+        if name and (folder / "Vital" / name).is_file():
+            return folder / "Vital" / name
+    return None
+
+
+def _vital(preset: Path) -> list[str]:
+    """Vital with this preset loaded, as REAPER 7 saves it (copied from REAPER's own save):
+    a header (the plugin's ID, REAPER's marker for a plugin that keeps its state as one
+    block, no inputs, two outputs, the state's size, 1 for "a whole state"), the state
+    (Vital keeps its patch as the preset's JSON, ending in a 0 byte) in lines of 210
+    bytes, and the program name."""
+    import base64
+    import struct
+
+    state = preset.read_bytes() + b"\0"
+    header = (struct.pack("<II", VITAL_ID, 0xFEED5EEE) + struct.pack("<I", 0)
+              + struct.pack("<I", 2) + struct.pack("<QQ", 1, 2)
+              + struct.pack("<III", len(state), 1, 0x100000))
+    lines = [VITAL_LINE, "  " + base64.b64encode(header).decode()]
+    lines += ["  " + base64.b64encode(state[i:i + 210]).decode() for i in range(0, len(state), 210)]
+    return lines + ["  " + base64.b64encode(b"\0Program 1\0\x10\0\0\0").decode(), ">"]
+
+
+def _chain(block: list[str]) -> list[str]:
+    return ["    <FXCHAIN", "      SHOW 0", "      LASTSEL 0", "      DOCKED 0", "      BYPASS 0 0 0",
+            *[f"      {line}" for line in block], "      FLOATPOS 0 0 0 0", "      WAK 0 0", "    >"]
+
+
 def _instrument(kind: str, data: dict, ours: bool) -> list[str]:
     """The instrument for a MIDI track, as REAPER's FX chain lines."""
     if kind == "808" and ours:
@@ -192,8 +244,8 @@ def _instrument(kind: str, data: dict, ours: bool) -> list[str]:
         block = _js("drums.jsfx", [0, -3, -9, -6, -8])
     else:
         block = REASYNTH
-    return ["    <FXCHAIN", "      SHOW 0", "      LASTSEL 0", "      DOCKED 0", "      BYPASS 0 0 0",
-            *[f"      {line}" for line in block], "      FLOATPOS 0 0 0 0", "      WAK 0 0", "    >"]
+    return _chain(block)
+
 
 
 def _js(name: str, sliders: list[float]) -> list[str]:
