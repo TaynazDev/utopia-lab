@@ -13,19 +13,20 @@ Then open http://localhost:8791. It works offline, because three.js and the font
 
 ## Try
 
-- Press the keys. They squash like rubber, and the lit ones glow through their edges.
-- Drag a tape: it swings from where you grabbed it. Drop it on the device to slot it in, near the pile to put it back, or anywhere on the desk to leave it there.
+- The layout works like a Game Boy: the slot on top, the four command keys under it, the screen, then ▲▼ on the left, **+** in the middle, OK and BACK on the right, and PLAY and MUSIC below.
+- Press the keys. They squash like rubber. White keys light up with an LED strip around their base, and PLAY and MUSIC have a small LED next to them.
+- Drag a tape: it swings from where you grabbed it. Drop it on the device to slot it in, near the pile to put it back, or anywhere on the desk to leave it there. Tapes dropped on each other pile up, and a throw never lands on the device.
 - Click a tape to pick it (it gets an outline), then press **PLAY** to hear it. Click it again to load it, or to eject it if it's in the slot.
 - Throw or drop a tape into the mesh basket to delete it. A popup asks first, and **Keep it** puts it back on the pile.
 - Press **+**, or drop a song file on the window, to start a fake analysis that takes 24 seconds.
-- **…** (top right): body finish, light colour, glowing dark keys, and how often the easter eggs appear.
+- **…** (top right): body finish, light colour, glowing dark keys, the under-glow strip, and how often the easter eggs appear.
 
 ## What's in here
 
 | Path | What it is | Licence |
 |---|---|---|
 | `main.js` | the scene and the app logic | GPL-3.0-or-later, like the rest of utopia.lab |
-| `vendor/three/` | three.js r187 and two of its add-ons | MIT, see `vendor/three/LICENSE` |
+| `vendor/three/` | three.js r187 and the add-ons it uses (rounded boxes, room lighting, bloom) | MIT, see `vendor/three/LICENSE` |
 | `fonts/` | Caveat, VT323, Cinzel, Cormorant Garamond | SIL OFL 1.1, see `fonts/LICENSE-*` |
 
 The sounds are stand-ins until real samples are recorded.
