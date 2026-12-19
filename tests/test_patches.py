@@ -30,9 +30,11 @@ def test_the_overtones_of_a_driven_808_are_odd_ones():
     assert levels[2] > 0.2 and levels[1] < 0.05      # tanh adds odd overtones (3rd), not even ones
 
 
-def test_the_sampled_hit_is_a_long_loud_note_without_a_slide():
+def test_the_sampled_hit_is_the_first_loud_held_note_without_a_slide():
     hit = patches.clean_hit(_808(NOTES), SR, NOTES)
-    assert hit["pitch"] == 33
+    assert hit["pitch"] == 36
+    later = [{**NOTES[0], "end": 0.3}] + NOTES[1:]          # too short to read: the next one
+    assert patches.clean_hit(_808(later), SR, later)["pitch"] == 33
 
 
 def test_both_808_presets():
@@ -44,8 +46,8 @@ def test_both_808_presets():
     assert s["modulation_1_amount"] * 96 == pytest.approx(3.0)
     assert s["polyphony"] == 1 and s["legato"] == 0
     t = sampler.s
-    assert t["sample_on"] == 1 and t["osc_1_on"] == 0 and t["sample_transpose"] == 60 - 33
-    assert t["sample"]["length"] == pytest.approx(1.4 * SR, rel=0.01)
+    assert t["sample_on"] == 1 and t["osc_1_on"] == 0 and t["sample_transpose"] == 60 - 36
+    assert t["sample"]["length"] == pytest.approx(0.5 * SR, rel=0.02)
 
 
 def test_a_slow_wide_pad_swells_rings_and_spreads():
@@ -166,7 +168,8 @@ def test_a_line_that_never_rests_gets_a_quick_clean_envelope():
     p = patches.lead(_lead(notes, release=2.0), SR, notes, {"width": 0.3}, "Song")
     assert abs(p.s["env_1_release"] ** 4 - 0.12 / 1.43) < 1e-6
     assert abs(p.s["env_1_attack"] ** 4 - 0.005 / 0.9) < 1e-6
-    assert p.s["osc_1_unison_voices"] == 5 and "can't be measured" in p.data["comments"]
+    # A plain saw: its one voice is heard, whatever width the clues guessed.
+    assert p.s["osc_1_unison_voices"] == 1 and "can't be measured" in p.data["comments"]
 
 
 def _plucks(notes, fade_db_s=30.0, darken=True):
@@ -296,3 +299,13 @@ def test_a_supersaw_chord_part_is_saved_as_a_supersaw_and_replaces_the_old_pad(t
     made = pipeline._presets(tmp_path, parts, data, played)
     assert made == {"supersaw": "Song supersaw.vital"}
     assert not old.exists()
+
+
+def test_a_preset_is_built_from_the_first_clear_note_and_says_which():
+    # The first notes are too short to read; the first long one is a held E4 after a rest.
+    notes = [{"start": 0.3 + i * 0.1, "end": 0.4 + i * 0.1, "pitch": 60 + (i % 3)} for i in range(6)]
+    notes += [{"start": 1.4, "end": 2.4, "pitch": 64}, {"start": 2.4, "end": 3.4, "pitch": 62}]
+    picked = patches.cleanest(_lead(notes), SR, notes)
+    assert [(n["start"], n["pitch"]) for n in picked] == [(1.4, 64)]
+    p = patches.lead(_lead(notes), SR, notes, None, "Song")
+    assert "E4 at 0:01.4" in p.data["comments"]

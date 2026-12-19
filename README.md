@@ -16,7 +16,7 @@ utopia.lab is an open-source music reverse-engineering tool for producers. Give 
 
 It's built for futuristic, synth-heavy and 808-heavy music, the kind where you hear a sound and have no idea how it was made. Everything runs on your own Mac, offline.
 
-> **Status: Phase I.** The engine works today as a command-line tool: everything below runs now. The Mac app, the REAPER window and the Vital presets come next. Follow the repo to watch it get built.
+> **Status: Phase I.** The engine works today as a command-line tool, Vital presets included: everything below runs now. The Mac app and the REAPER window come next. Follow the repo to watch it get built.
 
 ---
 
@@ -116,6 +116,7 @@ Everything is saved in `~/Music/utopia.lab/<song name>/`:
 | `report.txt` | everything it found, in plain language |
 | `recipe.md` | how to make a beat like it, step by step |
 | `report.json` | the same results for other programs |
+| `Vital/` | starting [Vital](https://vital.audio) presets for the 808, the melody and the chords, built from the song (see [Vital presets](#vital-presets)) |
 
 **Every MIDI file comes from its own stem**, read by whatever reads that instrument best. Each reader was picked by testing it against the others on stems where the true notes were known (drums, 808, leads, pads, supersaw chords, piano, guitar, plucks and vocals, each with some drum and 808 bleed, like a real stem). The score is the share of notes found with the right pitch and start (1.00 is all of them):
 
@@ -137,11 +138,13 @@ On songs made in a DAW (the hits sit on the grid, like ETHANOL from Soundtrap), 
 ### Sample a sound for Vital
 
 ```sh
-utopia sample ETHANOL                              # choose the stem, then a hit from the list
+utopia sample ETHANOL                              # opens the sampler window
 utopia sample ETHANOL --from 808 --at 0:54.6 --length 1.2
 ```
 
-Cuts a moment from one of the stems (808, synths, drums, vocals, guitar, piano) or the full song and saves it as a [Vital](https://vital.audio) preset that plays it on every key, in tune, in `Vital/` in the track's folder. The stems aren't perfectly clean, so you pick the moment by ear: a number plays a hit from the list, `s` and a number lets you fine-tune it, and `m` lets you type any start and length. While you fine-tune, ← → move the start by 10 ms, , . by 100 ms, ↑ ↓ change the length by 50 ms, and every change plays the new cut. Enter keeps it.
+Every analysis already writes starting Vital presets (below). To use a real sound from the song instead, `utopia sample` cuts a moment from one of the stems (808, synths, drums, vocals, guitar, piano) or the full song and saves it as a Vital preset that plays it on every key, in tune, in `Vital/` in the track's folder, named "(sampled)" so a new analysis never writes over it. There's one sampled sound per part: sampling the 808 again replaces `<song> 808 (sampled)`, so rename the old one first if you want to keep it.
+
+A small window floats up with the song as a wave. Scroll or drag to slide the song under the glowing box: whatever is in the box is your sound. Dots under the wave mark clean hits, space plays the cut, ↑ ↓ make it longer or shorter, and Enter keeps it. `--page` opens the sampler in your browser instead, `--text` picks in the terminal (for drums and vocals), and `--at` with `--length` cuts an exact moment straight away. `utopia guide sample` walks through it step by step.
 
 ### 5. Rebuild it in your DAW
 
@@ -329,13 +332,21 @@ Run `utopia genres` for the list. You can type any other genre too: it's saved w
 
 [Vital](https://vital.audio) is a free wavetable synth, and its presets are plain-text JSON under the hood. That means utopia.lab can write one.
 
-From a synth or 808 stem, utopia.lab will estimate:
-- Oscillator shape and how many voices are stacked and detuned
-- Filter type, cutoff and how it moves
-- Envelope shape: attack, decay, sustain and release
-- Effects: distortion, chorus, reverb and delay amounts
+Every analysis writes these into the track's `Vital/` folder. Double-click one to open it in Vital:
 
-It then writes a `.vital` file you can load and tweak. It's an approximation to start from, not an exact copy, and getting from "close" to "yours" is the point.
+| Preset | What it's built from |
+|---|---|
+| `<song> 808` | the 808 rebuilt: its overtones (distortion and all), pitch drop, glide and fade |
+| `<song> 808 hit` | the 808's first clean hit, in Vital's sampler, playable on every key |
+| `<song> lead` | the melody: its own overtones, tilted to its brightness; mono and legato, with the attack and release read after the rests |
+| `<song> pluck` | in place of the lead when the melody's notes fade away by themselves: how fast they fade and how much darker they get |
+| `<song> supersaw lead` | in place of the lead when its voices are detuned wide: 7 voices, tuned as far apart as the song's |
+| `<song> pad` | the chords: their swell, hold, fade, overtone tilt, brightness and width |
+| `<song> supersaw` | in place of the pad when the chords' voices are detuned wide |
+
+Each one is built from a single moment of its stem: the melody's first clear note, the first chord and the 808's first clean hit. A whole stem mixes different notes and sounds together, and one note keeps the sound you actually hear. The preset's description says which note it came from, like "D4 at 0:00.0". Each one is then checked by playing it through Vital and measuring it again. Vital's filter, envelopes, reverb and unison detune were all measured so a number from the song turns into the right setting. Tested on the whole of ETHANOL's lead, the brightness read 1130 Hz in the song and 1107 Hz from the preset, and the detune read 34.5 cents and 34.7. On the example's bells, the pluck fades 45.3 dB a second in the song and 45.1 from its preset.
+
+They're starting points, not exact copies, and getting from "close" to "yours" is the point. A new analysis remakes them; presets you cut yourself with `utopia sample` are never touched.
 
 ## Learning mode
 
@@ -384,8 +395,10 @@ FUNCTIONALITY first, then PERSONALITY: the engine has to work before the apps an
 - [x] Rebuild an analyzed track as a REAPER project (`utopia reaper`)
 - [x] A drag-in folder and guide for FL Studio (`utopia fl`)
 - [x] Claude connection: the utopia.lab skill reads a breakdown and coaches you through it
-- [ ] [YourMT3+](https://github.com/mimbres/YourMT3) for synth chords and pads, the weakest part now
-- [ ] Vital presets, with an option to load a real hit from the stem into Vital's sampler instead of only rebuilding the sound
+- [x] [YourMT3+](https://github.com/mimbres/YourMT3) for synth chords and pads
+- [x] Vital presets: 808, lead, pluck, pad and supersaw, plus `utopia sample` to load a real hit into Vital's sampler
+- [ ] A layered sampler: the song's real hit on top of a rebuilt body
+- [ ] The Vital presets loaded into `utopia reaper` and `utopia fl` projects
 - [ ] Tempo changes and other time signatures
 
 ### Phase II: Apps and extras (personality)
@@ -435,9 +448,9 @@ utopia.lab is GPL-3.0, because it includes YourMT3+'s code (GPL-3.0). Every othe
 utopia-lab/
 ├── engine/utopialab/   # the analysis engine and the `utopia` command
 │   ├── nets/           # separation networks (BS-Roformer, MDX23C) and the code that runs them
+│   ├── presets/        # the blank Vital preset the others are built on
 │   └── vendor/         # bundled third-party code (Basic Pitch and YourMT3+, each with its licence)
 ├── tests/              # tests against tracks with known answers
-├── presets/            # (planned) Vital preset writer and templates
 ├── reaper/             # (planned) REAPER scripts and the in-DAW window
 └── app/                # (planned) standalone app
 ```
@@ -447,7 +460,8 @@ utopia-lab/
 - macOS on Apple Silicon (Intel Macs and Windows later if possible)
 - Python 3.12 or newer
 - About 3 GB of free disk space (the engine's libraries and the models, which download the first time they're needed)
-- Later: [REAPER](https://www.reaper.fm) for the in-DAW window, and [Vital](https://vital.audio) (the free version works) to open generated presets
+- [Vital](https://vital.audio) (the free version works) to open the presets
+- Later: [REAPER](https://www.reaper.fm) for the in-DAW window
 
 ## FAQ
 

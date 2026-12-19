@@ -80,7 +80,7 @@ Don't like a sound? Easy:
 - **Swap the starting 808.** Don't like `ETHANOL 808 hit.vital`? Make your own with `utopia sample ETHANOL` (chapter 5) and use that one instead. The starting sounds stay, and yours sit next to them with **(sampled)** in the name.
 - **Your sounds are safe.** Taking the song apart again remakes the starting sounds, but it never touches the ones with **(sampled)** in the name.
 
-- **Make another one.** Run `utopia sample ETHANOL` again and keep a different moment. It never wipes out the old one. The new one gets a number: `ETHANOL 808 2 (sampled).vital`, then 3, and so on.
+- **Try a different moment.** Run `utopia sample ETHANOL` again and keep a new one. It replaces your old one, so there's only ever one `ETHANOL 808 (sampled).vital`. Want to keep the old one too? Rename it in Finder first.
 - **Throw one away.** Open the song's **Vital** folder in Finder and drag the one you don't want to the Bin.
 - **Use a different part.** Click **808**, **synths** or **full** at the top of the window. Or start with it chosen: `utopia sample ETHANOL --from synths`
 - **Cut an exact moment.** If you know the time, type it and it saves straight away. This cuts 1.2 seconds starting at 54.6 seconds in:
