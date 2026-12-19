@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>utopia.lab · 3D device prototype</title>
+<style>
+@font-face { font-family: Caveat; font-weight: 600; src: url(fonts/caveat-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: VT323; src: url(fonts/vt323-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Cinzel; font-weight: 600; src: url(fonts/cinzel-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 500; src: url(fonts/cormorant-garamond-latin-500-italic.woff2) format("woff2"); }
+html, body { margin: 0; height: 100%; background: #141317; overflow: hidden; }
+#app { position: fixed; inset: 0; }
+#app canvas { display: block; touch-action: none; }
+.more { position: fixed; top: 18px; right: 18px; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+  background: #2a292f; color: #d9d6e6; font: 600 18px/1 system-ui, sans-serif; letter-spacing: 1px; box-shadow: 0 4px 12px rgba(0,0,0,.5); }
+.more:focus-visible, .panel button:focus-visible { outline: 2px solid #8b5cff; outline-offset: 2px; }
+.panel { position: fixed; top: 68px; right: 18px; width: 248px; padding: 16px; border-radius: 16px; background: rgba(30,29,35,.94);
+  color: #d9d6e6; font: 13px/1.4 system-ui, sans-serif; box-shadow: 0 12px 30px rgba(0,0,0,.55); display: none; }
+.panel.open { display: block; }
+.panel h2 { font: 600 11px/1 Cinzel, serif; letter-spacing: .2em; color: #a8a4bb; margin: 14px 0 8px; }
+.panel h2:first-child { margin-top: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel button.chip { border: 1px solid #3d3b47; background: #24232a; color: #d9d6e6; border-radius: 8px; padding: 6px 9px; cursor: pointer; font: inherit; }
+.panel button.chip.on { border-color: #8b5cff; color: #fff; }
+.sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.sw.on { border-color: #fff; }
+.hint { color: #8f8ba3; margin: 12px 0 0; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<button class="more" id="more" aria-label="Options" aria-expanded="false">…</button>
+<div class="panel" id="panel">
+  <h2>Body</h2>
+  <div class="row" id="bodies"></div>
+  <h2>Light colour</h2>
+  <div class="row" id="swatches"></div>
+  <h2>Keys</h2>
+  <div class="row"><button class="chip" id="glowDark">Dark keys glow</button></div>
+  <h2>Easter eggs</h2>
+  <div class="row" id="eggs"></div>
+  <p class="hint">Drag tapes onto the device to load them. Drop a song file anywhere to analyse it.</p>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
