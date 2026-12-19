@@ -337,14 +337,15 @@ Every analysis writes these into the track's `Vital/` folder. Double-click one t
 | Preset | What it's built from |
 |---|---|
 | `<song> 808` | the 808 rebuilt: its overtones (distortion and all), pitch drop, glide and fade |
-| `<song> 808 hit` | the 808's first clean hit, in Vital's sampler, playable on every key |
+| `<song> 808 hit` | the 808's first clean hit (its cleanest, when another synth shares the 808's stem), in Vital's sampler, playable on every key |
 | `<song> lead` | the melody: its own overtones, tilted to its brightness; mono and legato, with the attack and release read after the rests |
 | `<song> pluck` | in place of the lead when the melody's notes fade away by themselves: how fast they fade and how much darker they get |
 | `<song> supersaw lead` | in place of the lead when its voices are detuned wide: 7 voices, tuned as far apart as the song's |
 | `<song> pad` | the chords: their swell, hold, fade, overtone tilt, brightness and width |
 | `<song> supersaw` | in place of the pad when the chords' voices are detuned wide |
-| `<song> super synth` | in place of the lead and pad when several synths play the melody stacked in octaves: one wide sound, with a solid middle, a wide top and a sub when the song has one |
-| `<song> held` | with the super synth: a note held under the melody for seconds, gliding from note to note |
+| `<song> super synth` | in place of the lead and pad when several synths play the melody stacked in octaves: one sound, with a solid middle, a top as wide as the song's and a sub when the song has one; a stack played low is read from the bass stem, where the splitter puts it |
+| `<song> held` | with the super synth: a note held under the melody for seconds, with the swoop up into each note measured from the song |
+| `<song> intro synth` | with the super synth: the intro's own lead, when the song opens on a different synth |
 
 Each one is built from a single moment of its stem: the melody's first clear note, the first chord and the 808's first clean hit (a super synth uses the first clear note of the song's main sound, where it plays longest). A whole stem mixes different notes and sounds together, and one note keeps the sound you actually hear. The preset's description says which note it came from, like "D4 at 0:00.0". Each one is then checked by playing it through Vital and measuring it again. Vital's filter, envelopes, reverb and unison detune were all measured so a number from the song turns into the right setting. Tested on the whole of ETHANOL's lead, the brightness read 1130 Hz in the song and 1107 Hz from the preset, and the detune read 34.5 cents and 34.7. On the example's bells, the pluck fades 45.3 dB a second in the song and 45.1 from its preset.
 

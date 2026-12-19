@@ -308,7 +308,8 @@ def _presets(folder: Path, parts, data: dict, played) -> dict:
     "<song> pluck" when its notes die away while held) and one for the chord part ("<song> pad",
     or "<song> supersaw"). When the notes under the melody are mostly the melody again in
     octaves (layers stacked on it), one "<song> super synth" takes the place of both, with
-    "<song> held" for a note held under it for seconds. Hand-cut ones (utopia sample) are named
+    "<song> held" for a note held under it for seconds and "<song> intro synth" for an intro
+    played on another synth. Hand-cut ones (utopia sample) are named
     "(sampled)", so a new analysis never writes over them. {kind: file name}."""
     from . import patches, sound
 
@@ -317,33 +318,43 @@ def _presets(folder: Path, parts, data: dict, played) -> dict:
     made = {}
     try:
         bass_notes = data["bass"]["notes"]
-        if bass_notes:
-            y = parts["bass"].mono(parts["bass"].sr)
-            synth, hit = patches.eight08(y, parts["bass"].sr, bass_notes, data["sound"].get("808"), name)
-            made["808"] = synth.write(out / f"{name} 808.vital").name
-            if hit is not None:
-                made["808 hit"] = hit.write(out / f"{name} 808 hit.vital").name
         tune = (data.get("melody") or {}).get("notes") or []
         other = parts.get("other")
         # The lead's notes and the chord part's, each measured with the other's skipped.
         key = lambda n: (round(sound._times(n)[0], 2), sound._pitch(n))   # noqa: E731
         lead_keys = {key(n) for n in tune}
         under = [n for n in (played or []) if key(n) not in lead_keys]
+        stack = bool(tune and other is not None and under and patches.stacked(tune, under))
+        if bass_notes:
+            y = parts["bass"].mono(parts["bass"].sr)
+            # Layers stacked on the melody often play low too, so the 808 shares its stem.
+            synth, hit = patches.eight08(y, parts["bass"].sr, bass_notes, data["sound"].get("808"), name,
+                                         crowded=stack)
+            made["808"] = synth.write(out / f"{name} 808.vital").name
+            if hit is not None:
+                made["808 hit"] = hit.write(out / f"{name} 808 hit.vital").name
         leads = ("lead", "supersaw lead", "pluck", "super synth")
         pads = ("pad", "supersaw", "held")
-        if tune and other is not None and under and patches.stacked(tune, under):
+        if stack:
             # Layers stacked in octaves on the melody (ETHANOL): one super synth for all of
-            # them, and a preset for a note held under it, in place of a lead and a pad.
+            # them, a preset for a note held under it, and one for an intro played on another
+            # synth, in place of a lead and a pad.
             split = patches.layers(other.samples, other.sr)
             clues = data["sound"].get("synths")
-            preset = patches.super_synth(other.samples, other.sr, tune, clues, name, split=split)
+            low = None
+            if bass_notes and "bass" in parts and parts["bass"].sr == other.sr:
+                low = (parts["bass"].samples, bass_notes)
+            preset = patches.super_synth(other.samples, other.sr, tune, clues, name, split=split, low=low)
             if preset is not None:
                 made["super synth"] = _replace(preset, out, name, "super synth", leads)
                 held = patches.held_part(other.samples, other.sr, clues, name, split=split)
-                for kind in pads:
+                for kind in (*pads, "intro synth"):
                     (out / f"{name} {kind}.vital").unlink(missing_ok=True)
                 if held is not None:
                     made["held"] = held.write(out / f"{name} held.vital").name
+                intro = patches.intro_synth(other.samples, other.sr, tune, clues, name)
+                if intro is not None:
+                    made["intro synth"] = intro.write(out / f"{name} intro synth.vital").name
                 return made
         if tune and other is not None:
             fading = sound.pluck(other.samples, other.sr, tune)

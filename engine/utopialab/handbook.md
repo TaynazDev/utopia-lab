@@ -52,7 +52,7 @@ When you run `utopia analyze`, it does all of this for you, with no clicking:
 
   A **supersaw** is lots of copies of one sound (called voices), each tuned a tiny bit differently, so it sounds huge. utopia.lab listens for how far apart the copies are. If the chords are a supersaw, you get `ETHANOL supersaw.vital` instead of the pad; if the melody is, you get `ETHANOL supersaw lead.vital` instead of the lead. Both get 7 voices, tuned just as far apart as the song's.
 
-  Some songs stack several synths on the same notes, an octave apart, to sound thick. Then you get one **super synth** (`ETHANOL super synth.vital`) instead of a lead and a pad: a solid middle, a wide top, and a low octave if the song has one, all in one sound, so you don't have to layer it yourself. A long note held underneath for seconds gets its own `ETHANOL held.vital`, which glides smoothly from note to note. If the song fades it in or out, draw that fade on the track in your DAW.
+  Some songs stack several synths on the same notes, an octave apart, to sound thick. Then you get one **super synth** (`ETHANOL super synth.vital`) instead of a lead and a pad: a solid middle, a wide top, and a low octave if the song has one, all in one sound, so you don't have to layer it yourself. A long note held underneath for seconds gets its own `ETHANOL held.vital`, which swoops up into each note just like the song. If the song starts on a different synth before the main one comes in, that one gets `ETHANOL intro synth.vital`. If the song fades it in or out, draw that fade on the track in your DAW.
 
   (They're named after your song, so yours say your song's name, not ETHANOL.) Double-click one to open it in Vital.
 
