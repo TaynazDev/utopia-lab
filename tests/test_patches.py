@@ -309,3 +309,91 @@ def test_a_preset_is_built_from_the_first_clear_note_and_says_which():
     assert [(n["start"], n["pitch"]) for n in picked] == [(1.4, 64)]
     p = patches.lead(_lead(notes), SR, notes, None, "Song")
     assert "E4 at 0:01.4" in p.data["comments"]
+
+
+def _stack(sr=SR, seed=2):
+    """A song like ETHANOL: a square-wave intro lead (0-6 s), then a saw melody doubled an
+    octave down (6-20 s) over a note held the whole time (C3, 48). Stereo, a little wide."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(int(20 * sr)) / sr
+    y = np.zeros((2, len(t)))
+
+    def saw(f, tt, square=False):
+        top = int(sr / 2 / f)
+        ks = range(1, top, 2) if square else range(1, top)
+        return sum(np.sin(2 * np.pi * k * f * tt) / k for k in ks)
+
+    tune, under = [], []
+    tunes = [64, 67, 65, 62, 60, 64, 67, 69]
+    for i, start in enumerate(np.arange(0, 19.5, 0.5)):
+        pitch = tunes[i % len(tunes)]
+        on = (t >= start) & (t < start + 0.45)
+        f = 440 * 2 ** ((pitch - 69) / 12)
+        if start < 6:
+            y[:, on] += 0.3 * saw(f, t[on], square=True)
+        else:
+            y[0, on] += 0.3 * saw(f, t[on]) + 0.25 * saw(f / 2, t[on])
+            y[1, on] += 0.3 * saw(f * 1.003, t[on]) + 0.25 * saw(f / 2 * 0.997, t[on])
+            under.append({"start": float(start), "end": float(start + 0.45), "pitch": pitch - 12})
+        tune.append({"start": float(start), "end": float(start + 0.45), "pitch": pitch})
+    held = (t >= 6)
+    y[:, held] += 0.35 * saw(440 * 2 ** ((48 - 69) / 12), t[held])
+    y += rng.standard_normal(y.shape) * 0.002
+    return y, tune, under
+
+
+def test_octaves_stacked_on_the_tune_are_layers_and_chords_are_not():
+    y, tune, under = _stack()
+    assert patches.stacked(tune, under)
+    _, chords = _saws(SAW_CHORDS, 1, 0)
+    melody = [{"start": 0.3, "end": 0.6, "pitch": 76}, {"start": 1.5, "end": 1.8, "pitch": 74}]
+    assert not patches.stacked(melody, chords)
+
+
+def test_the_sound_is_cut_where_it_changes():
+    y, _, _ = _stack()
+    parts = patches.sections(y.mean(axis=0), SR)
+    assert len(parts) == 2 and parts[0][1] == pytest.approx(6.0, abs=patches.STEP)
+
+
+def test_a_stack_becomes_one_wide_super_synth_from_its_main_sound():
+    from utopialab import vital
+
+    y, tune, under = _stack()
+    split = patches.layers(y, SR)
+    preset = patches.super_synth(y, SR, tune, {}, "Song", split=split)
+    s = preset.data["settings"]
+    assert preset.data["preset_name"] == "Song super synth"
+    assert s["osc_1_on"] == 1.0 and s["osc_3_on"] == 1.0       # a solid middle and a wide top
+    assert s["osc_3_stereo_spread"] > s["osc_1_stereo_spread"]
+    assert s["osc_3_unison_voices"] == 7.0
+    at = preset.data["comments"].split(" at 0:")[1]
+    assert float(at[:4]) >= 6.0                                # the main sound, not the intro
+    assert isinstance(preset, vital.Preset)
+
+
+def test_a_note_held_under_the_stack_gets_its_own_gliding_preset():
+    y, tune, under = _stack()
+    preset = patches.held_part(y, SR, {}, "Song")
+    assert preset.data["preset_name"] == "Song held"
+    assert "C3" in preset.data["comments"]
+    assert preset.data["settings"]["polyphony"] == 1.0
+    assert preset.data["settings"]["portamento_time"] > -10
+
+
+def test_a_stacked_song_gets_a_super_synth_in_place_of_its_lead_and_pad(tmp_path):
+    from types import SimpleNamespace
+
+    from utopialab import harmony, pipeline
+
+    y, tune, under = _stack()
+    played = [harmony.Note(n["start"], n["end"], n["pitch"], 100) for n in tune + under]
+    parts = {"other": SimpleNamespace(samples=y, sr=SR)}
+    data = {"source": {"file": "Song.mp3"}, "bass": {"notes": []}, "melody": {"notes": tune},
+            "sound": {"synths": {"width": 0.1, "brightness_hz": 1500}}}
+    (tmp_path / "Vital").mkdir()
+    for old in ("lead", "pad"):
+        (tmp_path / "Vital" / f"Song {old}.vital").write_text("from before")
+    made = pipeline._presets(tmp_path, parts, data, played)
+    assert made == {"super synth": "Song super synth.vital", "held": "Song held.vital"}
+    assert sorted(f.name for f in (tmp_path / "Vital").iterdir()) == ["Song held.vital", "Song super synth.vital"]
