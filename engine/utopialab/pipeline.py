@@ -290,10 +290,22 @@ def _stem_notes(y: np.ndarray, bass_notes, say=None) -> tuple[list[harmony.Note]
     return harmony.melody(played), chords, played
 
 
+def _replace(preset, out: Path, name: str, kind: str, kinds: tuple) -> str:
+    """Write "<name> <kind>.vital" and take away the starting presets of the other kinds
+    for the same part, left by an earlier analysis (a pad that's now heard as a supersaw).
+    Hand-cut "(sampled)" presets have other names, so they're never touched."""
+    for other in kinds:
+        if other != kind:
+            (out / f"{name} {other}.vital").unlink(missing_ok=True)
+    return preset.write(out / f"{name} {kind}.vital").name
+
+
 def _presets(folder: Path, parts, data: dict, played) -> dict:
     """Starting Vital presets, written by every analysis into Vital/: the 808 rebuilt
     ("<song> 808"), the 808 played from its cleanest hit ("<song> 808 hit"), a lead for
-    the melody ("<song> lead", or "<song> pluck" when its notes die away while held) and a pad for the chord part ("<song> pad"). Hand-cut ones (utopia sample) are named
+    the melody ("<song> lead", "<song> supersaw lead" when its voices are detuned wide, or
+    "<song> pluck" when its notes die away while held) and one for the chord part ("<song> pad",
+    or "<song> supersaw"). Hand-cut ones (utopia sample) are named
     "(sampled)", so a new analysis never writes over them. {kind: file name}."""
     from . import patches, sound
 
@@ -309,19 +321,27 @@ def _presets(folder: Path, parts, data: dict, played) -> dict:
             if hit is not None:
                 made["808 hit"] = hit.write(out / f"{name} 808 hit.vital").name
         tune = (data.get("melody") or {}).get("notes") or []
-        if tune:
-            other = parts["other"]
+        other = parts.get("other")
+        # The lead's notes and the chord part's, each measured with the other's skipped.
+        key = lambda n: (round(sound._times(n)[0], 2), sound._pitch(n))   # noqa: E731
+        lead_keys = {key(n) for n in tune}
+        under = [n for n in (played or []) if key(n) not in lead_keys]
+        if tune and other is not None:
             fading = sound.pluck(other.samples, other.sr, tune)
             if fading and fading["plucky"]:   # notes that die away while held: a pluck, not a lead
                 preset = patches.pluck(other.samples, other.sr, tune, fading, data["sound"].get("synths"), name)
-                made["pluck"] = preset.write(out / f"{name} pluck.vital").name
+                made["pluck"] = _replace(preset, out, name, "pluck", ("lead", "supersaw lead", "pluck"))
             else:
-                preset = patches.lead(other.samples, other.sr, tune, data["sound"].get("synths"), name)
-                made["lead"] = preset.write(out / f"{name} lead.vital").name
-        shape = sound.pad(parts["other"].samples, parts["other"].sr, played) if played else None
+                spread = sound.detune(other.samples, other.sr, tune, around=under)
+                preset = patches.lead(other.samples, other.sr, tune, data["sound"].get("synths"), name, spread)
+                kind = "supersaw lead" if spread and spread["supersaw"] else "lead"
+                made[kind] = _replace(preset, out, name, kind, ("lead", "supersaw lead", "pluck"))
+        shape = sound.pad(other.samples, other.sr, played) if played and other is not None else None
         if shape is not None:
-            preset = patches.pad(shape, data["sound"].get("synths"), name)
-            made["pad"] = preset.write(out / f"{name} pad.vital").name
+            spread = sound.detune(other.samples, other.sr, under or played, around=tune if under else ())
+            preset = patches.pad(shape, data["sound"].get("synths"), name, spread)
+            kind = "supersaw" if spread and spread["supersaw"] else "pad"
+            made[kind] = _replace(preset, out, name, kind, ("pad", "supersaw"))
     except Exception as e:  # a preset is a bonus: never lose the analysis over one
         made["error"] = str(e)
     return made

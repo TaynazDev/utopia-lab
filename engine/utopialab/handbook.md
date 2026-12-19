@@ -50,6 +50,8 @@ When you run `utopia analyze`, it does all of this for you, with no clicking:
     If the melody's notes fade away by themselves, like a bell or a plucked string, you get `ETHANOL pluck.vital` instead: it fades and gets darker just like the song's.
   - `ETHANOL pad.vital`: a sound for the chords, with the same swell, fade, brightness and width.
 
+  A **supersaw** is lots of copies of one sound (called voices), each tuned a tiny bit differently, so it sounds huge. utopia.lab listens for how far apart the copies are. If the chords are a supersaw, you get `ETHANOL supersaw.vital` instead of the pad; if the melody is, you get `ETHANOL supersaw lead.vital` instead of the lead. Both get 7 voices, tuned just as far apart as the song's.
+
   (They're named after your song, so yours say your song's name, not ETHANOL.) Double-click one to open it in Vital.
 
 These are **starting points**. The computer picked them for you. If you want a different sound, pick it yourself, by ear, with `utopia sample`. That's the next chapter.

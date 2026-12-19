@@ -152,6 +152,8 @@ def synths(stem: np.ndarray, sr: int, notes) -> dict | None:
     shape = None
     fading = pluck(x, sr, notes) if notes else None
     clues["pluck"] = fading
+    spread = detune(x, sr, notes) if notes else None
+    clues["detune"] = spread
     if fading and fading["plucky"]:
         shape = (f"plucks: each note fades about {fading['fade_db_s']:.0f} dB a second while it's held"
                  + (f" and darkens by {fading['darkens_oct']:.1f} octave as it goes" if fading["darkens_oct"] >= 0.2
@@ -167,7 +169,12 @@ def synths(stem: np.ndarray, sr: int, notes) -> dict | None:
            else " Open the filter up, or use brighter saws and plucks." if tone == "bright" else ""),
         f"Width: {mix.width_word(width)}"
         + (": try chorus, unison detune or a stereo widener." if width >= 0.12 else "."),
-    ] + ([f"Shape: {shape}."] if shape else [])
+    ] + ([f"Shape: {shape}."] if shape else []) + ([
+        f"Detune: a supersaw: every note is a stack of voices spread about {spread['cents']:.0f} cents around it. "
+        "Use 7 unison voices."
+        if spread["supersaw"] else
+        f"Detune: a little (its voices spread about {spread['cents']:.0f} cents): 2 or 3 unison voices."
+        if spread["cents"] >= 3 else "Detune: none: one voice."] if spread else [])
     return clues
 
 
@@ -305,3 +312,101 @@ def pluck(stem: np.ndarray, sr: int, notes) -> dict | None:
     fade = float(np.median(fades))
     return {"fade_db_s": round(fade, 1), "darkens_oct": round(float(np.median(darker)), 2),
             "notes": len(fades), "plucky": fade >= PLUCKY}
+
+
+# Supersaws: how far apart a note's unison voices are tuned --------------------------
+
+DETUNE_BAND = 60.0   # cents either side of an overtone that its voices are looked for in, at most
+ROOM = 30.0          # cents kept clear of the next overtone (this note's or another's), for its voices
+WIDE = 18.0          # cents: a spread this wide may run past DETUNE_BAND (Vital at detune 30 and
+WIDE_BAND = 150.0    # up reads 23-26 in it), so it's read again in this band, with WIDE_ROOM
+WIDE_ROOM = 90.0     # kept clear: only low overtones have that much room
+ABOVE = 100.0        # an overtone must stand this many times (20 dB) over the hiss around it
+SUPERSAW = 12.0      # cents of spread (std) and up: a supersaw (a plain saw reads 0, two
+                     # voices 7 cents apart 7 (10 under bells), a 7-voice saw detuned +-25 cents 17)
+FEW_OVERTONES = 6
+
+
+def _pitch(n) -> float:
+    return n["pitch"] if isinstance(n, dict) else n.pitch
+
+
+def _spread(power: np.ndarray, hz: np.ndarray, at: float, band: float) -> float | None:
+    """The power-weighted spread (cents, as a variance) of what's within `band` cents of `at` Hz."""
+    inside = (hz > at * 2 ** (-band / 1200)) & (hz < at * 2 ** (band / 1200))
+    p = power[inside]
+    if p.sum() <= 0:
+        return None
+    c = 1200 * np.log2(hz[inside] / at)
+    mid = (p * c).sum() / p.sum()
+    return float((p * (c - mid) ** 2).sum() / p.sum())
+
+
+def _spreads(mono: np.ndarray, sr: int, notes, around, widest: float, room: float) -> list[float]:
+    """The spread (variance, cents) of each clean overtone of each held note, read within
+    `widest` cents of it and keeping `room` cents clear of the nearest other overtone."""
+    at = lambda p: 440.0 * 2 ** ((p - 69) / 12)   # noqa: E731
+    found = []
+    for n in notes:
+        start, end = _times(n)
+        a, b = start + 0.08, end - 0.02
+        if b - a < 0.25:
+            continue
+        size = int(min(b - a, 1.0) * sr)
+        first = int((a + b) / 2 * sr) - size // 2
+        piece = mono[first:first + size]
+        if len(piece) < size or not np.any(piece):
+            continue
+        nfft = 1 << int(np.ceil(np.log2(size * 8)))
+        window = np.hanning(size)
+        power = np.abs(np.fft.rfft(piece * window, nfft)) ** 2
+        own = np.abs(np.fft.rfft(window, nfft)) ** 2       # what a pure tone looks like through it
+        hz = np.fft.rfftfreq(nfft, 1 / sr)
+        f0 = at(_pitch(n))
+        near = [j * at(_pitch(o)) for o in [*notes, *around] if o is not n and _times(o)[0] < end and _times(o)[1] > start
+                for j in range(1, int(7000 / at(_pitch(o))) + 2)]
+        for k in range(1, 60):
+            fk = k * f0
+            if fk < 700 or fk > 6000:
+                continue
+            gap = min([abs(1200 * np.log2(h / fk)) for h in near]
+                      + [1200 * np.log2((k + 1) / k)] + ([1200 * np.log2(k / (k - 1))] if k > 1 else []))
+            band = min(widest, gap - room)
+            if band < widest / 2:
+                continue
+            ring = (hz > fk * 2 ** (-2 * widest / 1200)) & (hz < fk * 2 ** (2 * widest / 1200))
+            hiss = float(np.percentile(power[ring], 20))
+            inside = (hz > fk * 2 ** (-band / 1200)) & (hz < fk * 2 ** (band / 1200))
+            if power[inside].max() < ABOVE * hiss:
+                continue
+            here = _spread(np.clip(power - hiss, 0, None), hz, fk, band)
+            # The window's own smear at this overtone: its spectrum moved up to fk.
+            smear = _spread(np.interp(np.abs(hz - fk), hz, own, right=0), hz, fk, band)
+            if here is not None and smear is not None:
+                found.append(max(here - smear, 0.0))
+    return found
+
+
+def detune(stem: np.ndarray, sr: int, notes, around=()) -> dict | None:
+    """How far apart the synth's unison voices are tuned, from the held notes: each
+    overtone of a detuned saw is a cluster of voices, as wide in cents as the detune.
+    The cluster's spread is read from overtones between 0.7 and 6 kHz (low enough
+    to stand above the hiss, high enough for a long window to separate the voices),
+    each in the room it has before the next overtone, with the hiss under it and what
+    the window itself smears taken away; a wide one is read again from the overtones
+    with room for it. {"cents": the spread as a standard deviation, "overtones": how
+    many were read, "supersaw": cents >= SUPERSAW}, or None. `around`: the notes of
+    other parts in the stem (the pad under a lead), only so that an overtone near one
+    of theirs is skipped."""
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0)
+    found = _spreads(mono, sr, notes, around, DETUNE_BAND, ROOM)
+    if len(found) < FEW_OVERTONES:
+        return None
+    cents = float(np.sqrt(np.median(found)))
+    if cents >= WIDE:
+        wide = _spreads(mono, sr, notes, around, WIDE_BAND, WIDE_ROOM)
+        if len(wide) >= FEW_OVERTONES:
+            found = wide
+            cents = max(cents, float(np.sqrt(np.median(wide))))
+    return {"cents": round(cents, 1), "overtones": len(found), "supersaw": cents >= SUPERSAW}

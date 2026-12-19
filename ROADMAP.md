@@ -49,7 +49,7 @@ utopia.lab is built in three phases:
 |---|---|---|---|---|
 | — | Per-stem MIDI, Transkun, RMVPE, fixes | Functionality | ✅ Done | — |
 | 1 | YourMT3+ for synth chords and pads | Functionality | ✅ Done (18 Dec 2026) | 3–4 hours |
-| 2 | Vital presets, with a sampler option | Functionality | 🔧 808, lead, pluck, pad, sampler and auto presets done | 1–2 sessions |
+| 2 | Vital presets, with a sampler option | Functionality | 🔧 808, lead, pluck, pad, supersaw, sampler and auto presets done | 1–2 sessions |
 | 3 | Tempo changes and other time signatures | Functionality | 📋 | 1 session |
 | 4 | Mac app (CLI stays) | Personality | 📋 | Several sessions |
 | 5 | REAPER window | Personality | 📋 | 1–2 sessions |
@@ -337,9 +337,10 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 - ✅ `utopia sample`: a floating sampler window to cut any hit by ear (`--page` for the browser, `--text` for the terminal).
 - ✅ Lead, mono and legato: its wavetable from the overtones the stem's notes really have, tilted to the stem's brightness inside the melody (ETHANOL: 1130 Hz, renders at 1107 Hz). Its envelope comes from notes after a rest; a line that never rests (ETHANOL: 97 of 133 notes touch the next) gets a quick, clean default, since the reading there is the chords ringing underneath.
 - ✅ Pluck: `sound.pluck` reads how fast each note fades while held and how much darker it gets, after taking away whatever was already sounding (a pad under it). A melody that fades 15 dB a second or more gets a pluck instead of a lead: two wavetable frames (a note's first 60 ms and its faded sound) with an envelope sweeping between them, polyphonic. The example's bells: fade 45.3 dB/s and darkening 0.21 octave; the pluck renders at 45.1 and 0.22. ETHANOL's melody reads as not fading (-12.7), so it keeps its lead. The report's "Shape:" line now says what was measured, not a guess from note length.
-- ✅ Every analysis writes `<song> 808`, `<song> 808 hit`, `<song> lead` (or `<song> pluck`) and `<song> pad` into `Vital/`. Hand-cut presets are named "(sampled)" and never written over.
+- ✅ Supersaw: `sound.detune` reads how far apart a synth's unison voices are tuned, from how wide each overtone is smeared (a long window, the hiss and the window's own smear taken away, skipping overtones near another note's; a wide spread is read again from the low overtones, which have room for it). Made-up saw chords read within 1.5 cents up to a spread of 53. Vital's detune setting was measured against it (7 voices: about 1.05 cents of spread per point, 2 and 3 voices wider). A spread of 12 cents or more is a supersaw: the chord part gets `<song> supersaw` instead of the pad and the melody `<song> supersaw lead`, with 7 voices at the matching setting; under that, 3 voices or 1. ETHANOL: lead 34.5 cents, renders at 34.7; chords 21.0, renders at 21.7 (read from only 6 to 8 overtones, since the chords sit under the lead). The example's 2-voice pad (true 7) reads 9.8, so it stays a pad. The report gets a "Detune:" line.
+- ✅ Every analysis writes `<song> 808`, `<song> 808 hit`, `<song> lead` (or `<song> supersaw lead` or `<song> pluck`) and `<song> pad` (or `<song> supersaw`) into `Vital/`. A part that changes kind takes the old starting preset's place. Hand-cut presets are named "(sampled)" and never written over.
 - ✅ `utopia guide`: the plain-words handbook, with these steps.
-- Still to do: supersaw presets; the layered sampler (a real attack over a rebuilt body); hooking the presets into `utopia reaper` and `utopia fl`.
+- Still to do: the layered sampler (a real attack over a rebuilt body); hooking the presets into `utopia reaper` and `utopia fl`.
 
 **Done when:** for the test track and ETHANOL, each synth part has a preset, plus a sampler version where it makes sense, and the rendered result is measurably close to the stem.
 

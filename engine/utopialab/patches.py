@@ -144,7 +144,33 @@ def reverb_decay(rt60: float) -> float:
     return float((np.log2(rt60) - 0.48) / 0.93)
 
 
-def pad(shape: dict | None, clues: dict | None, name: str) -> vital.Preset:
+# The spread (cents, sound.detune's standard deviation) Vital's unison gives a saw for
+# each detune setting with 7 voices, and how much wider fewer or more voices of the same
+# setting read: measured in Vital on a held C4 saw.
+DETUNE_SETTINGS = (0, 5, 10, 15, 20, 25, 30, 40, 50, 70)
+DETUNE_CENTS = (0.0, 5.3, 10.6, 15.9, 21.2, 26.6, 31.7, 41.6, 52.7, 73.7)
+VOICE_WIDTH = {2: 1.89, 3: 1.155, 5: 1.063, 7: 1.0, 9: 0.965, 16: 1.013}   # detune 30
+
+
+def unison(spread: dict | None, width: float, voices_if_unknown: int, detune_if_unknown: float) -> dict:
+    """Vital's unison (voices, detune setting, stereo spread) for a measured detune
+    (sound.detune): 7 voices for a supersaw, 3 for a gentler detune, 1 for none, with
+    the detune setting that gives the measured spread. Without a reading, the guess
+    the preset made from the stem's width."""
+    stereo = float(np.clip(width * 3, 0, 1))
+    if not spread:
+        return {"voices": voices_if_unknown, "detune": detune_if_unknown, "spread": stereo}
+    cents = float(spread["cents"])
+    if cents < 3.0:
+        return {"voices": 1, "detune": 0.0, "spread": stereo}
+    voices = 7 if spread.get("supersaw") else 3
+    per_voice = np.asarray(DETUNE_CENTS) * VOICE_WIDTH.get(voices, 1.0)
+    setting = float(np.interp(cents, per_voice, DETUNE_SETTINGS))
+    return {"voices": voices, "detune": setting, "spread": max(stereo, 0.5) if voices == 7 else stereo}
+
+
+def pad(shape: dict | None, clues: dict | None, name: str,
+        spread: dict | None = None) -> vital.Preset:
     """A polyphonic Vital preset for the chord part, from how it moves (sound.pad: attack,
     sustain, release, tilt) and how it sounds (sound.synths: brightness, width)."""
     shape, clues = shape or {}, clues or {}
@@ -160,11 +186,15 @@ def pad(shape: dict | None, clues: dict | None, name: str) -> vital.Preset:
     about = ("Rebuilt by utopia.lab from the chord part: "
              f"attack {attack:.2f} s, release {release:.2f} s, overtones {tilt:+.0f} dB an octave, "
              f"width {width:.2f}, brightness {bright / 1000:.1f} kHz.")
-    preset = vital.Preset(f"{name} pad", about)
+    supersaw = bool(spread and spread.get("supersaw"))
+    if spread:
+        about += f" Its voices spread {spread['cents']:.0f} cents" + (": a supersaw." if supersaw else ".")
+    preset = vital.Preset(f"{name} {'supersaw' if supersaw else 'pad'}", about)
     levels = np.arange(1, PAD_HARMONICS + 1, dtype=float) ** (tilt / 6.02)
-    voices = 1 if width < 0.04 else int(np.clip(round(3 + width * 16), 3, 9))
-    preset.oscillator(1, vital.from_harmonics(levels), level=0.6, voices=voices,
-                      detune=float(np.clip(10 + width * 80, 5, 60)), spread=float(np.clip(width * 3, 0, 1)))
+    u = unison(spread, width, 1 if width < 0.04 else int(np.clip(round(3 + width * 16), 3, 9)),
+               float(np.clip(10 + width * 80, 5, 60)))
+    preset.oscillator(1, vital.from_harmonics(levels), level=0.6, voices=u["voices"], detune=u["detune"],
+                      spread=u["spread"])
     preset.filter(pad_cutoff(bright, tilt), resonance=0.1)
     # Vital reaches 90% at about 0.9 of its attack time, and a release of R seconds
     # fades about 42 / R dB a second, so 60 dB takes about 1.43 R (both measured).
@@ -216,12 +246,14 @@ def tilt_to(levels: np.ndarray, pitches, target_hz: float) -> np.ndarray:
     return levels * k ** (best / 6.02)
 
 
-def lead(stem: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name: str) -> vital.Preset:
+def lead(stem: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name: str,
+         spread: dict | None = None) -> vital.Preset:
     """A mono Vital lead for the melody. Its wavetable: the overtones the stem's long
     notes really have (distortion and all), tilted to the stem's brightness where the
     melody plays. Its envelope: from the notes after a rest (in a line where every note
     runs into the next, how a note starts and ends can't be heard, so a quick, clean
-    default). Its unison: from the stem's width."""
+    default). Its unison: from how far apart its voices are tuned (sound.detune), or
+    the stem's width when that can't be read; a supersaw lead when it's wide."""
     from types import SimpleNamespace
 
     from . import sound
@@ -255,10 +287,14 @@ def lead(stem: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
              + (f"attack {attack:.2f} s, release {release:.2f} s" if shape else
                 "a quick attack and release (the notes run into each other, so they can't be measured)")
              + f", width {width:.2f}.")
-    preset = vital.Preset(f"{name} lead", about)
-    voices = 1 if width < 0.04 else int(np.clip(round(2 + width * 10), 2, 5))
-    preset.oscillator(1, vital.from_harmonics(levels), level=0.6, voices=voices,
-                      detune=float(np.clip(8 + width * 50, 5, 40)), spread=float(np.clip(width * 3, 0, 1)))
+    supersaw = bool(spread and spread.get("supersaw"))
+    if spread:
+        about += f" Its voices spread {spread['cents']:.0f} cents" + (": a supersaw." if supersaw else ".")
+    preset = vital.Preset(f"{name} {'supersaw lead' if supersaw else 'lead'}", about)
+    u = unison(spread, width, 1 if width < 0.04 else int(np.clip(round(2 + width * 10), 2, 5)),
+               float(np.clip(8 + width * 50, 5, 40)))
+    preset.oscillator(1, vital.from_harmonics(levels), level=0.6, voices=u["voices"], detune=u["detune"],
+                      spread=u["spread"])
     # Same timing rules as the pad (measured in Vital): 90% at 0.9 of the attack, 60 dB in 1.43 R.
     preset.envelope(attack / 0.9, max(0.2, attack * 2), 1.0 if sustain is None else sustain, release / 1.43)
     preset.mono(glide=0.0, legato=True)   # a run of touching notes doesn't restart the envelope

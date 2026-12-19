@@ -226,3 +226,73 @@ def test_a_plucked_melody_gets_a_pluck_not_a_lead(tmp_path):
     data = {"source": {"file": "Song.mp3"}, "bass": {"notes": []}, "melody": {"notes": PLUCKED}, "sound": {}}
     made = pipeline._presets(tmp_path, parts, data, [])
     assert made == {"pluck": "Song pluck.vital"}
+
+
+def _saws(chords, voices, cents, sr=44100, hiss=0.02):
+    """Chords of band-limited saws, each note `voices` saws spread evenly over +-cents."""
+    length = max(e for _, e, _ in chords) + 0.2
+    t = np.arange(int(length * sr)) / sr
+    y = np.random.default_rng(1).standard_normal(len(t)) * hiss
+    for start, end, pitches in chords:
+        on = (t >= start) & (t < end)
+        for pitch in pitches:
+            for i, c in enumerate(np.linspace(-cents, cents, voices) if voices > 1 else [0.0]):
+                f = 440 * 2 ** ((pitch - 69) / 12) * 2 ** (c / 1200)
+                for k in range(1, int(sr / 2 / f)):
+                    y[on] += np.sin(2 * np.pi * k * f * t[on] + 0.7 * i * k) / k / voices / len(pitches)
+    notes = [{"start": s, "end": e, "pitch": p} for s, e, ps in chords for p in ps]
+    return y, notes
+
+
+SAW_CHORDS = [(0.0, 1.2, (61, 64, 68)), (1.2, 2.4, (57, 61, 64)), (2.4, 3.6, (59, 63, 66, 71))]
+
+
+@pytest.mark.parametrize("voices, cents", [(7, 25), (7, 50), (2, 7)])
+def test_how_far_a_saws_voices_are_detuned_is_heard(voices, cents):
+    from utopialab import sound
+
+    y, notes = _saws(SAW_CHORDS, voices, cents)
+    found = sound.detune(y, 44100, notes)
+    true = cents * float(np.sqrt(np.mean(np.linspace(-1, 1, voices) ** 2)))   # the voices' spread
+    assert found["cents"] == pytest.approx(true, abs=1.5)
+    assert found["supersaw"] == (voices == 7)
+
+
+def test_a_plain_saw_is_not_a_supersaw():
+    from utopialab import sound
+
+    y, notes = _saws(SAW_CHORDS, 1, 0)
+    found = sound.detune(y, 44100, notes)
+    assert found["cents"] < 3 and not found["supersaw"]
+
+
+def test_a_wide_detune_makes_a_supersaw_with_vitals_matching_setting():
+    narrow = patches.pad({"tilt_db_oct": -6}, {"width": 0.2}, "Song", {"cents": 7.0, "supersaw": False})
+    wide = patches.pad({"tilt_db_oct": -6}, {"width": 0.2}, "Song", {"cents": 35.0, "supersaw": True})
+    assert narrow.data["preset_name"] == "Song pad" and wide.data["preset_name"] == "Song supersaw"
+    assert wide.s["osc_1_unison_voices"] == 7 and narrow.s["osc_1_unison_voices"] == 3
+    # Vital at 7 voices: detune 30 reads 31.7 cents, 40 reads 41.6 (measured).
+    assert wide.s["osc_1_unison_detune"] ** 2 == pytest.approx(33.3, abs=0.5)
+    line = [{"start": i * 0.5, "end": (i + 1) * 0.5, "pitch": 60 + (i % 4)} for i in range(8)]
+    lead = patches.lead(_lead(line), SR, line, None, "Song", {"cents": 35.0, "supersaw": True})
+    assert lead.data["preset_name"] == "Song supersaw lead" and lead.s["osc_1_unison_voices"] == 7
+    assert patches.pad({"tilt_db_oct": -6}, {"width": 0.0}, "Song", {"cents": 1.0, "supersaw": False}) \
+        .s["osc_1_unison_voices"] == 1
+
+
+def test_a_supersaw_chord_part_is_saved_as_a_supersaw_and_replaces_the_old_pad(tmp_path):
+    from types import SimpleNamespace
+
+    from utopialab import harmony, pipeline
+
+    y, notes = _saws(SAW_CHORDS, 7, 40)
+    played = [harmony.Note(n["start"], n["end"], n["pitch"], 100) for n in notes]
+    parts = {"other": SimpleNamespace(samples=y[None, :], sr=44100)}
+    data = {"source": {"file": "Song.mp3"}, "bass": {"notes": []}, "melody": {"notes": []},
+            "sound": {"synths": {"width": 0.3, "brightness_hz": 2000}}}
+    old = tmp_path / "Vital" / "Song pad.vital"
+    old.parent.mkdir()
+    old.write_text("from before")
+    made = pipeline._presets(tmp_path, parts, data, played)
+    assert made == {"supersaw": "Song supersaw.vital"}
+    assert not old.exists()
