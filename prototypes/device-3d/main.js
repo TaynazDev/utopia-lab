@@ -1,0 +1,650 @@
+// utopia.lab home device, in real 3D. A throwaway prototype for the Mac app's look and feel:
+// the app itself will be SwiftUI + RealityKit. Runs offline: three.js and the fonts are in this folder.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+// ---------------------------------------------------------------- state
+const S = {
+  accent: '#8b5cff', body: 'graphite', glowDark: false, eggs: 'often',
+  musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, panel: null, doneId: null,
+  opts: { analyze: { gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
+  job: null, nextId: 5, dancer: null, beat: 0,
+};
+const MENU = [
+  ['notes', 'every note, bar by bar'], ['sample', 'cut a hit into a Vital sampler'], ['guide', 'how to use it, chapter by chapter'],
+  ['tutorials', 'your own tutorials'], ['genres', 'the styles that tune the analysis'], ['example', 'make a 30-second test track'], ['accent', 'pick the light colour'],
+];
+const OPTIONS = {
+  analyze: [{ k: 'pick', label: 'pick a track', run: true }, { k: 'gpu', label: 'use the Mac’s GPU' }, { k: 'notify', label: 'ping me when done' }],
+  recipe: [{ k: 'run', label: 'make the recipe', run: true }, { k: 'steps', label: 'one step at a time' }],
+  reaper: [{ k: 'run', label: 'build the REAPER project', run: true }, { k: 'open', label: 'open REAPER when done' }, { k: 'vital', label: 'Vital on the tracks' }],
+  fl: [{ k: 'run', label: 'make the FL Studio folder', run: true }, { k: 'open', label: 'open the folder when done' }],
+};
+const STEPS = [
+  { name: 'STEMS', cmd: 'stems · demucs htdemucs_ft, 4 stems', lines: ['pulling the drums out of the mix…', 'asking the vocals to step aside…', 'separating the 808 from its friends…'] },
+  { name: 'TEMPO', cmd: 'tempo · beat grid, bar one, key', lines: ['counting to four, very carefully…', 'tapping a foot under the desk…'] },
+  { name: 'DRUMS', cmd: 'drums · kick, snare, hat lanes', lines: ['asking the hi-hats nicely…', 'finding where the kick lands…'] },
+  { name: '808', cmd: '808 · pitch, slides, glide time', lines: ['untangling the 808…', 'following the slide down…'] },
+  { name: 'CHORDS', cmd: 'chords · yourmt3+ with basic pitch vote', lines: ['stacking the chords back up…', 'listening under the lead…'] },
+  { name: 'MELODY', cmd: 'melody · basic pitch, note by note', lines: ['humming along to the lead…', 'writing the hook down…'] },
+  { name: 'SOUND', cmd: 'sound · vital presets, 808 sampler', lines: ['turning knobs in Vital…', 'cutting the cleanest 808 hit…'] },
+  { name: 'MIX', cmd: 'mix · levels, width, loudness', lines: ['checking who is loudest…', 'measuring how wide it gets…'] },
+];
+const TICKS_PER_STEP = 12; // 250 ms ticks: the fake analysis takes 24 s
+
+const BODIES = {
+  graphite: { albedo: '#2c2d31', side: '#2a2b2f', rough: 0.62, metal: 0.15, ink: '#a5a6ad', well: '#19191c', logo: '#e9e7f0', engrave: '#4d4e54' },
+  light: { albedo: '#d3d4d7', side: '#c9cacd', rough: 0.55, metal: 0.05, ink: '#3c3d42', well: '#b2b3b8', logo: '#1e1e22', engrave: '#9c9da2' },
+  silver: { albedo: '#cfd2d5', side: '#c6c9cc', rough: 0.34, metal: 1.0, ink: '#2f3135', well: '#9fa2a7', logo: '#1c1d20', engrave: '#8c8f94', brushed: true },
+  'space grey': { albedo: '#606267', side: '#5a5c61', rough: 0.45, metal: 0.9, ink: '#dcdde0', well: '#3c3e42', logo: '#f2f2f4', engrave: '#45474b', grain: true },
+};
+
+// ---------------------------------------------------------------- helpers
+const mix = (a, b, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const A = p(a), B = p(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const jit = (id, amp, salt = 0) => ((((id * 37 + salt * 11) % 13) / 12) - 0.5) * 2 * amp;
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeIn = (t) => t * t * t;
+function canvasTex(w, h, srgb = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); const tex = new THREE.CanvasTexture(c);
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return { c, g, tex };
+}
+
+// ---------------------------------------------------------------- sound (placeholder until real samples arrive)
+let ac = null, noiseBuf = null;
+function audio() {
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const n = ac.sampleRate * 0.3 | 0; noiseBuf = ac.createBuffer(1, n, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function thud(level, delay = 0, low = false) {
+  const a = audio(), t = a.currentTime + delay + 0.01;
+  const o = a.createOscillator(), og = a.createGain();
+  o.frequency.setValueAtTime(low ? 120 : 170, t); o.frequency.exponentialRampToValueAtTime(low ? 48 : 70, t + 0.09);
+  og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.6 * level, t + 0.004); og.gain.exponentialRampToValueAtTime(0.0001, t + (low ? 0.22 : 0.12));
+  o.connect(og).connect(a.destination); o.start(t); o.stop(t + 0.26);
+  const n = a.createBufferSource(), f = a.createBiquadFilter(), ng = a.createGain();
+  n.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = low ? 600 : 1100;
+  ng.gain.setValueAtTime(1.0 * level, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + (low ? 0.09 : 0.05));
+  n.connect(f).connect(ng).connect(a.destination); n.start(t); n.stop(t + 0.12);
+  const c = a.createBufferSource(), cf = a.createBiquadFilter(), cg = a.createGain();
+  c.buffer = noiseBuf; cf.type = 'highpass'; cf.frequency.value = 2500;
+  cg.gain.setValueAtTime(0.35 * level, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
+  c.connect(cf).connect(cg).connect(a.destination); c.start(t); c.stop(t + 0.03);
+}
+const sound = {
+  key: () => thud(0.45), big: () => thud(0.9, 0, true),
+  load: () => { thud(0.7); thud(1, 0.085, true); },
+};
+
+// ---------------------------------------------------------------- renderer, scene, camera, light
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#141317');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
+const LOOK = new THREE.Vector3(-5, 0, 3), VIEW_DIR = new THREE.Vector3(0, 0.9, 0.44).normalize();
+function fit() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h;
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const dist = Math.max(46 / 2 / t, 70 / camera.aspect / 2 / t);
+  camera.position.copy(LOOK).addScaledVector(VIEW_DIR, dist); camera.lookAt(LOOK); camera.updateProjectionMatrix();
+}
+addEventListener('resize', fit);
+
+scene.add(new THREE.HemisphereLight('#d8d4ff', '#1a1820', 0.45));
+const sun = new THREE.DirectionalLight('#fff3e4', 2.4);
+sun.position.set(-34, 70, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 40, bottom: -40, near: 10, far: 200 });
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
+scene.add(sun);
+const rim = new THREE.DirectionalLight('#b8b0ff', 0.6); rim.position.set(45, 30, -45); scene.add(rim);
+
+const desk = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#1e1d22', roughness: 0.94 }));
+desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true; scene.add(desk);
+
+// ---------------------------------------------------------------- the device
+const DW = 40, DD = 28, DH = 3.6, FOOT = 0.7, TOP = FOOT + DH;
+const PW = 37.2, PD = 25.2, PX = 40; // printed top plate, px per unit
+const dev = new THREE.Group(); dev.position.set(7, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
+
+const bodyMat = new THREE.MeshPhysicalMaterial({ clearcoat: 0.25, clearcoatRoughness: 0.6 });
+const body = new THREE.Mesh(new RoundedBoxGeometry(DW, DH, DD, 6, 1.4), bodyMat);
+body.position.y = FOOT + DH / 2; body.castShadow = true; body.receiveShadow = true; dev.add(body);
+const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
+for (const [x, z] of [[-16.5, -10.5], [16.5, -10.5], [-16.5, 10.5], [16.5, 10.5]]) {
+  const f = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); f.castShadow = true; dev.add(f);
+}
+
+const plate = canvasTex(PW * PX, PD * PX);
+const plateMat = new THREE.MeshPhysicalMaterial({ map: plate.tex, clearcoat: 0.2, clearcoatRoughness: 0.6 });
+const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PW, PD), plateMat);
+plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.y = TOP + 0.002; plateMesh.receiveShadow = true; dev.add(plateMesh);
+const P = (x, z) => [(x + PW / 2) * PX, (z + PD / 2) * PX];
+
+const frontLogo = canvasTex(512, 64);
+const frontMesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 1), new THREE.MeshPhysicalMaterial({ map: frontLogo.tex, transparent: true, roughness: 0.5 }));
+frontMesh.position.set(0, FOOT + DH / 2, DD / 2 + 0.01); dev.add(frontMesh);
+
+// LCD: an unlit canvas behind a faint glass
+const LCD_W = 35, LCD_D = 9.4, LCD_Z = -3.7;
+const lcd = canvasTex(1400, 376);
+const lcdMesh = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshBasicMaterial({ map: lcd.tex, toneMapped: false }));
+lcdMesh.rotation.x = -Math.PI / 2; lcdMesh.position.set(0, TOP + 0.01, LCD_Z); dev.add(lcdMesh);
+const glass = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.07, clearcoat: 1 }));
+glass.rotation.x = -Math.PI / 2; glass.position.set(0, TOP + 0.05, LCD_Z); dev.add(glass);
+
+const led = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 12), new THREE.MeshBasicMaterial({ toneMapped: false }));
+led.position.set(17.3, TOP + 0.1, -10.9); dev.add(led);
+
+const SLOT = { x: 9.5, z: -10.9, w: 13.4 };
+
+// ---------------------------------------------------------------- keys
+const KEYS = [
+  { id: 'analyze', kind: 'white', x: -13.2, z: 3.3, w: 7.4, d: 2.4, icon: 'analyze', label: 'ANALYZE' },
+  { id: 'recipe', kind: 'white', x: -4.4, z: 3.3, w: 7.4, d: 2.4, icon: 'recipe', label: 'RECIPE' },
+  { id: 'reaper', kind: 'white', x: 4.4, z: 3.3, w: 7.4, d: 2.4, icon: 'reaper', label: 'REAPER' },
+  { id: 'fl', kind: 'white', x: 13.2, z: 3.3, w: 7.4, d: 2.4, icon: 'fl', label: 'FL STUDIO' },
+  { id: 'up', kind: 'dark', x: -13.8, z: 8.8, w: 2.4, d: 2.2, icon: 'up', label: 'UP' },
+  { id: 'down', kind: 'dark', x: -10.8, z: 8.8, w: 2.4, d: 2.2, icon: 'down', label: 'DOWN' },
+  { id: 'back', kind: 'dark', x: -6.7, z: 8.8, w: 3.4, d: 2.2, text: 'BACK', label: 'HOME' },
+  { id: 'plus', kind: 'plus', x: 0, z: 8.5, r: 2.45, label: 'NEW' },
+  { id: 'ok', kind: 'white', x: 6.8, z: 8.8, w: 3.6, d: 2.2, text: 'OK', label: 'SELECT' },
+  { id: 'eject', kind: 'dark', x: 10.9, z: 8.8, w: 2.6, d: 2.2, icon: 'eject', label: 'EJECT' },
+  { id: 'music', kind: 'white', x: 15.3, z: 8.8, w: 4.0, d: 2.2, icon: 'music', label: 'MUSIC' },
+];
+const ICONS = {
+  analyze: 'M2 10h3M8 5v10M12 2v16M16 7v6M20 3v14M24 6v8M28 9v2M31 10h1', recipe: 'M8 4h14M8 11h14M8 18h10M2.5 4h.5M2.5 11h.5M2.5 18h.5',
+  reaper: 'M2 5h22M2 11h22M2 17h22M6 3v4M15 9v4M10 15v4', fl: 'M2 4h8l3 3h11v12H2z', up: 'M2 8l6-6 6 6', down: 'M2 2l6 6 6-6',
+  eject: 'M9 2l7 8H2zM2 14h14', music: 'M7 16V3l9-2v13M4.5 13.5a2.5 2.5 0 1 0 .01 0M13.5 11.5a2.5 2.5 0 1 0 .01 0',
+};
+const ICON_BOX = { analyze: [34, 20], recipe: [24, 22], reaper: [26, 22], fl: [26, 22], up: [16, 10], down: [16, 10], eject: [18, 16], music: [18, 20] };
+const KH = 0.95, KTOP = TOP + KH / 2;
+const haloTex = (() => { const { g, tex } = canvasTex(128, 128); const r = g.createRadialGradient(64, 64, 10, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.85)'); r.addColorStop(0.55, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); tex.needsUpdate = true; return tex; })();
+
+function keyTop(k) {
+  const round = k.kind === 'plus', w = round ? k.r * 2 : k.w, d = round ? k.r * 2 : k.d, s = 64;
+  const top = canvasTex(Math.round(w * s), Math.round(d * s));
+  const g = top.g, W = top.c.width, H = top.c.height;
+  const dark = k.kind === 'dark';
+  const rg = g.createRadialGradient(W / 2, H * 0.44, 2, W / 2, H / 2, Math.max(W, H) * 0.62);
+  if (dark) { rg.addColorStop(0, '#3e3f44'); rg.addColorStop(0.6, '#2d2e32'); rg.addColorStop(1, '#1c1d20'); }
+  else { rg.addColorStop(0, '#f5f4f0'); rg.addColorStop(0.6, '#e4e2dc'); rg.addColorStop(1, '#bcb9b1'); }
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < W * H / 60; i++) { g.fillStyle = dark ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.035)'; g.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5); } // matte grain
+  g.strokeStyle = g.fillStyle = dark ? '#c6c7cc' : '#2a2a2e';
+  if (k.icon) {
+    const [iw, ih] = ICON_BOX[k.icon], sc = Math.min(W * 0.5 / iw, H * 0.42 / ih, 3.4);
+    g.save(); g.translate(W / 2 - iw * sc / 2, H / 2 - ih * sc / 2); g.scale(sc, sc);
+    g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(new Path2D(ICONS[k.icon])); g.restore();
+  } else {
+    const label = round ? '+' : k.text;
+    g.font = round ? '300 150px system-ui, sans-serif' : '600 46px Cinzel'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (!round) g.letterSpacing = '6px';
+    g.fillText(label, W / 2, H / 2 + (round ? -8 : 2));
+  }
+  top.tex.needsUpdate = true;
+  // emissive map: dim in the middle, bright at the edges (light through silicone)
+  const em = canvasTex(128, 128);
+  const eg = em.g.createRadialGradient(64, 64, 6, 64, 64, 70); eg.addColorStop(0, '#2a2a2a'); eg.addColorStop(0.55, '#6a6a6a'); eg.addColorStop(1, '#ffffff');
+  em.g.fillStyle = eg; em.g.fillRect(0, 0, 128, 128); em.tex.needsUpdate = true;
+  return { map: top.tex, emissiveMap: em.tex };
+}
+
+const keyMeshes = [];
+for (const k of KEYS) {
+  const round = k.kind === 'plus', dark = k.kind === 'dark';
+  const tex = keyTop(k);
+  const rubber = { roughness: dark ? 0.82 : 0.78, metalness: 0, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(dark ? '#55565c' : '#ffffff') };
+  const topMat = new THREE.MeshPhysicalMaterial({ ...rubber, map: tex.map, emissiveMap: tex.emissiveMap, emissive: '#000000' });
+  const sideMat = new THREE.MeshPhysicalMaterial({ ...rubber, color: dark ? '#232428' : '#d8d6d0', emissive: '#000000' });
+  let geo, mats;
+  if (round) { geo = new THREE.CylinderGeometry(k.r, k.r * 1.04, KH, 64, 1); mats = [sideMat, topMat, sideMat]; }
+  else { geo = new RoundedBoxGeometry(k.w, KH, k.d, 4, 0.32); mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]; }
+  const mesh = new THREE.Mesh(geo, mats); mesh.position.set(k.x, KTOP, k.z); mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.userData.key = k; dev.add(mesh);
+  const hw = (round ? k.r * 2 : k.w) + 3.6, hd = (round ? k.r * 2 : k.d) + 3.6;
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(hw, hd), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, toneMapped: false }));
+  halo.rotation.x = -Math.PI / 2; halo.position.set(k.x, TOP + 0.02, k.z); dev.add(halo);
+  Object.assign(k, { mesh, topMat, sideMat, halo, p: 0, v: 0, down: false });
+  keyMeshes.push(mesh);
+}
+
+function drawPlate() {
+  const b = BODIES[S.body], g = plate.g, W = plate.c.width, H = plate.c.height;
+  g.fillStyle = b.albedo; g.fillRect(0, 0, W, H);
+  if (b.brushed) for (let y = 0; y < H; y += 1) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${(Math.random() * 0.07).toFixed(3)})`; g.fillRect(0, y, W, 1); }
+  if (b.grain) for (let i = 0; i < W * H / 25; i++) { g.fillStyle = `rgba(255,255,255,${(Math.random() * 0.05).toFixed(3)})`; g.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); }
+  const well = (x, z, w, d, r) => {
+    const [px, py] = P(x - w / 2, z - d / 2);
+    g.save(); g.fillStyle = b.well; g.beginPath(); g.roundRect(px, py, w * PX, d * PX, r * PX); g.fill();
+    g.clip(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke(); g.restore();
+  };
+  well(0, LCD_Z, LCD_W + 1, LCD_D + 1, 0.7);
+  for (const k of KEYS) k.kind === 'plus' ? well(k.x, k.z, k.r * 2 + 0.7, k.r * 2 + 0.7, k.r + 0.35) : well(k.x, k.z, k.w + 0.6, k.d + 0.6, 0.6);
+  // slot: a well with a black slit
+  well(SLOT.x, SLOT.z, SLOT.w + 1.6, 2.2, 0.6);
+  { const [px, py] = P(SLOT.x - SLOT.w / 2, SLOT.z - 0.28); g.fillStyle = '#030304'; g.beginPath(); g.roundRect(px, py, SLOT.w * PX, 0.56 * PX, 0.28 * PX); g.fill(); }
+  // logo and printed labels
+  g.fillStyle = b.logo; g.font = 'italic 500 46px "Cormorant Garamond"'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.letterSpacing = '0px';
+  g.fillText('utopia.lab', ...P(-17.6, -10.9));
+  g.fillStyle = b.ink; g.font = '600 15px Cinzel'; g.letterSpacing = '4px'; g.textAlign = 'center';
+  for (const k of KEYS) {
+    const zl = k.kind === 'plus' ? k.z + k.r + 0.85 : k.z + k.d / 2 + 0.85;
+    g.fillText(k.label, ...P(k.x, zl));
+  }
+  plate.tex.needsUpdate = true;
+  // the underside lip shows a small engraved logo
+  const fg = frontLogo.g; fg.clearRect(0, 0, 512, 64); fg.font = 'italic 500 40px "Cormorant Garamond"'; fg.textAlign = 'center'; fg.textBaseline = 'middle';
+  fg.fillStyle = 'rgba(255,255,255,.12)'; fg.fillText('utopia.lab', 256, 33); fg.fillStyle = b.engrave; fg.fillText('utopia.lab', 256, 31); frontLogo.tex.needsUpdate = true;
+  bodyMat.color.set(b.side); bodyMat.roughness = b.rough; bodyMat.metalness = b.metal;
+  plateMat.roughness = b.rough; plateMat.metalness = b.metal;
+}
+
+function paintKeys() {
+  const accent = new THREE.Color(S.accent);
+  led.material.color.copy(accent);
+  const lit = {
+    analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing', recipe: S.cmd === 'recipe' && S.view !== 'home',
+    reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
+    ok: S.view === 'done' || S.view === 'command', music: S.musicOn,
+  };
+  for (const k of KEYS) {
+    const on = !!lit[k.id], glowDark = k.kind === 'dark' && S.glowDark;
+    k.topMat.emissive.copy(on || glowDark ? accent : new THREE.Color(0));
+    k.topMat.emissiveIntensity = on ? 1.15 : glowDark ? 0.35 : 0;
+    k.sideMat.emissive.copy(on || glowDark ? accent : new THREE.Color(0));
+    k.sideMat.emissiveIntensity = on ? 0.9 : glowDark ? 0.3 : 0;
+    k.halo.material.color.copy(accent); k.halo.material.opacity = on ? 0.95 : glowDark ? 0.35 : 0;
+  }
+}
+
+// ---------------------------------------------------------------- the LCD
+const SPRITES = {
+  dance: [
+    ['...###...', '...###...', '....#....', '..#####..', '.#.###.#.', '.#.###.#.', '...###...', '...#.#...', '...#.#...', '..##.##..'],
+    ['.#.###.#.', '.#.###.#.', '..#.#.#..', '...###...', '...###...', '...###...', '...###...', '...#.#...', '..#...#..', '.##...##.'],
+    ['..###....', '..###....', '#..#.....', '.#####...', '...###.#.', '...###..#', '...###...', '...#.#...', '..#..#...', '.##..##..'],
+    ['....###..', '....###..', '#....#...', '.#.#####.', '...###...', '...###...', '...###...', '...#.#...', '...#..#..', '..##..##.'],
+    ['.........', '.........', '...###...', '...###...', '.#..#..#.', '..#####..', '...###...', '..##.##..', '.#.....#.', '##.....##'],
+    ['#..###..#', '.#.###.#.', '..#.#.#..', '...###...', '...###...', '...###...', '..#...#..', '.#.....#.', '.........', '.........'],
+  ],
+  seq: [[0, 0], [1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [2, 0], [3, 0], [4, 1], [5, -3], [4, 1], [5, -3], [1, 0], [0, 0]],
+};
+function drawLCD() {
+  const g = lcd.g, W = lcd.c.width, H = lcd.c.height;
+  const text = '#aaa6c4', hi = '#ffffff', dim = '#8a86a3', acc = mix(S.accent, '#ffffff', 0.45);
+  g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
+  g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
+  const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
+  const slotted = tapes.find((t) => t.place === 'slot');
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA' };
+  const right = [];
+  if (job && S.view !== 'analyzing') right.push('reading ' + pc + '%');
+  right.push(slotted ? slotted.song.title + (slotted.song.meta.includes('BPM') ? ' · ' + slotted.song.meta : '') : 'no tape');
+  if (S.musicOn) right.push('♪');
+  g.font = '38px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', 28, 44);
+  g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), W - 28, 44);
+  g.fillStyle = '#25242f'; g.fillRect(28, 56, W - 56, 2);
+  g.textAlign = 'left';
+  if (S.view === 'home') {
+    MENU.forEach(([name, desc], i) => {
+      const y = 96 + i * 38, on = i === S.cursor;
+      g.font = '38px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, 28, y);
+      g.font = '34px VT323'; g.fillStyle = dim; g.fillText(desc, 300, y);
+    });
+  } else if (S.view === 'command') {
+    const opts = S.opts[S.cmd];
+    OPTIONS[S.cmd].forEach((o, i) => {
+      const y = 104 + i * 44, on = i === S.optCursor;
+      g.font = '40px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + o.label + (o.run ? '  ›' : ''), 28, y);
+      if (!o.run) { g.textAlign = 'right'; g.fillStyle = opts[o.k] ? acc : dim; g.fillText(opts[o.k] ? 'ON' : 'OFF', 860, y); g.textAlign = 'left'; }
+    });
+    g.font = '32px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', 28, 350);
+  } else if (S.view === 'analyzing' && job) {
+    const stepIx = Math.min(STEPS.length - 1, Math.floor(job.t / TICKS_PER_STEP)), step = STEPS[stepIx];
+    const f = reduceMotion.matches ? 3 : S.beat;
+    for (let c = 0; c < 20; c++) {
+      const h = clamp(Math.round(5 + 3 * Math.sin(f * 0.55 + c * 0.8) + 1.8 * Math.sin(f * 0.21 + c * 2.3)), 1, 10);
+      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(28 + c * 18, 250 - r * 18 - 14, 14, 14); }
+    }
+    const song = tapes.find((t) => t.song.id === job.id)?.song;
+    g.font = '54px VT323'; g.fillStyle = hi; g.fillText(song ? song.title : '', 420, 112);
+    g.font = '38px VT323'; g.fillStyle = acc; g.fillText(step.lines[Math.floor(job.t / 5) % step.lines.length], 420, 156);
+    g.fillStyle = '#23222d'; g.beginPath(); g.roundRect(420, 178, 940, 12, 6); g.fill();
+    g.fillStyle = S.accent; g.beginPath(); g.roundRect(420, 178, Math.max(12, 940 * pct), 12, 6); g.fill();
+    g.font = '32px VT323'; g.fillStyle = dim; g.fillText(pc + '% · about ' + Math.max(1, Math.round(13 * (1 - pct))) + ' min left', 420, 232);
+    let x = 28;
+    g.font = '28px VT323';
+    STEPS.forEach((st, i) => {
+      const w = g.measureText(st.name).width + 22, done = i < stepIx, now = i === stepIx;
+      g.beginPath(); g.roundRect(x, 272, w, 34, 6);
+      if (done) { g.fillStyle = S.accent; g.fill(); g.fillStyle = '#120a26'; }
+      else { g.strokeStyle = now && (S.beat % 4 < 2 || reduceMotion.matches) ? S.accent : '#3a3850'; g.lineWidth = 2; g.stroke(); g.fillStyle = now ? hi : dim; }
+      g.fillText(st.name, x + 11, 298); x += w + 10;
+    });
+    g.font = '20px Menlo, monospace'; g.fillStyle = dim; g.fillText('$ utopia analyze "' + (song ? song.title : '') + '"   ›  ' + step.cmd, 28, 350);
+  } else {
+    let p = S.panel || { title: '', text: '', cmd: '', hint: '' };
+    if (S.view === 'done') { const d = tapes.find((t) => t.song.id === S.doneId)?.song; p = { title: (d ? d.title : '') + ' is ready', text: S.opts.analyze.notify ? 'Your Mac pinged you.' : '', cmd: '', hint: 'OK slots it in' }; }
+    if (S.view === 'analyzing' && !job) p = { title: 'Nothing analysing', text: 'Press + or drop a song on the window.', cmd: '', hint: '' };
+    g.font = '60px VT323'; g.fillStyle = hi; g.fillText(p.title, 28, 140);
+    g.font = '38px VT323'; g.fillStyle = text; g.fillText(p.text, 28, 192);
+    g.font = '24px Menlo, monospace'; g.fillStyle = acc; g.fillText(p.cmd, 28, 240);
+    g.font = '32px VT323'; g.fillStyle = dim; g.fillText(p.hint, 28, 300);
+  }
+  if (S.dancer) {
+    const st = SPRITES.seq[clamp(S.beat - S.dancer.start, 0, SPRITES.seq.length - 1)];
+    const pose = SPRITES.dance[reduceMotion.matches ? 0 : st[0]], px = 9, ox = S.dancer.x, oy = 268 - (reduceMotion.matches ? 0 : st[1]) * px;
+    for (const pass of [0, 1]) pose.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch !== '#') return;
+      g.fillStyle = pass ? '#050507' : 'rgba(225,215,255,.75)';
+      const e = pass ? 0 : 2; g.fillRect(ox + x * px - e, oy + y * px - e, px + e * 2, px + e * 2);
+    }));
+  }
+  lcd.tex.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- tapes
+const TW = 10, TT = 1.0, TH = 6.4, LIFT = 8;
+const TINTS = ['#efe9dc', '#e4dff2', '#dfe5e8', '#f0e3cf'];
+const tapeGeo = new RoundedBoxGeometry(TW, TT, TH, 3, 0.2);
+const shellMat = new THREE.MeshPhysicalMaterial({ color: '#1d1d21', roughness: 0.45, clearcoat: 0.4 });
+const tapes = [];
+function metaOf(song) {
+  const pc = S.job ? Math.round(Math.min(1, S.job.t / (STEPS.length * TICKS_PER_STEP)) * 100) : 0;
+  return song.status === 'analyzing' ? 'reading ' + pc + '%' : song.status === 'queued' ? 'waiting its turn' : song.meta;
+}
+function paintTape(t) {
+  const s = t.song, tint = TINTS[(s.id - 1) % 4], meta = metaOf(s);
+  // face: shell, crooked paper label, window with reels
+  let g = t.face.g, W = t.face.c.width, H = t.face.c.height;
+  g.fillStyle = '#1d1d21'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, 0, W, 6);
+  for (const [x, y] of [[22, 22], [W - 22, 22], [22, H - 22], [W - 22, H - 22]]) { g.fillStyle = '#0b0b0d'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
+  g.save(); g.translate(W / 2, 128); g.rotate(jit(s.id, 0.03, 4));
+  g.fillStyle = tint; g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 4; g.fillRect(-280, -96, 560, 200); g.shadowBlur = 0;
+  g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-250, 10 + i * 30); g.lineTo(250, 10 + i * 30); g.stroke(); }
+  g.fillStyle = '#25242a'; g.font = '600 76px Caveat'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(s.title, -250 + jit(s.id, 12, 6), -10);
+  g.font = '22px Menlo, monospace'; g.fillStyle = '#4a4950'; g.fillText(meta, -248, 62);
+  if (s.status === 'analyzing') { g.fillStyle = S.accent; g.fillRect(-280, 98, 560 * (parseInt(meta.replace(/\D/g, ''), 10) || 0) / 100, 6); }
+  g.restore();
+  g.fillStyle = '#0c0c0f'; g.beginPath(); g.roundRect(170, 262, 300, 100, 50); g.fill();
+  for (const x of [235, 405]) { g.strokeStyle = '#d6d0c2'; g.lineWidth = 7; g.setLineDash([6, 6]); g.beginPath(); g.arc(x, 312, 26, 0, 7); g.stroke(); g.setLineDash([]); g.fillStyle = '#5b3a24'; g.beginPath(); g.arc(x, 312, 16, 0, 7); g.fill(); }
+  t.face.tex.needsUpdate = true;
+  // spine: dark plastic, a strip of paper stuck on crooked
+  g = t.spine.g; W = t.spine.c.width; H = t.spine.c.height;
+  g.fillStyle = '#18181c'; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(W / 2 + jit(s.id, 30, 3), H / 2); g.rotate(jit(s.id, 0.04, 5));
+  g.fillStyle = tint; g.fillRect(-230, -20, 460, 40); g.fillStyle = '#25242a'; g.font = '600 40px Caveat'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText(s.title, -214, 2); g.font = '15px Menlo, monospace'; g.fillStyle = '#4a4950'; g.textAlign = 'right'; g.fillText(s.status === 'ready' ? '' : meta, 216, 4);
+  g.restore(); t.spine.tex.needsUpdate = true;
+}
+function makeTape(song, place, pose) {
+  const face = canvasTex(640, 410), spine = canvasTex(640, 64);
+  spine.tex.center.set(0.5, 0.5); spine.tex.rotation = Math.PI; // the spine faces up, so its label reads the right way round
+  const faceMat = new THREE.MeshPhysicalMaterial({ map: face.tex, roughness: 0.55, clearcoat: 0.3 });
+  const spineMat = new THREE.MeshPhysicalMaterial({ map: spine.tex, roughness: 0.6 });
+  const mesh = new THREE.Mesh(tapeGeo, [shellMat, shellMat, faceMat, shellMat, shellMat, spineMat]);
+  mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+  const t = { song, place, mesh, face, spine, anim: null };
+  mesh.userData.tape = t; tapes.push(t); paintTape(t);
+  if (pose) { mesh.position.copy(pose.p); mesh.quaternion.copy(pose.q); }
+  return t;
+}
+const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+function stackPose(k, id) {
+  const lean = 0.24 + jit(id, 0.07, 1), a = Math.PI / 2 - lean;
+  return { p: new THREE.Vector3(-27 + jit(id, 0.7, 3), TT / 2 * Math.sin(lean) + TH / 2 * Math.cos(lean), -7 + k * 1.45), q: Q(a, jit(id, 0.08, 2), 0) };
+}
+function slotPose(depth = 1.7) {
+  const p = dev.localToWorld(new THREE.Vector3(SLOT.x, TOP + depth - TH / 2, SLOT.z));
+  return { p, q: dev.quaternion.clone().multiply(Q(Math.PI / 2, 0, 0)) };
+}
+const deskPose = (x, z, yaw) => ({ p: new THREE.Vector3(x, TT / 2, z), q: Q(0, yaw, 0) });
+function restack(skip) {
+  const inStack = tapes.filter((t) => t.place === 'stack').sort((a, b) => a.song.id - b.song.id);
+  inStack.forEach((t, k) => { if (t !== skip && !t.anim) { const pose = stackPose(k, t.song.id); if (t.mesh.position.distanceTo(pose.p) > 0.01) animate(t, pose, 0.35, 0.6); } });
+}
+const anims = [];
+function animate(t, to, dur, arc = 0, ease = easeOut, onDone) {
+  const a = { t, p0: t.mesh.position.clone(), q0: t.mesh.quaternion.clone(), to, dur: reduceMotion.matches ? Math.min(dur, 0.12) : dur, arc, ease, onDone, time: 0 };
+  t.anim = a; anims.push(a);
+}
+function loadTape(t) {
+  for (const o of tapes) if (o.place === 'slot' && o !== t) { o.place = 'stack'; }
+  t.place = 'slot';
+  const above = slotPose(TH + 1.5);
+  animate(t, above, 0.38, 2.5, easeOut, () => animate(t, slotPose(), 0.12, 0, easeIn, () => { sound.load(); drawLCD(); }));
+  restack(t);
+}
+function ejectTape() {
+  const t = tapes.find((o) => o.place === 'slot'); if (!t) return;
+  sound.key(); t.place = 'stack';
+  animate(t, slotPose(TH + 1.5), 0.2, 0, easeOut, () => restack());
+  drawLCD();
+}
+function tidy() {
+  sound.key();
+  tapes.filter((t) => t.place === 'desk').sort((a, b) => a.song.id - b.song.id).forEach((t, i) => setTimeout(() => {
+    if (t.place !== 'desk') return; t.place = 'stack'; t.anim = null; sound.key(); restack();
+  }, 420 * (i + 1)));
+}
+
+// ---------------------------------------------------------------- app logic, same as the 2D prototype
+function startNew(name) {
+  const id = S.nextId++;
+  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing' };
+  const t = makeTape(song, 'stack', { p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) });
+  restack();
+  if (!S.job) { S.job = { id, t: 0 }; S.view = 'analyzing'; }
+  sound.big(); refresh();
+}
+const newName = () => { const n = tapes.filter((t) => t.song.title.startsWith('untitled')).length + 1; return n === 1 ? 'untitled track' : 'untitled track ' + n; };
+function press(id) {
+  const s = S;
+  if (['analyze', 'recipe', 'reaper', 'fl'].includes(id)) {
+    if (id === 'analyze' && s.job && s.view !== 'analyzing') { s.view = 'analyzing'; s.cmd = null; }
+    else if (s.cmd === id && s.view === 'command') { s.view = 'home'; s.cmd = null; }
+    else { s.view = 'command'; s.cmd = id; s.optCursor = 0; }
+  } else if (id === 'up' || id === 'down') {
+    const d = id === 'up' ? -1 : 1;
+    if (s.view === 'home') s.cursor = (s.cursor + d + 7) % 7;
+    if (s.view === 'command') { const n = OPTIONS[s.cmd].length; s.optCursor = (s.optCursor + d + n) % n; }
+  } else if (id === 'back') { s.view = 'home'; s.cmd = null; }
+  else if (id === 'plus') { startNew(newName()); return; }
+  else if (id === 'eject') { ejectTape(); return; }
+  else if (id === 'music') s.musicOn = !s.musicOn;
+  else if (id === 'ok') {
+    if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
+    else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
+    else if (s.view === 'command') {
+      const row = OPTIONS[s.cmd][s.optCursor];
+      if (!row.run) s.opts[s.cmd][row.k] = !s.opts[s.cmd][row.k];
+      else if (s.cmd === 'analyze') { startNew(newName()); return; }
+      else {
+        const t = tapes.find((o) => o.place === 'slot');
+        if (!t) s.panel = { title: 'No tape in the slot', text: 'Drag one from the pile onto the device.', cmd: '', hint: 'BACK home' };
+        else s.panel = { title: t.song.title, text: { recipe: 'Writing the recipe, step by step.', reaper: 'Building the REAPER project.', fl: 'Making the FL Studio folder.' }[s.cmd], cmd: '$ utopia ' + s.cmd + ' "' + t.song.title + '"' + (s.opts[s.cmd].open ? ' --open' : ''), hint: 'the app runs the same engine as the terminal · BACK home' };
+        s.view = 'panel';
+      }
+    } else { s.view = 'home'; s.cmd = null; }
+  }
+  refresh();
+}
+function refresh() { paintKeys(); drawLCD(); }
+
+setInterval(() => {
+  S.beat++;
+  if (S.dancer && S.beat - S.dancer.start >= SPRITES.seq.length) { S.dancer = null; later(); }
+  if (S.job) {
+    S.job.t++;
+    const song = tapes.find((t) => t.song.id === S.job.id);
+    if (S.job.t % 6 === 0 && song) paintTape(song);
+    if (S.job.t >= STEPS.length * TICKS_PER_STEP) {
+      song.song.status = 'ready'; song.song.meta = 'ready to open'; paintTape(song);
+      const next = tapes.find((t) => t.song.status === 'queued');
+      S.doneId = S.job.id; S.view = 'done';
+      if (next) { next.song.status = 'analyzing'; S.job = { id: next.song.id, t: 0 }; paintTape(next); } else S.job = null;
+      sound.big(); paintKeys();
+    }
+  }
+  drawLCD();
+}, 250);
+
+let danceTimer = 0;
+function later() {
+  clearTimeout(danceTimer);
+  const r = { often: [8, 25], normal: [40, 240] }[S.eggs]; if (!r) return;
+  danceTimer = setTimeout(() => { S.dancer = { start: S.beat, x: 700 + Math.random() * 560 }; }, (r[0] + Math.random() * (r[1] - r[0])) * 1000);
+}
+
+// ---------------------------------------------------------------- pointer: keys, tapes, swinging
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const liftPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LIFT);
+let held = null;
+function cast(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); }
+function liftPoint() { const v = new THREE.Vector3(); return ray.ray.intersectPlane(liftPlane, v) ? v : null; }
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  audio(); cast(e);
+  const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
+  if (!hit) return;
+  const k = hit.object.userData.key, t = hit.object.userData.tape;
+  if (k) { k.down = true; sound.key(); press(k.id); renderer.domElement.setPointerCapture(e.pointerId); return; }
+  if (t) {
+    renderer.domElement.setPointerCapture(e.pointerId);
+    const local = t.mesh.worldToLocal(hit.point.clone()); local.y = 0;
+    local.x = clamp(local.x, -TW / 2 + 0.3, TW / 2 - 0.3); local.z = clamp(local.z, -TH / 2 + 0.3, TH / 2 - 0.3);
+    const yaw0 = new THREE.Euler().setFromQuaternion(t.mesh.quaternion, 'YXZ').y;
+    held = { t, local, x0: e.clientX, y0: e.clientY, moved: false, cursor: liftPoint() || hit.point.clone(), vel: new THREE.Vector3(), last: performance.now(),
+      theta: 0, om: 0, roll: 0, pitch: 0, blend: 0, q0: t.mesh.quaternion.clone(), yaw0 };
+  }
+});
+addEventListener('pointermove', (e) => {
+  cast(e);
+  if (!held) {
+    const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
+    renderer.domElement.style.cursor = hit ? (hit.object.userData.tape ? 'grab' : 'pointer') : 'default';
+    return;
+  }
+  const p = liftPoint(); if (!p) return;
+  const now = performance.now(), dt = Math.max(1, now - held.last) / 1000;
+  held.vel.lerp(p.clone().sub(held.cursor).divideScalar(dt), 0.5);
+  held.cursor.copy(p); held.last = now;
+  if (!held.moved && Math.hypot(e.clientX - held.x0, e.clientY - held.y0) > 5) {
+    held.moved = true; renderer.domElement.style.cursor = 'grabbing';
+    const t = held.t; t.anim = null; const wasSlot = t.place === 'slot'; t.place = 'held';
+    if (wasSlot) drawLCD();
+    restack();
+  }
+});
+addEventListener('pointerup', (e) => {
+  for (const k of KEYS) k.down = false;
+  if (!held) return;
+  const h = held; held = null; renderer.domElement.style.cursor = 'default';
+  const t = h.t;
+  if (!h.moved) { if (t.place === 'slot') ejectTape(); else if (t.song.status === 'ready') loadTape(t); else { S.view = 'analyzing'; refresh(); } return; }
+  cast(e);
+  const onDevice = ray.intersectObjects([body, plateMesh, lcdMesh, ...keyMeshes], false).length > 0;
+  if (onDevice && t.song.status === 'ready') { loadTape(t); drawLCD(); return; }
+  if (h.cursor.x < -20 || (onDevice && t.song.status !== 'ready')) { t.place = 'stack'; restack(); return; }
+  t.place = 'desk';
+  const yaw = h.yaw0 + h.theta, off = h.local.clone().applyQuaternion(Q(0, yaw, 0));
+  const pose = deskPose(h.cursor.x - off.x, h.cursor.z - off.z, yaw);
+  animate(t, pose, 0.28, 0, easeIn, () => thud(0.35));
+});
+
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; startNew(f ? f.name.replace(/\.[^.]+$/, '') : newName()); });
+
+// ---------------------------------------------------------------- frame loop
+let lastT = performance.now();
+function frame() {
+  const nowT = performance.now(), dt = Math.min(0.05, (nowT - lastT) / 1000); lastT = nowT;
+  // rubber keys: a spring that overshoots, so a press squashes and wobbles back
+  for (const k of KEYS) {
+    const target = k.down ? 1 : 0;
+    if (reduceMotion.matches) { k.p = target; k.v = 0; } else { k.v += (900 * (target - k.p) - 22 * k.v) * dt; k.p += k.v * dt; }
+    k.mesh.scale.set(1 + 0.06 * k.p, Math.max(0.35, 1 - 0.42 * k.p), 1 + 0.06 * k.p);
+    k.mesh.position.y = KTOP - KH * 0.21 * k.p;
+  }
+  for (let i = anims.length - 1; i >= 0; i--) {
+    const a = anims[i];
+    if (a.t.anim !== a) { anims.splice(i, 1); continue; }
+    a.time += dt; const u = Math.min(1, a.time / a.dur), e = a.ease(u);
+    a.t.mesh.position.lerpVectors(a.p0, a.to.p, e); a.t.mesh.position.y += a.arc * Math.sin(Math.PI * u);
+    a.t.mesh.quaternion.slerpQuaternions(a.q0, a.to.q, e);
+    if (u >= 1) { anims.splice(i, 1); a.t.anim = null; a.onDone && a.onDone(); }
+  }
+  if (held && held.moved) {
+    const h = held, t = h.t;
+    h.vel.multiplyScalar(Math.exp(-7 * dt));
+    const yaw = h.yaw0 + h.theta;
+    const d = h.local.clone().applyQuaternion(Q(0, yaw, 0)).negate(), len = Math.hypot(d.x, d.z) || 1;
+    // the tape hangs from where it was grabbed and trails behind the motion
+    const torque = (d.x * h.vel.z - d.z * h.vel.x) / len;
+    if (reduceMotion.matches) { h.theta = 0; h.om = 0; } else { h.om += (0.55 * torque - 30 * h.theta - 4.5 * h.om) * dt; h.theta = clamp(h.theta + h.om * dt, -1.3, 1.3); }
+    h.roll += (clamp(-h.vel.x * 0.008, -0.45, 0.45) - h.roll) * Math.min(1, dt * 10);
+    h.pitch += (clamp(h.vel.z * 0.008, -0.45, 0.45) - h.pitch) * Math.min(1, dt * 10);
+    h.blend = Math.min(1, h.blend + dt / 0.16);
+    const qh = Q(h.pitch, h.yaw0 + h.theta, h.roll);
+    t.mesh.quaternion.slerpQuaternions(h.q0, qh, easeOut(h.blend));
+    t.mesh.position.copy(h.cursor).sub(h.local.clone().applyQuaternion(t.mesh.quaternion));
+  }
+  led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- the … menu
+const panel = document.getElementById('panel'), more = document.getElementById('more');
+more.onclick = () => { const open = panel.classList.toggle('open'); more.setAttribute('aria-expanded', open); };
+function chips(el, items, get, set) {
+  el.innerHTML = '';
+  for (const it of items) { const b = document.createElement('button'); b.className = 'chip' + (get() === it ? ' on' : ''); b.textContent = it; b.onclick = () => { set(it); chips(el, items, get, set); }; el.appendChild(b); }
+}
+chips(document.getElementById('bodies'), Object.keys(BODIES), () => S.body, (v) => { S.body = v; drawPlate(); });
+chips(document.getElementById('eggs'), ['often', 'normal', 'off'], () => S.eggs, (v) => { S.eggs = v; later(); });
+const sw = document.getElementById('swatches');
+function swatches() {
+  sw.innerHTML = '';
+  for (const c of ['#6a3cff', '#8b5cff', '#c86bfa']) { const b = document.createElement('button'); b.className = 'sw' + (S.accent === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Light colour ' + c); b.onclick = () => { S.accent = c; swatches(); refresh(); tapes.forEach(paintTape); }; sw.appendChild(b); }
+}
+swatches();
+const gd = document.getElementById('glowDark');
+gd.onclick = () => { S.glowDark = !S.glowDark; gd.classList.toggle('on', S.glowDark); paintKeys(); };
+
+// ---------------------------------------------------------------- start
+await Promise.all(['600 40px Caveat', '40px VT323', '600 20px Cinzel', 'italic 500 40px "Cormorant Garamond"'].map((f) => document.fonts.load(f)));
+fit();
+for (const k of KEYS) { const tex = keyTop(k); k.topMat.map = tex.map; k.topMat.emissiveMap = tex.emissiveMap; k.topMat.needsUpdate = true; }
+drawPlate();
+dev.updateMatrixWorld(true);
+const seed = [
+  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', status: 'ready' }, 'slot'],
+  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', status: 'ready' }, 'stack'],
+  [{ id: 3, title: 'late night idea', meta: 'ready to open', status: 'ready' }, 'stack'],
+  [{ id: 4, title: 'type beat (ref)', meta: 'ready to open', status: 'ready' }, 'desk'],
+];
+for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-17, 17, 0.35) : stackPose(0, song.id));
+restack();
+for (const a of anims) { a.dur = 0.001; }
+refresh(); later();
+frame();
