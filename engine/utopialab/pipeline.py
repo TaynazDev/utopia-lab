@@ -301,7 +301,8 @@ def _replace(preset, out: Path, name: str, kind: str, kinds: tuple) -> str:
 
 
 def _presets(folder: Path, parts, data: dict, played) -> dict:
-    """Starting Vital presets, written by every analysis into Vital/: the 808 rebuilt
+    """Starting Vital presets, written by every analysis into Vital/, each built from the
+    one note (or chord) where its sound is clearest (patches.cleanest): the 808 rebuilt
     ("<song> 808"), the 808 played from its cleanest hit ("<song> 808 hit"), a lead for
     the melody ("<song> lead", "<song> supersaw lead" when its voices are detuned wide, or
     "<song> pluck" when its notes die away while held) and one for the chord part ("<song> pad",
@@ -332,15 +333,14 @@ def _presets(folder: Path, parts, data: dict, played) -> dict:
                 preset = patches.pluck(other.samples, other.sr, tune, fading, data["sound"].get("synths"), name)
                 made["pluck"] = _replace(preset, out, name, "pluck", ("lead", "supersaw lead", "pluck"))
             else:
-                spread = sound.detune(other.samples, other.sr, tune, around=under)
-                preset = patches.lead(other.samples, other.sr, tune, data["sound"].get("synths"), name, spread)
-                kind = "supersaw lead" if spread and spread["supersaw"] else "lead"
+                preset = patches.lead(other.samples, other.sr, tune, data["sound"].get("synths"), name,
+                                      around=under)
+                kind = preset.data["preset_name"][len(name) + 1:]   # "lead" or "supersaw lead"
                 made[kind] = _replace(preset, out, name, kind, ("lead", "supersaw lead", "pluck"))
-        shape = sound.pad(other.samples, other.sr, played) if played and other is not None else None
-        if shape is not None:
-            spread = sound.detune(other.samples, other.sr, under or played, around=tune if under else ())
-            preset = patches.pad(shape, data["sound"].get("synths"), name, spread)
-            kind = "supersaw" if spread and spread["supersaw"] else "pad"
+        preset = patches.chord_part(other.samples, other.sr, under or played, tune if under else (),
+                                    data["sound"].get("synths"), name) if played and other is not None else None
+        if preset is not None:
+            kind = preset.data["preset_name"][len(name) + 1:]   # "pad" or "supersaw"
             made[kind] = _replace(preset, out, name, kind, ("pad", "supersaw"))
     except Exception as e:  # a preset is a bonus: never lose the analysis over one
         made["error"] = str(e)

@@ -186,7 +186,8 @@ def known_pitch(report: dict, source: str, at: float) -> float | None:
 
 
 def save(folder: Path, track_name: str, source: str, audio: Audio, cut: Cut, report: dict | None = None) -> Path:
-    """Write the cut as a Vital sampler preset in the track's results folder."""
+    """Write the cut as a Vital sampler preset in the track's results folder, in place
+    of the part's last one."""
     from . import patches
 
     piece = take(audio, cut)
@@ -200,12 +201,9 @@ def save(folder: Path, track_name: str, source: str, audio: Audio, cut: Cut, rep
                              about=f"Cut by hand with utopia sample: {cut.label()} from the {source} "
                                    f"{'mix' if source == 'full' else 'stem'}.",
                              mono=source in ("808", "synths", "vocals"))
-    path = folder / "Vital" / f"{track_name} {label} (sampled).vital"
-    n = 2
-    while path.exists():   # never write over a cut kept before
-        path = folder / "Vital" / f"{track_name} {label} {n} (sampled).vital"
-        n += 1
-    return preset.write(path)
+    # One sampled sound per part: a new cut replaces the last one, so the Vital folder
+    # holds one "(sampled)" preset for the 808, one for the synths, and so on.
+    return preset.write(folder / "Vital" / f"{track_name} {label} (sampled).vital")
 
 
 def _home(path: Path) -> str:

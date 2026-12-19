@@ -49,8 +49,9 @@ def overtones(y: np.ndarray, sr: int, notes: list[dict], count: int = HARMONICS,
 
 
 def clean_hit(y: np.ndarray, sr: int, notes: list[dict]) -> dict | None:
-    """The 808 note to sample: the longest one without a slide among those that hit
-    about as hard as the hardest (a quiet hit has more of everything else on top)."""
+    """The 808 note to sample and rebuild from: the first one without a slide, held at
+    least 0.4 s, that hits about as hard as the hardest (a quiet hit has more of everything
+    else on top; the first is the clearest, before the rest of the song piles in)."""
     plain = [n for n in notes if not n.get("slides") and n["end"] - n["start"] >= 0.4]
     if not plain:
         return None
@@ -61,15 +62,79 @@ def clean_hit(y: np.ndarray, sr: int, notes: list[dict]) -> dict | None:
 
     hardest = max(attack(n) for n in plain)
     strong = [n for n in plain if attack(n) >= hardest * 10 ** (-STRONG / 20)]
-    return max(strong, key=lambda n: n["end"] - n["start"])
+    return min(strong, key=lambda n: n["start"])
+
+
+# Building from one moment: a stem holds more than one sound (the pad under the lead, a
+# second synth, bleed), and a median over every note blends them into one that isn't in
+# the song. So each preset is built from the one note (or chord) where its sound is
+# clearest, like the 808 hit, and says which.
+
+LOUD_ENOUGH = 6.0   # dB under the loudest note that still counts (a quiet note is mostly the rest)
+
+
+def _span(n) -> tuple[float, float]:
+    return (n["start"], n["end"]) if isinstance(n, dict) else (n.start, n.end)
+
+
+def _alone(start: float, end: float, others) -> float:
+    """The share (0-1) of start..end with none of `others` sounding."""
+    busy = sum(max(0.0, min(end, _span(o)[1]) - max(start, _span(o)[0])) for o in others)
+    return max(0.0, 1.0 - busy / max(end - start, 1e-9))
+
+
+def _groups(notes) -> list[list]:
+    """The notes that start together (a chord, or a single note), in time order."""
+    from .sound import TOGETHER
+
+    out: list[list] = []
+    for n in sorted(notes, key=lambda n: _span(n)[0]):
+        if out and _span(n)[0] - _span(out[-1][0])[0] <= TOGETHER:
+            out[-1].append(n)
+        else:
+            out.append([n])
+    return out
+
+
+def cleanest(stem: np.ndarray, sr: int, notes, around=(), shortest: float = 0.3,
+             longest: float = 1.5) -> list:
+    """The one note, or chord (notes that start together), to build a preset from: the
+    first one held at least `shortest` seconds and within LOUD_ENOUGH dB of the loudest.
+    A song's first notes are its clearest, before the other parts pile in (utopia.wav's
+    rule). [] if none is long enough. (`around` and `longest` are kept for callers.)"""
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    mono = x.mean(axis=0)
+    groups = [g for g in _groups(notes) if max(_span(n)[1] for n in g) - _span(g[0])[0] >= shortest]
+    if not groups:
+        return []
+
+    def loud(g):
+        a, b = _span(g[0])[0], max(_span(n)[1] for n in g)
+        piece = mono[int(a * sr):int(b * sr)]
+        return float(np.sqrt(np.mean(piece ** 2))) if len(piece) else 0.0
+
+    top = max(loud(g) for g in groups)
+    return next(g for g in groups if loud(g) >= top * 10 ** (-LOUD_ENOUGH / 20))
+
+
+def where(group) -> str:
+    """'C#4 at 0:16.6': which moment a preset was built from."""
+    import librosa
+
+    start = _span(group[0])[0]
+    names = " ".join(librosa.midi_to_note(int(round(n["pitch"] if isinstance(n, dict) else n.pitch)),
+                                          unicode=False).replace("#", "♯") for n in group)
+    return f"{names} at {int(start // 60)}:{start % 60:04.1f}"
 
 
 def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name: str) -> tuple:
     """(synth preset, sampler preset or None) for the 808 in mono stem `y`."""
     clues = clues or {}
-    about = "Rebuilt by utopia.lab from the 808 stem."
+    hit = clean_hit(y, sr, notes)
+    about = ("Rebuilt by utopia.lab from the 808 stem"
+             + (f": the tone of its first clean hit ({where([hit])})." if hit else "."))
     synth = vital.Preset(f"{name} 808", about)
-    synth.oscillator(1, vital.from_harmonics(overtones(y, sr, notes)), level=0.7, spread=0.0)
+    synth.oscillator(1, vital.from_harmonics(overtones(y, sr, [hit] if hit else notes)), level=0.7, spread=0.0)
     fade = -(clues.get("fade_db_per_s") or 0)
     decay = float(np.clip(FADE / fade, 0.5, 30)) if fade > 0.5 else 8.0
     synth.envelope(0.002, decay, 0.0, 0.06)
@@ -80,7 +145,6 @@ def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
     glide = clues.get("glide_ms")
     synth.mono(glide=(glide or 60) / 1000, legato=False)  # each note restarts its envelope, like a hit
 
-    hit = clean_hit(y, sr, notes)
     if hit is None:
         return synth, None
     a = max(0, int((hit["start"] - 0.003) * sr))
@@ -170,7 +234,7 @@ def unison(spread: dict | None, width: float, voices_if_unknown: int, detune_if_
 
 
 def pad(shape: dict | None, clues: dict | None, name: str,
-        spread: dict | None = None) -> vital.Preset:
+        spread: dict | None = None, source: str = "") -> vital.Preset:
     """A polyphonic Vital preset for the chord part, from how it moves (sound.pad: attack,
     sustain, release, tilt) and how it sounds (sound.synths: brightness, width)."""
     shape, clues = shape or {}, clues or {}
@@ -183,7 +247,7 @@ def pad(shape: dict | None, clues: dict | None, name: str,
     release = shape.get("release_s") or 0.3
     slow = attack >= 0.2 or release >= 1.0                      # a pad that swells and rings
 
-    about = ("Rebuilt by utopia.lab from the chord part: "
+    about = (f"Rebuilt by utopia.lab from the chord part{f' ({source})' if source else ''}: "
              f"attack {attack:.2f} s, release {release:.2f} s, overtones {tilt:+.0f} dB an octave, "
              f"width {width:.2f}, brightness {bright / 1000:.1f} kHz.")
     supersaw = bool(spread and spread.get("supersaw"))
@@ -205,6 +269,34 @@ def pad(shape: dict | None, clues: dict | None, name: str,
     room = float(np.clip(release * 1.5, 1.0, 6.0)) if slow else 1.2
     preset.set(reverb_on=1.0, reverb_dry_wet=0.3 if slow else 0.12, reverb_decay_time=reverb_decay(room))
     return preset
+
+
+def chord_part(stem: np.ndarray, sr: int, notes, around, clues: dict | None, name: str) -> vital.Preset | None:
+    """The pad (or supersaw) for the chord part, built from its one clearest chord
+    (cleanest(): least of the melody over it, rests around it): how that chord swells,
+    holds and fades, its overtone tilt, brightness, width and detune. None if no chord
+    is held long enough to read."""
+    from types import SimpleNamespace
+
+    from . import sound
+
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    one = cleanest(x, sr, notes, around, shortest=0.4, longest=3.0)
+    if not one:
+        return None
+    a, b = _span(one[0])[0], max(_span(n)[1] for n in one)
+    chord = [SimpleNamespace(start=a, end=b, pitch=n["pitch"] if isinstance(n, dict) else n.pitch) for n in one]
+    shape = sound.pad(x, sr, chord)
+    if shape is None:
+        return None
+    others = [n for n in [*notes, *around] if not any(n is m for m in one)]
+    measured = dict(clues or {})
+    measured["brightness_hz"] = _stem_brightness(x.mean(axis=0), sr, [{"start": a, "end": b}]) \
+        or measured.get("brightness_hz")
+    if x.shape[0] == 2:
+        measured["width"] = sound._width(x[:, int(a * sr):int(b * sr)])
+    spread = sound.detune(x, sr, one, around=others)
+    return pad(shape, measured, name, spread, source=f"its first chord, {where(one)}")
 
 
 LEAD_HARMONICS = 32
@@ -247,13 +339,13 @@ def tilt_to(levels: np.ndarray, pitches, target_hz: float) -> np.ndarray:
 
 
 def lead(stem: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name: str,
-         spread: dict | None = None) -> vital.Preset:
-    """A mono Vital lead for the melody. Its wavetable: the overtones the stem's long
-    notes really have (distortion and all), tilted to the stem's brightness where the
-    melody plays. Its envelope: from the notes after a rest (in a line where every note
-    runs into the next, how a note starts and ends can't be heard, so a quick, clean
-    default). Its unison: from how far apart its voices are tuned (sound.detune), or
-    the stem's width when that can't be read; a supersaw lead when it's wide."""
+         spread: dict | None = None, around=()) -> vital.Preset:
+    """A mono Vital lead for the melody, built from its one clearest note (cleanest():
+    least else playing over it, rests around it): that note's overtones (distortion and
+    all), tilted to its brightness; its attack and release when it has rests around it
+    (a quick, clean default when every note runs into the next); its unison from how
+    far apart its voices are tuned (sound.detune), or its width when that can't be read.
+    Wide detune makes it a supersaw lead. `around`: the other parts' notes in the stem."""
     from types import SimpleNamespace
 
     from . import sound
@@ -261,31 +353,38 @@ def lead(stem: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name:
     x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
     mono = x.mean(axis=0)
     clues = clues or {}
-    pitches = [n["pitch"] for n in notes]
-    levels = overtones(mono, sr, notes, count=LEAD_HARMONICS, shortest=0.25)
-    target = _stem_brightness(mono, sr, notes)
+    one = cleanest(x, sr, notes, around, shortest=0.2)
+    use = one or notes
+    a, b = (_span(use[0])[0], max(_span(n)[1] for n in use)) if one else (0.0, x.shape[1] / sr)
+    pitches = [n["pitch"] for n in use]
+    levels = overtones(mono, sr, use, count=LEAD_HARMONICS, shortest=0.15, until=min(0.4, b - a))
+    target = _stem_brightness(mono, sr, use)
     if target:
         levels = tilt_to(levels, pitches, target / LEAD_LIFT)
 
-    after_rest = [b for a, b in zip(notes, notes[1:]) if b["start"] - a["end"] >= REST]
-    alone = [SimpleNamespace(start=n["start"], end=n["end"], pitch=n["pitch"]) for n in after_rest]
-    shape = sound.pad(x, sr, alone) if len(alone) >= FEW_RESTS else None
-    held = sound.pad(x, sr, [SimpleNamespace(start=n["start"], end=n["end"], pitch=n["pitch"]) for n in notes])
-    rests = [b["start"] - a["end"] for a, b in zip(notes, notes[1:]) if b["start"] - a["end"] >= REST]
-    typical = float(np.median([n["end"] - n["start"] for n in notes])) if notes else 0.25
-    attack = (shape or {}).get("attack_s")
-    release = (shape or {}).get("release_s")
-    if attack is None or attack > 0.5 * typical:          # slower than half a note: not heard
+    others = [n for n in [*notes, *around] if not any(n is m for m in use)]
+    length = x.shape[1] / sr     # the song's start counts as a rest once there's room to hear the note begin
+    before = bool(one) and a >= 0.05 and _alone(max(0.0, a - REST), a, others) == 1.0
+    after = bool(one) and b + REST <= length and _alone(b, b + REST, others) == 1.0
+    shape = sound.pad(x, sr, [SimpleNamespace(start=a, end=b, pitch=pitches[0])]) if one else None
+    typical = b - a
+    attack = (shape or {}).get("attack_s") if before else None
+    release = (shape or {}).get("release_s") if after else None
+    if attack is None or attack > 0.5 * typical:          # slower than half the note: not heard
         attack = 0.005
-    if release is None or release > 2 * float(np.median(rests)):   # rings past the rests: not heard
+    if release is None or release > 2.0:                  # rings on into the next sound: not heard
         release = 0.12
-    shape = shape if (attack, release) != (0.005, 0.12) else None
-    sustain = (held or {}).get("sustain")
-    width = clues.get("width") or 0.0
+    measured = (attack, release) != (0.005, 0.12)
+    sustain = (shape or {}).get("sustain")
+    if spread is None and one:
+        spread = sound.detune(x, sr, one, around=others)
+    width = sound._width(x[:, int(a * sr):int(b * sr)]) if one and x.shape[0] == 2 else (clues.get("width") or 0.0)
 
-    about = (f"Rebuilt by utopia.lab from the melody: its overtones (brightness {target or 0:.0f} Hz), "
-             + (f"attack {attack:.2f} s, release {release:.2f} s" if shape else
-                "a quick attack and release (the notes run into each other, so they can't be measured)")
+    about = (f"Rebuilt by utopia.lab from the melody's first note ({where(one)}): " if one else
+             "Rebuilt by utopia.lab from the melody: ") + (
+             f"its overtones (brightness {target or 0:.0f} Hz), "
+             + (f"attack {attack:.2f} s, release {release:.2f} s" if measured else
+                "a quick attack and release (it runs into the next note, so they can't be measured)")
              + f", width {width:.2f}.")
     supersaw = bool(spread and spread.get("supersaw"))
     if spread:

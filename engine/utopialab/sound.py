@@ -324,7 +324,7 @@ WIDE_ROOM = 90.0     # kept clear: only low overtones have that much room
 ABOVE = 100.0        # an overtone must stand this many times (20 dB) over the hiss around it
 SUPERSAW = 12.0      # cents of spread (std) and up: a supersaw (a plain saw reads 0, two
                      # voices 7 cents apart 7 (10 under bells), a 7-voice saw detuned +-25 cents 17)
-FEW_OVERTONES = 6
+FEW_OVERTONES = 4    # one held chord gives 5 to 10
 
 
 def _pitch(n) -> float:

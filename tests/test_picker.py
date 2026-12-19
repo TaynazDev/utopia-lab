@@ -41,12 +41,13 @@ def test_the_sampler_lists_hits_notes_and_audio(track):  # noqa: F811
     assert sr == SR and data.shape == (SR * 4, 2)
 
 
-def test_keep_writes_a_new_preset_each_time(track):  # noqa: F811
+def test_keep_replaces_the_parts_last_sample(track):  # noqa: F811
     folder, report = track
     s = picker.Sampler(folder, report, None)
     first = s.keep("808", 0.0, 1.0)
     second = s.keep("808", 2.0, 99)          # too long: held to the longest cut
-    assert first.name == "Song 808 (sampled).vital" and second.name == "Song 808 2 (sampled).vital"
+    assert first.name == second.name == "Song 808 (sampled).vital"
+    assert [f.name for f in (folder / "Vital").glob("*(sampled).vital")] == ["Song 808 (sampled).vital"]
     preset = json.loads(second.read_text())
     assert preset["settings"]["sample"]["length"] == int(2.0 * SR)   # only what's left of the song
 
