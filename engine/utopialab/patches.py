@@ -127,12 +127,47 @@ def where(group) -> str:
     return f"{names} at {int(start // 60)}:{start % 60:04.1f}"
 
 
-def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name: str) -> tuple:
-    """(synth preset, sampler preset or None) for the 808 in mono stem `y`."""
+def purity(y: np.ndarray, sr: int, n: dict) -> float | None:
+    """How much of a note's sound (below 1 kHz, its first 0.4 s) sits on its own overtones:
+    low when something else plays over it. None for a note too short to read."""
+    a, b = int((n["start"] + 0.03) * sr), int(min(n["end"], n["start"] + 0.4) * sr)
+    if b - a < int(0.1 * sr):
+        return None
+    spec = np.abs(np.fft.rfft(y[a:b] * np.hanning(b - a), 1 << 16)) ** 2
+    f = np.fft.rfftfreq(1 << 16, 1 / sr)
+    hz = 440 * 2 ** ((n["pitch"] + (n.get("cents") or 0) / 100 - 69) / 12)
+    keep = (f > 20) & (f < 1000)
+    on = np.zeros(len(f), bool)
+    for k in range(1, int(1000 / hz) + 1):
+        on |= np.abs(f - k * hz) < hz * 0.03 * max(1.0, k ** 0.5)
+    total = float(spec[keep].sum())
+    return float(spec[keep & on].sum()) / total if total > 0 else None
+
+
+def cleanest_hit(y: np.ndarray, sr: int, notes: list[dict]) -> dict | None:
+    """The 808 hit with the least else over it (purity()), for a bass stem another synth
+    shares (ETHANOL's super synth sits there too): among the hits whose pitch drops, on
+    the pitch most of them have. On ETHANOL the first plain hit was 96% super synth; this
+    one is 6%."""
+    from collections import Counter
+
+    dropping = [n for n in notes if n.get("drop") and n["end"] - n["start"] >= 0.3]
+    if not dropping:
+        return clean_hit(y, sr, notes)
+    usual = Counter(n["pitch"] for n in dropping).most_common(1)[0][0]
+    scored = [(purity(y, sr, n), n) for n in dropping if n["pitch"] == usual]
+    scored = [(p, n) for p, n in scored if p is not None]
+    return max(scored, key=lambda pn: pn[0])[1] if scored else clean_hit(y, sr, notes)
+
+
+def eight08(y: np.ndarray, sr: int, notes: list[dict], clues: dict | None, name: str,
+            crowded: bool = False) -> tuple:
+    """(synth preset, sampler preset or None) for the 808 in mono stem `y`. `crowded`:
+    another synth shares the stem, so the hit is the cleanest one, not the first."""
     clues = clues or {}
-    hit = clean_hit(y, sr, notes)
+    hit = cleanest_hit(y, sr, notes) if crowded else clean_hit(y, sr, notes)
     about = ("Rebuilt by utopia.lab from the 808 stem"
-             + (f": the tone of its first clean hit ({where([hit])})." if hit else "."))
+             + (f": the tone of its {'cleanest' if crowded else 'first clean'} hit ({where([hit])})." if hit else "."))
     synth = vital.Preset(f"{name} 808", about)
     synth.oscillator(1, vital.from_harmonics(overtones(y, sr, [hit] if hit else notes)), level=0.7, spread=0.0)
     fade = -(clues.get("fade_db_per_s") or 0)
@@ -533,8 +568,19 @@ def stacked(tune, under) -> bool:
     return total > 0 and shared / total >= 0.8
 
 
+def low_note(y: np.ndarray, sr: int, notes: list[dict], within: tuple[float, float]) -> dict | None:
+    """A held synth note in the bass stem, not an 808 hit: no pitch drop or slide, held
+    0.3 s or more, inside `within`, mostly its own sound (purity 0.6 or more); the cleanest.
+    On ETHANOL: B1 at 0:10.2, the super synth layered in octaves low under everything."""
+    found = [(purity(y, sr, n), n) for n in notes
+             if not n.get("drop") and not n.get("slides") and n["end"] - n["start"] >= 0.3
+             and within[0] <= n["start"] < within[1]]
+    found = [(p, n) for p, n in found if p is not None and p >= 0.6]
+    return max(found, key=lambda pn: pn[0])[1] if found else None
+
+
 def super_synth(stem: np.ndarray, sr: int, tune, clues: dict | None, name: str,
-                split=None) -> vital.Preset | None:
+                split=None, low=None) -> vital.Preset | None:
     """One wide Vital synth for a stack of layers that play the same notes: built from the
     first clear note of the longest section (sections()) of the moving layer (layers()).
     Oscillator 1 is the solid middle (overtones 1-BODY, narrow); oscillator 3 the rest of
@@ -551,15 +597,32 @@ def super_synth(stem: np.ndarray, sr: int, tune, clues: dict | None, name: str,
     if not parts:
         return None
     a0, b0 = max(parts, key=lambda p: p[1] - p[0])
-    inside = [n for n in tune if a0 <= sound._times(n)[0] < b0]
-    one = cleanest(moving, sr, inside, shortest=0.2) if inside else None
-    if not one:
-        return None
-    note = one[0] if isinstance(one[0], dict) else {"start": one[0].start, "end": one[0].end, "pitch": one[0].pitch}
+    source = "the synth stem"
+    note = None
+    if low is not None:   # (bass stem, its notes): a stack played low lands with the 808
+        bass_x, bass_notes = low
+        bass_x = np.atleast_2d(np.asarray(bass_x, dtype=np.float64))
+        note = low_note(bass_x.mean(axis=0), sr, bass_notes, (a0, b0))
+        if note is not None:
+            # The splitter keeps a low synth's bottom in the bass stem and sends its top to the
+            # synth stem: its overtones are read from both together (on ETHANOL, harmonics 7-12
+            # came within 3 dB of the real track; from the bass stem alone, up to 9 dB short).
+            # Brightness and width come from the bass stem: the synth stem holds other parts too.
+            top_from = moving[:, :bass_x.shape[1]] if moving.shape[0] == bass_x.shape[0] else moving.mean(axis=0)
+            mono = (bass_x[:, :top_from.shape[-1]] + top_from).mean(axis=0)
+            x, moving, source = bass_x, bass_x, "the bass stem, where it plays low"
+    if note is None:
+        inside = [n for n in tune if a0 <= sound._times(n)[0] < b0]
+        one = cleanest(moving, sr, inside, shortest=0.2) if inside else None
+        if not one:
+            return None
+        note = one[0] if isinstance(one[0], dict) else {"start": one[0].start, "end": one[0].end, "pitch": one[0].pitch}
+    note = {"start": note["start"], "end": note["end"], "pitch": note["pitch"], "cents": note.get("cents")}
     a, b = _span(note)
     pitches = [note["pitch"]]
     levels = overtones(mono, sr, [note], count=LEAD_HARMONICS, shortest=0.15, until=min(0.4, b - a))
-    target = _stem_brightness(mono, sr, [note])
+    low_stack = source != "the synth stem"
+    target = None if low_stack else _stem_brightness(mono, sr, [note])
     if target:
         levels = tilt_to(levels, pitches, target)
     body, top = levels.copy(), levels.copy()
@@ -568,6 +631,8 @@ def super_synth(stem: np.ndarray, sr: int, tune, clues: dict | None, name: str,
     wide = x.shape[0] == 2
     mid_w = sound._width(_band(seg, sr, 250, 3000)) if wide else 0.0
     top_w = sound._width(_band(seg, sr, 3000, None)) if wide else 0.0
+    if low_stack:
+        top_w = mid_w   # its top went to the synth stem with the other parts: as wide as its middle
     spread = sound.detune(moving, sr, [note])
     under = _octave_below(mono, sr, note)
 
@@ -575,9 +640,9 @@ def super_synth(stem: np.ndarray, sr: int, tune, clues: dict | None, name: str,
     loudest = max(gain(body), gain(top), 1e-9)
     where_ = where([SimpleNamespace(start=a, end=b, pitch=note["pitch"])])
     about = (f"Rebuilt by utopia.lab as one synth for the layers that play the melody together, from "
-             f"{where_}: the middle (its first {BODY} overtones, width {mid_w:.2f}), the top (the rest, "
-             f"spread wide, width {top_w:.2f})" + (", and a sub an octave down" if under > SUB_FROM else "")
-             + f"; brightness {target or 0:.0f} Hz.")
+             f"{where_} in {source}: the middle (its first {BODY} overtones, width {mid_w:.2f}), the top (the rest, "
+             f"width {top_w:.2f})" + (", and a sub an octave down" if under > SUB_FROM else "")
+             + (f"; brightness {target:.0f} Hz." if target else "."))
     if spread:
         about += f" Its voices spread {spread['cents']:.0f} cents."
     preset = vital.Preset(f"{name} super synth", about)
@@ -596,7 +661,38 @@ def super_synth(stem: np.ndarray, sr: int, tune, clues: dict | None, name: str,
     return preset
 
 
-GLIDE = 0.2   # seconds; a held part's glide can't be read from one note, so a smooth default
+GLIDE = 0.2   # seconds of portamento between held notes: a smooth default (one note a clip can't show it)
+SWOOP_FROM = 3.0    # semitones under the held note: lower than this at a note's start is a swoop up into it
+SWOOP_HIDDEN = 2.0  # the stem shows the last half of a swoop: the note before still rings over its start
+                    # (ETHANOL's Glidey: read 5 semitones over 0.16 s; its own track, about 10 over 0.3 s)
+SWOOP_DECAY = 1.3   # Vital's envelope-2 decay for a swoop taking this many times as long (its curve settles late)
+
+
+def swoop(mono: np.ndarray, sr: int, pitch: int) -> tuple[float, float] | None:
+    """(semitones, seconds) of the swoop up into a held note, when its notes start low
+    and rise into it (ETHANOL's Glidey: about 10 semitones over 0.3 s), read where the
+    stem's pitch sits under the note and then reaches it; the median over every swoop."""
+    import librosa
+
+    hop = 256
+    f0, _, _ = librosa.pyin(np.asarray(mono, dtype=np.float32), fmin=50, fmax=1000, sr=sr,
+                            frame_length=2048, hop_length=hop)
+    rel = librosa.hz_to_midi(f0) - pitch
+    found, i = [], 0
+    while i < len(rel):
+        if not np.isnan(rel[i]) and -14 < rel[i] < -SWOOP_FROM:
+            j = i
+            while j < len(rel) and j - i < int(0.8 * sr / hop) and not (abs(np.nan_to_num(rel[j], nan=-99)) < 0.5):
+                j += 1
+            if j < len(rel) and j - i >= 3 and abs(rel[j]) < 0.5 and np.nanmin(rel[i:j]) >= -14:
+                found.append((-float(np.nanmin(rel[max(0, i - 2):j])), (j - i) * hop / sr))
+            i = j + 1
+        else:
+            i += 1
+    if len(found) < 2:
+        return None
+    depth = min(12.0, SWOOP_HIDDEN * float(np.median([d for d, _ in found])))
+    return depth, SWOOP_HIDDEN * float(np.median([s for _, s in found]))
 
 
 def held_part(stem: np.ndarray, sr: int, clues: dict | None, name: str, split=None) -> vital.Preset | None:
@@ -640,5 +736,38 @@ def held_part(stem: np.ndarray, sr: int, clues: dict | None, name: str, split=No
                       detune=10.0, spread=float(np.clip(width * 2, 0, 1)))
     preset.envelope(0.1, 0.5, 1.0, 0.8)
     preset.mono(glide=GLIDE, legato=True)
+    on = np.where(energy >= energy.max() * 10 ** -1.2)[0]     # where the held note plays (12 dB)
+    first, last = int(max(0, on[0] / 10 - 0.5) * sr), int((on[-1] / 10 + 1.0) * sr)
+    scoop = swoop(x.mean(axis=0)[first:last], sr, pitch)
+    if scoop:
+        depth, seconds = scoop
+        # Envelope 2 starts the note `depth` semitones low and lets it rise into place; Vital's
+        # decay curve rises fast then settles, as the song's swoop does.
+        preset.envelope(0.0, seconds * SWOOP_DECAY, 0.0, 0.01, n=2)
+        preset.modulate("env_2", "osc_1_transpose", -depth)
+        preset.data["comments"] += f" Each note swoops up {depth:.0f} semitones into place over {seconds:.2f} s."
     preset.set(reverb_on=1.0, reverb_dry_wet=0.2, reverb_decay_time=reverb_decay(2.5))
+    return preset
+
+
+def intro_synth(stem: np.ndarray, sr: int, tune, clues: dict | None, name: str) -> vital.Preset | None:
+    """The intro's own synth, when the song opens on a different sound from its main one
+    (ETHANOL's Dubstep Lead, 0:00-0:08): a lead (lead()) from the first section's notes,
+    when that section isn't the longest one. None when the song opens on its main sound."""
+    from . import sound
+
+    x = np.atleast_2d(np.asarray(stem, dtype=np.float64))
+    parts = sections(x.mean(axis=0), sr)
+    if len(parts) < 2:
+        return None
+    first, main = parts[0], max(parts, key=lambda p: p[1] - p[0])
+    if first == main:
+        return None
+    inside = [n for n in tune if first[0] <= sound._times(n)[0] < first[1]]
+    if len(inside) < 2:
+        return None
+    end = int(first[1] * sr)
+    preset = lead(x[:, :end], sr, inside, clues, name)
+    preset.data["preset_name"] = f"{name} intro synth"
+    preset.data["comments"] = preset.data["comments"].replace("from the melody's", "from the intro's", 1)
     return preset

@@ -395,5 +395,57 @@ def test_a_stacked_song_gets_a_super_synth_in_place_of_its_lead_and_pad(tmp_path
     for old in ("lead", "pad"):
         (tmp_path / "Vital" / f"Song {old}.vital").write_text("from before")
     made = pipeline._presets(tmp_path, parts, data, played)
-    assert made == {"super synth": "Song super synth.vital", "held": "Song held.vital"}
-    assert sorted(f.name for f in (tmp_path / "Vital").iterdir()) == ["Song held.vital", "Song super synth.vital"]
+    assert made == {"super synth": "Song super synth.vital", "held": "Song held.vital",
+                    "intro synth": "Song intro synth.vital"}            # it opens on a square-wave lead
+    assert sorted(f.name for f in (tmp_path / "Vital").iterdir()) == [
+        "Song held.vital", "Song intro synth.vital", "Song super synth.vital"]
+
+
+def test_the_intro_played_on_another_synth_gets_its_own_preset():
+    y, tune, _ = _stack()
+    preset = patches.intro_synth(y, SR, tune, {}, "Song")
+    assert preset.data["preset_name"] == "Song intro synth"
+    assert "from the intro's first note (E4 at 0:00.0)" in preset.data["comments"]
+
+
+def test_a_song_that_opens_on_its_main_sound_has_no_intro_synth():
+    y, tune, _ = _stack()
+    later = y[:, int(6 * SR):]
+    shifted = [{**n, "start": n["start"] - 6, "end": n["end"] - 6} for n in tune if n["start"] >= 6]
+    assert patches.intro_synth(later, SR, shifted, {}, "Song") is None
+
+
+def test_in_a_shared_bass_stem_the_808_is_its_cleanest_dropping_hit_and_the_synth_its_held_note():
+    """808 hits on C#1 (each drops into place), one with a synth note over it, and a held
+    synth note (B1) with no drop: the 808 comes from the clean hit, the synth from B1."""
+    t = np.arange(int(6 * SR)) / SR
+    y = np.zeros(len(t))
+    hits = []
+    for start in (0.0, 1.0, 2.0):
+        on = (t >= start) & (t < start + 0.8)
+        tt = t[on] - start
+        f = 440 * 2 ** ((25 - 69) / 12) * 2 ** (4 * np.exp(-tt / 0.04) / 12)
+        y[on] += np.tanh(2 * np.sin(2 * np.pi * np.cumsum(f) / SR)) * np.exp(-tt / 0.6)
+        hits.append({"start": start, "end": start + 0.8, "pitch": 25, "drop": {"semitones": 4, "ms": 120}})
+    over = (t >= 0.0) & (t < 0.8)
+    y[over] += 0.8 * np.sin(2 * np.pi * 440 * 2 ** ((47 - 69) / 12) * t[over])   # a synth over the first hit
+    held = (t >= 3.5) & (t < 5.0)
+    f = 440 * 2 ** ((35 - 69) / 12)
+    y[held] += sum(np.sin(2 * np.pi * k * f * t[held]) / k for k in range(1, 8)) * 0.5
+    notes = hits + [{"start": 3.5, "end": 5.0, "pitch": 35}]
+    assert patches.cleanest_hit(y, SR, notes)["start"] in (1.0, 2.0)
+    assert patches.low_note(y, SR, notes, (0, 6))["pitch"] == 35
+
+
+def test_notes_that_swoop_up_into_place_are_heard():
+    sr = 22050
+    t = np.arange(int(6 * sr)) / sr
+    pitch = np.full(len(t), 60.0)
+    for start in (0.5, 2.5, 4.5):
+        on = (t >= start) & (t < start + 0.5)
+        pitch[on] -= 10 * np.exp(-(t[on] - start) / 0.08)
+    f = 440 * 2 ** ((pitch - 69) / 12)
+    y = sum(np.sin(2 * np.pi * k * np.cumsum(f) / sr) / k for k in range(1, 6))
+    depth, seconds = patches.swoop(y, sr, 60)
+    assert 5 <= depth <= 12 and 0.1 <= seconds <= 0.6
+    assert patches.swoop(np.sin(2 * np.pi * 261.63 * t), sr, 60) is None    # a plain held note
