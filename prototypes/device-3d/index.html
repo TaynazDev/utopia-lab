@@ -26,6 +26,17 @@ html, body { margin: 0; height: 100%; background: #141317; overflow: hidden; }
 .sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .sw.on { border-color: #fff; }
 .hint { color: #8f8ba3; margin: 12px 0 0; }
+.confirm { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,8,10,.55); }
+.confirm.open { display: flex; }
+.card { width: 340px; padding: 26px 26px 22px; border-radius: 22px; background: #2c2d31; color: #e9e7f0; box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.6); font: 15px/1.45 system-ui, sans-serif; }
+.card h2 { margin: 0 0 6px; font: 600 12px/1 Cinzel, serif; letter-spacing: .2em; color: #a5a6ad; }
+.card p { margin: 0 0 22px; }
+.card .btns { display: flex; gap: 12px; justify-content: flex-end; }
+.card button { border: 0; border-radius: 12px; padding: 12px 18px; cursor: pointer; font: 600 11px/1 Cinzel, serif; letter-spacing: .16em; }
+.card #keep { background: #ecebe7; color: #26262a; box-shadow: 0 4px 0 #a9a69e; }
+.card #throw { background: #3a2a30; color: #ffd3dc; box-shadow: 0 4px 0 #1c1417, 0 0 18px rgba(255,92,138,.35); }
+.card button:active { transform: translateY(3px); box-shadow: none; }
+.card button:focus-visible { outline: 2px solid #8b5cff; outline-offset: 3px; }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
@@ -43,7 +54,14 @@ html, body { margin: 0; height: 100%; background: #141317; overflow: hidden; }
   <div class="row"><button class="chip" id="glowDark">Dark keys glow</button></div>
   <h2>Easter eggs</h2>
   <div class="row" id="eggs"></div>
-  <p class="hint">Drag tapes onto the device to load them. Drop a song file anywhere to analyse it.</p>
+  <p class="hint">Click a tape to pick it, then PLAY to hear it. Click it again, or drag it onto the device, to load it. Throw it in the basket to delete it.</p>
+</div>
+<div class="confirm" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+  <div class="card">
+    <h2 id="confirmTitle">TRASH</h2>
+    <p id="confirmText"></p>
+    <div class="btns"><button id="keep">KEEP IT</button><button id="throw">THROW AWAY</button></div>
+  </div>
 </div>
 <script type="module" src="main.js"></script>
 </body>

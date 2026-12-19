@@ -11,7 +11,7 @@ const S = {
   accent: '#8b5cff', body: 'graphite', glowDark: false, eggs: 'often',
   musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, panel: null, doneId: null,
   opts: { analyze: { gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
-  job: null, nextId: 5, dancer: null, beat: 0,
+  job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
 };
 const MENU = [
   ['notes', 'every note, bar by bar'], ['sample', 'cut a hit into a Vital sampler'], ['guide', 'how to use it, chapter by chapter'],
@@ -164,16 +164,17 @@ const KEYS = [
   { id: 'down', kind: 'dark', x: -10.8, z: 8.8, w: 2.4, d: 2.2, icon: 'down', label: 'DOWN' },
   { id: 'back', kind: 'dark', x: -6.7, z: 8.8, w: 3.4, d: 2.2, text: 'BACK', label: 'HOME' },
   { id: 'plus', kind: 'plus', x: 0, z: 8.5, r: 2.45, label: 'NEW' },
-  { id: 'ok', kind: 'white', x: 6.8, z: 8.8, w: 3.6, d: 2.2, text: 'OK', label: 'SELECT' },
-  { id: 'eject', kind: 'dark', x: 10.9, z: 8.8, w: 2.6, d: 2.2, icon: 'eject', label: 'EJECT' },
-  { id: 'music', kind: 'white', x: 15.3, z: 8.8, w: 4.0, d: 2.2, icon: 'music', label: 'MUSIC' },
+  { id: 'ok', kind: 'white', x: 6.4, z: 8.8, w: 3.2, d: 2.2, text: 'OK', label: 'SELECT' },
+  { id: 'play', kind: 'white', x: 10.0, z: 8.8, w: 2.6, d: 2.2, icon: 'play', label: 'PLAY' },
+  { id: 'eject', kind: 'dark', x: 13.2, z: 8.8, w: 2.4, d: 2.2, icon: 'eject', label: 'EJECT' },
+  { id: 'music', kind: 'white', x: 16.6, z: 8.8, w: 2.8, d: 2.2, icon: 'music', label: 'MUSIC' },
 ];
 const ICONS = {
   analyze: 'M2 10h3M8 5v10M12 2v16M16 7v6M20 3v14M24 6v8M28 9v2M31 10h1', recipe: 'M8 4h14M8 11h14M8 18h10M2.5 4h.5M2.5 11h.5M2.5 18h.5',
   reaper: 'M2 5h22M2 11h22M2 17h22M6 3v4M15 9v4M10 15v4', fl: 'M2 4h8l3 3h11v12H2z', up: 'M2 8l6-6 6 6', down: 'M2 2l6 6 6-6',
-  eject: 'M9 2l7 8H2zM2 14h14', music: 'M7 16V3l9-2v13M4.5 13.5a2.5 2.5 0 1 0 .01 0M13.5 11.5a2.5 2.5 0 1 0 .01 0',
+  eject: 'M9 2l7 8H2zM2 14h14', play: 'M4 2l10 6-10 6z', music: 'M7 16V3l9-2v13M4.5 13.5a2.5 2.5 0 1 0 .01 0M13.5 11.5a2.5 2.5 0 1 0 .01 0',
 };
-const ICON_BOX = { analyze: [34, 20], recipe: [24, 22], reaper: [26, 22], fl: [26, 22], up: [16, 10], down: [16, 10], eject: [18, 16], music: [18, 20] };
+const ICON_BOX = { analyze: [34, 20], recipe: [24, 22], reaper: [26, 22], fl: [26, 22], up: [16, 10], down: [16, 10], eject: [18, 16], music: [18, 20], play: [16, 16] };
 const KH = 0.95, KTOP = TOP + KH / 2;
 const haloTex = (() => { const { g, tex } = canvasTex(128, 128); const r = g.createRadialGradient(64, 64, 10, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.85)'); r.addColorStop(0.55, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); tex.needsUpdate = true; return tex; })();
 
@@ -262,7 +263,7 @@ function paintKeys() {
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing', recipe: S.cmd === 'recipe' && S.view !== 'home',
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: S.view === 'done' || S.view === 'command', music: S.musicOn,
+    ok: S.view === 'done' || S.view === 'command', music: S.musicOn, play: !!S.playing,
   };
   for (const k of KEYS) {
     const on = !!lit[k.id], glowDark = k.kind === 'dark' && S.glowDark;
@@ -297,12 +298,24 @@ function drawLCD() {
   const right = [];
   if (job && S.view !== 'analyzing') right.push('reading ' + pc + '%');
   right.push(slotted ? slotted.song.title + (slotted.song.meta.includes('BPM') ? ' · ' + slotted.song.meta : '') : 'no tape');
+  if (S.playing && S.view !== 'preview') right.push('▶ ' + S.playing.song.title);
   if (S.musicOn) right.push('♪');
   g.font = '38px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', 28, 44);
   g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), W - 28, 44);
   g.fillStyle = '#25242f'; g.fillRect(28, 56, W - 56, 2);
   g.textAlign = 'left';
-  if (S.view === 'home') {
+  if (S.view === 'preview' && S.playing) {
+    const t = S.playing.song, fmt = (x) => isFinite(x) ? Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0') : '-:--';
+    g.font = '54px VT323'; g.fillStyle = hi; g.fillText('▶ ' + t.title, 28, 112);
+    g.textAlign = 'right'; g.font = '38px VT323'; g.fillStyle = dim; g.fillText(fmt(player.currentTime) + ' / ' + fmt(player.duration), W - 28, 112); g.textAlign = 'left';
+    if (analyser) analyser.getByteFrequencyData(levels);
+    const cols = 40, cw = (W - 56) / cols;
+    for (let c = 0; c < cols; c++) {
+      const v = levels[Math.floor(c * levels.length / cols)] / 255, h = Math.max(1, Math.round(v * 9));
+      for (let r = 0; r < 9; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(28 + c * cw, 296 - r * 18 - 14, cw - 5, 14); }
+    }
+    g.font = '30px VT323'; g.fillStyle = dim; g.fillText('PLAY stops · drag the tape onto the device to load it', 28, 350);
+  } else if (S.view === 'home') {
     MENU.forEach(([name, desc], i) => {
       const y = 96 + i * 38, on = i === S.cursor;
       g.font = '38px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, 28, y);
@@ -366,6 +379,7 @@ const TINTS = ['#efe9dc', '#e4dff2', '#dfe5e8', '#f0e3cf'];
 const tapeGeo = new RoundedBoxGeometry(TW, TT, TH, 3, 0.2);
 const shellMat = new THREE.MeshPhysicalMaterial({ color: '#1d1d21', roughness: 0.45, clearcoat: 0.4 });
 const tapes = [];
+const outlineMat = new THREE.MeshBasicMaterial({ color: '#8b5cff', side: THREE.BackSide, toneMapped: false });
 function metaOf(song) {
   const pc = S.job ? Math.round(Math.min(1, S.job.t / (STEPS.length * TICKS_PER_STEP)) * 100) : 0;
   return song.status === 'analyzing' ? 'reading ' + pc + '%' : song.status === 'queued' ? 'waiting its turn' : song.meta;
@@ -403,6 +417,7 @@ function makeTape(song, place, pose) {
   const mesh = new THREE.Mesh(tapeGeo, [shellMat, shellMat, faceMat, shellMat, shellMat, spineMat]);
   mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
   const t = { song, place, mesh, face, spine, anim: null };
+  const outline = new THREE.Mesh(tapeGeo, outlineMat); outline.scale.setScalar(1.07); outline.visible = false; mesh.add(outline); t.outline = outline;
   mesh.userData.tape = t; tapes.push(t); paintTape(t);
   if (pose) { mesh.position.copy(pose.p); mesh.quaternion.copy(pose.q); }
   return t;
@@ -446,10 +461,75 @@ function tidy() {
   }, 420 * (i + 1)));
 }
 
+// ---------------------------------------------------------------- trash basket, selection, preview
+const BIN = { x: -26, z: 13, r: 3.6, h: 6.5 };
+{
+  const grid = canvasTex(128, 128, false); grid.g.fillStyle = '#000'; grid.g.fillRect(0, 0, 128, 128); grid.g.fillStyle = '#fff';
+  grid.g.fillRect(0, 0, 128, 22); grid.g.fillRect(0, 0, 22, 128); grid.tex.wrapS = grid.tex.wrapT = THREE.RepeatWrapping; grid.tex.repeat.set(26, 9); grid.tex.needsUpdate = true;
+  const metal = { color: '#3b3b42', metalness: 0.75, roughness: 0.38 };
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(BIN.r, BIN.r * 0.8, BIN.h, 64, 1, true), new THREE.MeshStandardMaterial({ ...metal, alphaMap: grid.tex, alphaTest: 0.5, side: THREE.DoubleSide }));
+  wall.position.set(BIN.x, BIN.h / 2, BIN.z); wall.castShadow = true; scene.add(wall);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(BIN.r, 0.16, 12, 64), new THREE.MeshStandardMaterial(metal));
+  lip.rotation.x = Math.PI / 2; lip.position.set(BIN.x, BIN.h, BIN.z); lip.castShadow = true; scene.add(lip);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(BIN.r * 0.8, 48), new THREE.MeshStandardMaterial(metal));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(BIN.x, 0.05, BIN.z); scene.add(floor);
+}
+const inBin = (p) => Math.hypot(p.x - BIN.x, p.z - BIN.z) < BIN.r + 0.6;
+function select(t) {
+  S.selected = t; outlineMat.color.set(S.accent);
+  for (const o of tapes) o.outline.visible = o === t;
+  thud(0.2); drawLCD();
+}
+const confirmEl = document.getElementById('confirm');
+function trash(t) {
+  t.place = 'bin';
+  const yaw = jit(t.song.id, 0.6, 7);
+  animate(t, { p: new THREE.Vector3(BIN.x, BIN.h + 4, BIN.z), q: Q(1.1, yaw, 0.3) }, 0.32, 2, easeOut, () =>
+    animate(t, { p: new THREE.Vector3(BIN.x + 0.4, 3.0, BIN.z - 0.3), q: Q(1.25, yaw, 0.35) }, 0.18, 0, easeIn, () => {
+      thud(0.9, 0, true);
+      confirmEl.querySelector('#confirmText').textContent = `Throw away “${t.song.title}”? Its breakdown goes too.`;
+      confirmEl.classList.add('open'); confirmEl.querySelector('#keep').focus();
+      confirmEl.onclick = (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        confirmEl.classList.remove('open');
+        if (b.id === 'keep') { thud(0.4); animate(t, { p: new THREE.Vector3(BIN.x, BIN.h + 5, BIN.z), q: Q(Math.PI / 2, 0, 0) }, 0.3, 0, easeOut, () => { t.place = 'stack'; restack(); }); }
+        else removeTape(t);
+      };
+    }));
+}
+function removeTape(t) {
+  thud(0.6, 0, true);
+  if (S.playing === t) stopPlay();
+  if (S.selected === t) S.selected = null;
+  if (S.job && S.job.id === t.song.id) {
+    const next = tapes.find((o) => o.song.status === 'queued');
+    if (next) { next.song.status = 'analyzing'; S.job = { id: next.song.id, t: 0 }; paintTape(next); } else { S.job = null; if (S.view === 'analyzing') S.view = 'home'; }
+  }
+  if (t.song.url) URL.revokeObjectURL(t.song.url);
+  scene.remove(t.mesh); t.face.tex.dispose(); t.spine.tex.dispose();
+  tapes.splice(tapes.indexOf(t), 1); restack(); refresh();
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && confirmEl.classList.contains('open')) confirmEl.querySelector('#keep').click(); });
+
+const player = new Audio(); let analyser = null; const levels = new Uint8Array(32);
+player.onended = () => { stopPlay(); refresh(); };
+function stopPlay() { player.pause(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
+function playToggle() {
+  const t = S.selected || tapes.find((o) => o.place === 'slot');
+  if (S.playing) { const was = S.playing; stopPlay(); if (was === t || !t) { refresh(); return; } }
+  if (!t) { S.view = 'panel'; S.panel = { title: 'Nothing selected', text: 'Click a tape to pick it, then press PLAY.', cmd: '', hint: 'BACK home' }; refresh(); return; }
+  const src = t.song.url || t.song.src;
+  if (!src) { S.view = 'panel'; S.panel = { title: t.song.title, text: 'This demo tape has no audio.', cmd: '', hint: 'drop a real song on the window to hear it' }; refresh(); return; }
+  const a = audio();
+  if (!analyser) { const node = a.createMediaElementSource(player); analyser = a.createAnalyser(); analyser.fftSize = 64; analyser.smoothingTimeConstant = 0.7; node.connect(analyser); analyser.connect(a.destination); }
+  player.src = src; player.currentTime = 0; player.play().catch(() => {});
+  S.playing = t; S.view = 'preview'; refresh();
+}
+
 // ---------------------------------------------------------------- app logic, same as the 2D prototype
-function startNew(name) {
+function startNew(name, url = null) {
   const id = S.nextId++;
-  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing' };
+  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing', url };
   const t = makeTape(song, 'stack', { p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) });
   restack();
   if (!S.job) { S.job = { id, t: 0 }; S.view = 'analyzing'; }
@@ -470,6 +550,7 @@ function press(id) {
   else if (id === 'plus') { startNew(newName()); return; }
   else if (id === 'eject') { ejectTape(); return; }
   else if (id === 'music') s.musicOn = !s.musicOn;
+  else if (id === 'play') { playToggle(); return; }
   else if (id === 'ok') {
     if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
     else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
@@ -560,19 +641,29 @@ addEventListener('pointerup', (e) => {
   if (!held) return;
   const h = held; held = null; renderer.domElement.style.cursor = 'default';
   const t = h.t;
-  if (!h.moved) { if (t.place === 'slot') ejectTape(); else if (t.song.status === 'ready') loadTape(t); else { S.view = 'analyzing'; refresh(); } return; }
+  if (!h.moved) {
+    // first click selects (PLAY previews it); clicking the selected tape again loads or ejects it
+    if (S.selected === t) { if (t.place === 'slot') ejectTape(); else if (t.song.status === 'ready') loadTape(t); else { S.view = 'analyzing'; refresh(); } }
+    select(t); return;
+  }
   cast(e);
-  const onDevice = ray.intersectObjects([body, plateMesh, lcdMesh, ...keyMeshes], false).length > 0;
-  if (onDevice && t.song.status === 'ready') { loadTape(t); drawLCD(); return; }
-  if (h.cursor.x < -20 || (onDevice && t.song.status !== 'ready')) { t.place = 'stack'; restack(); return; }
+  const speed = Math.hypot(h.vel.x, h.vel.z);
+  const fling = speed > 28 ? h.cursor.clone().addScaledVector(h.vel, 0.22) : null;
+  if (fling) { fling.x = clamp(fling.x, -40, 32); fling.z = clamp(fling.z, -22, 24); }
+  const land = fling || h.cursor;
+  if (inBin(land) || inBin(h.cursor)) { select(t); trash(t); return; }
+  const onDevice = !fling && ray.intersectObjects([body, plateMesh, lcdMesh, ...keyMeshes], false).length > 0;
+  if (onDevice && t.song.status === 'ready') { loadTape(t); select(t); drawLCD(); return; }
+  if ((!fling && h.cursor.x < -20 && h.cursor.z < 6) || (onDevice && t.song.status !== 'ready')) { t.place = 'stack'; restack(); return; }
   t.place = 'desk';
   const yaw = h.yaw0 + h.theta, off = h.local.clone().applyQuaternion(Q(0, yaw, 0));
-  const pose = deskPose(h.cursor.x - off.x, h.cursor.z - off.z, yaw);
-  animate(t, pose, 0.28, 0, easeIn, () => thud(0.35));
+  const pose = deskPose(land.x - off.x, land.z - off.z, yaw);
+  if (fling) animate(t, pose, 0.45, 4, easeOut, () => thud(0.45));
+  else animate(t, pose, 0.28, 0, easeIn, () => thud(0.35));
 });
 
 addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; startNew(f ? f.name.replace(/\.[^.]+$/, '') : newName()); });
+addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; startNew(f ? f.name.replace(/\.[^.]+$/, '') : newName(), f ? URL.createObjectURL(f) : null); });
 
 // ---------------------------------------------------------------- frame loop
 let lastT = performance.now();
@@ -609,6 +700,7 @@ function frame() {
     t.mesh.position.copy(h.cursor).sub(h.local.clone().applyQuaternion(t.mesh.quaternion));
   }
   led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
+  if (S.playing && S.view === 'preview') drawLCD();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -625,7 +717,7 @@ chips(document.getElementById('eggs'), ['often', 'normal', 'off'], () => S.eggs,
 const sw = document.getElementById('swatches');
 function swatches() {
   sw.innerHTML = '';
-  for (const c of ['#6a3cff', '#8b5cff', '#c86bfa']) { const b = document.createElement('button'); b.className = 'sw' + (S.accent === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Light colour ' + c); b.onclick = () => { S.accent = c; swatches(); refresh(); tapes.forEach(paintTape); }; sw.appendChild(b); }
+  for (const c of ['#6a3cff', '#8b5cff', '#c86bfa']) { const b = document.createElement('button'); b.className = 'sw' + (S.accent === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Light colour ' + c); b.onclick = () => { S.accent = c; outlineMat.color.set(c); swatches(); refresh(); tapes.forEach(paintTape); }; sw.appendChild(b); }
 }
 swatches();
 const gd = document.getElementById('glowDark');
@@ -638,12 +730,12 @@ for (const k of KEYS) { const tex = keyTop(k); k.topMat.map = tex.map; k.topMat.
 drawPlate();
 dev.updateMatrixWorld(true);
 const seed = [
-  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', status: 'ready' }, 'slot'],
-  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', status: 'ready' }, 'stack'],
+  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', status: 'ready', src: 'audio/ETHANOL.mp3' }, 'slot'],
+  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', status: 'ready', src: 'audio/example_track.wav' }, 'stack'],
   [{ id: 3, title: 'late night idea', meta: 'ready to open', status: 'ready' }, 'stack'],
   [{ id: 4, title: 'type beat (ref)', meta: 'ready to open', status: 'ready' }, 'desk'],
 ];
-for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-17, 17, 0.35) : stackPose(0, song.id));
+for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-11, 18, 0.35) : stackPose(0, song.id));
 restack();
 for (const a of anims) { a.dur = 0.001; }
 refresh(); later();
