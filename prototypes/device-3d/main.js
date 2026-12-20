@@ -395,10 +395,10 @@ const KEYS = [
   { id: 'eject', kind: 'dark', x: 2.0, z: -13.4, w: 2.4, d: 1.6, icon: 'eject', label: '' },
   { id: 'tidy', kind: 'dark', x: -3.6, z: -13.4, w: 4.2, d: 1.5, text: 'TIDY', label: '' },
   // the four commands, stacked under the slot
-  { id: 'analyze', kind: 'white', x: 9.6, z: -10.0, w: 10.4, d: 2.1, icon: 'analyze', label: 'ANALYZE' },
-  { id: 'recipe', kind: 'white', x: 9.6, z: -6.5, w: 10.4, d: 2.1, icon: 'recipe', label: 'RECIPE' },
-  { id: 'reaper', kind: 'white', x: 9.6, z: -3.0, w: 10.4, d: 2.1, icon: 'reaper', label: 'REAPER' },
-  { id: 'fl', kind: 'white', x: 9.6, z: 0.5, w: 10.4, d: 2.1, icon: 'fl', label: 'FL STUDIO' },
+  { id: 'analyze', kind: 'white', x: 9.9, z: -10.0, w: 12.6, d: 2.1, icon: 'analyze', label: 'ANALYZE' },
+  { id: 'recipe', kind: 'white', x: 9.9, z: -6.5, w: 12.6, d: 2.1, icon: 'recipe', label: 'RECIPE' },
+  { id: 'reaper', kind: 'white', x: 9.9, z: -3.0, w: 12.6, d: 2.1, icon: 'reaper', label: 'REAPER' },
+  { id: 'fl', kind: 'white', x: 9.9, z: 0.5, w: 12.6, d: 2.1, icon: 'fl', label: 'FL STUDIO' },
   // bottom left: the arrows, with BACK and OK beside them like B and A
   { id: 'up', kind: 'dark', x: -15.2, z: 7.6, w: 2.6, d: 2.3, icon: 'up', label: '' },
   { id: 'down', kind: 'dark', x: -15.2, z: 10.8, w: 2.6, d: 2.3, icon: 'down', label: '' },
@@ -419,7 +419,8 @@ const ICONS = {
   eject: 'M9 2l7 8H2zM2 14h14', play: 'M4 2l10 6-10 6z', music: 'M7 16V3l9-2v13M4.5 13.5a2.5 2.5 0 1 0 .01 0M13.5 11.5a2.5 2.5 0 1 0 .01 0',
 };
 const ICON_BOX = { analyze: [34, 20], recipe: [24, 22], reaper: [26, 22], fl: [26, 22], up: [16, 10], down: [16, 10], eject: [18, 16], music: [18, 20], play: [16, 16] };
-const KH = 0.95, KTOP = TOP + KH / 2;
+const TALL = new Set(['play', 'music', 'eject', 'tidy']); // the tall ones; every other key sits low and flat
+for (const k of KEYS) k.h = TALL.has(k.id) ? 0.95 : 0.55;
 const haloTex = (() => { const { g, tex } = canvasTex(128, 128); const r = g.createRadialGradient(64, 64, 10, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.85)'); r.addColorStop(0.55, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); tex.needsUpdate = true; return tex; })();
 
 function keyTop(k) {
@@ -461,12 +462,12 @@ for (const k of KEYS) {
   const topMat = new THREE.MeshPhysicalMaterial({ ...rubber, map: tex.map, emissiveMap: tex.emissiveMap, emissive: '#000000' });
   const sideMat = new THREE.MeshPhysicalMaterial({ ...rubber, color: dark ? '#232428' : '#d8d6d0', emissive: '#000000' });
   let geo, mats, ring;
-  if (round) { geo = new THREE.CylinderGeometry(k.r, k.r * 1.04, KH, 64, 1); mats = [sideMat, topMat, sideMat]; ring = new THREE.CylinderGeometry(k.r + 0.24, k.r + 0.24, 0.12, 64); }
+  if (round) { geo = new THREE.CylinderGeometry(k.r, k.r * 1.04, k.h, 64, 1); mats = [sideMat, topMat, sideMat]; ring = new THREE.CylinderGeometry(k.r + 0.24, k.r + 0.24, 0.12, 64); }
   else {
-    geo = new RoundedBoxGeometry(k.w, KH, k.d, 4, k.shape === 'pill' ? k.d / 2 - 0.02 : 0.32); mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+    geo = new RoundedBoxGeometry(k.w, k.h, k.d, 4, k.shape === 'pill' ? k.d / 2 - 0.02 : Math.min(0.32, k.h / 2 - 0.02)); mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
     ring = new RoundedBoxGeometry(k.w + 0.48, 0.12, k.d + 0.48, 2, k.shape === 'pill' ? (k.d + 0.48) / 2 - 0.02 : 0.5);
   }
-  const mesh = new THREE.Mesh(geo, mats); mesh.position.set(k.x, KTOP, k.z); mesh.castShadow = true; mesh.receiveShadow = true;
+  const mesh = new THREE.Mesh(geo, mats); mesh.position.set(k.x, TOP + k.h / 2, k.z); mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.userData.key = k; dev.add(mesh);
   // an LED strip around the base of every key that can light up, showing in the gap
   const ledMat = new THREE.MeshBasicMaterial({ color: offLed, toneMapped: false });
@@ -1105,7 +1106,7 @@ let held = null, dial = null;
 const DETENT = 0.3; // radians of turn per click of the dial
 const plusKey = KEYS.find((k) => k.id === 'plus');
 function plusAngle(e) {
-  const c = dev.localToWorld(new THREE.Vector3(plusKey.x, KTOP, plusKey.z)).project(camera);
+  const c = dev.localToWorld(new THREE.Vector3(plusKey.x, TOP + plusKey.h / 2, plusKey.z)).project(camera);
   return Math.atan2(e.clientY - (1 - c.y) / 2 * innerHeight, e.clientX - (c.x + 1) / 2 * innerWidth);
 }
 function turnDial(dir) { optStep(OPT_ROWS[S.setCursor], dir); thud(0.12); refresh(); }
@@ -1229,7 +1230,7 @@ function frame() {
     if (reduceMotion.matches) { k.p = target; k.v = 0; } else { k.v += (900 * (target - k.p) - 22 * k.v) * dt; k.p += k.v * dt; }
     const sink = k.sink || 0; // sinking into the body as the device turns into the keyboard
     k.mesh.scale.set(1 + 0.06 * k.p, Math.max(0.35, 1 - 0.42 * k.p) * (1 - 0.8 * sink), 1 + 0.06 * k.p);
-    k.mesh.position.y = KTOP - KH * 0.21 * k.p - KH * 0.9 * sink;
+    k.mesh.position.y = TOP + k.h / 2 - k.h * 0.21 * k.p - k.h * 0.9 * sink;
   }
   if (plusKey.spinTo != null) { plusKey.spin += (plusKey.spinTo - plusKey.spin) * Math.min(1, dt * (reduceMotion.matches ? 60 : 14)); if (Math.abs(plusKey.spinTo - plusKey.spin) < 0.001) { plusKey.spin = plusKey.spinTo; plusKey.spinTo = null; } }
   plusKey.mesh.rotation.y = plusKey.spin || 0;
