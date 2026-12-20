@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { PARTS, SPEEDS, sounding, barOf, barLen, firstNote, noteName, usesFlats, midiFile } from './notes.js';
 
 export const KB = { W: 60, D: 28, FX: 27.5, FZ: 11 };
-const PL = { w: KB.W - 2.6, d: KB.D - 2.6 }, PX = 40; // the printed plate, and its pixels per unit
+const PL = { w: KB.W - 0.2, d: KB.D - 0.2 }, PX = 40; // the printed plate, and its pixels per unit
 const NK = 37, BED_X0 = -8.5, BED_W = 36, WW = BED_W / 22, KZ0 = -1.25, WD = 10.6, BD = 6.4, BW = WW * 0.56;
 const SCR = { x: BED_X0 + BED_W / 2, z: -5.9, w: BED_W, d: 5.6 }, RO = { x: -21.3, z: -5.7, w: 12.6, d: 5.2 };
 const SCR_PX = [1440, 224], RO_PX = [504, 208];
@@ -38,6 +38,17 @@ export function slab(w, h, d, r, bev = 0.07) {
     v.normalize(); out.set([v.x, v.y, v.z], i * 3);
   }
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
+// The printed top: covers the whole flat top of a slab, corners rounded to match, so there's no band round the edge.
+// UVs run like a PlaneGeometry's, so the same canvas maths prints in the same places.
+export function topPlate(w, d, r) {
+  const x = w / 2, z = d / 2, c = Math.min(r, x, z), s = new THREE.Shape();
+  s.moveTo(-x + c, -z); s.lineTo(x - c, -z); s.quadraticCurveTo(x, -z, x, -z + c); s.lineTo(x, z - c); s.quadraticCurveTo(x, z, x - c, z);
+  s.lineTo(-x + c, z); s.quadraticCurveTo(-x, z, -x, z - c); s.lineTo(-x, -z + c); s.quadraticCurveTo(-x, -z, -x + c, -z);
+  const g = new THREE.ShapeGeometry(s, 20), pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + x) / w, (pos.getY(i) + z) / d);
   return g;
 }
 
@@ -84,7 +95,7 @@ export function createKeyboard(ctx) {
   const plateMat = new THREE.MeshPhysicalMaterial({ map: plate.tex, clearcoat: 0.2, clearcoatRoughness: 0.6, transparent: true });
   const body = new THREE.Mesh(slab(KB.W, DH, KB.D, 1.4), ctx.bodyMat);
   body.position.y = FOOT + DH / 2; body.castShadow = body.receiveShadow = true; kb.add(body);
-  const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PL.w, PL.d), plateMat);
+  const plateMesh = new THREE.Mesh(topPlate(PL.w, PL.d, 1.3), plateMat);
   plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.y = TOP + 0.002; plateMesh.receiveShadow = true; kb.add(plateMesh);
   const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
   for (const [x, z] of [[-KB.FX, -KB.FZ], [KB.FX, -KB.FZ], [-KB.FX, KB.FZ], [KB.FX, KB.FZ]]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); kb.add(f); }

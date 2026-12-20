@@ -3,11 +3,11 @@
 // is in the window loops, and KEEP makes it a Vital sampler preset. Pull it off (or press BACK) to put it away.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { canvasTex, edgeGlow, rubberFace, ridges, slab, copyFinish } from './keyboard.js';
+import { canvasTex, edgeGlow, rubberFace, ridges, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes, noteName, usesFlats } from './notes.js';
 
 export const SP = { W: 40, D: 18 };
-const PL = { w: SP.W - 2.6, d: SP.D - 2.6 }, PX = 40; // the printed plate, and its pixels per unit
+const PL = { w: SP.W - 0.2, d: SP.D - 0.2 }, PX = 40; // the printed plate, and its pixels per unit
 const SHORTEST = 0.05, LONGEST = 8, BIN = 64; // the CLI's limits (sampling.SHORTEST, LONGEST)
 const SCR = { x: -4.6, z: -0.9, w: 26, d: 7.0 }, SCR_PX = [1560, 420];
 const RO = { x: 14.2, z: -4.5, w: 7.8, d: 4.0 }, RO_PX = [468, 240];
@@ -60,7 +60,7 @@ export function createSampler(ctx) {
   body.position.y = FOOT + H / 2; body.castShadow = body.receiveShadow = true; body.userData.sp = { type: 'body' }; sp.add(body); pick.push(body);
   const plate = canvasTex(PL.w * PX, PL.d * PX);
   const plateMat = new THREE.MeshPhysicalMaterial({ map: plate.tex, clearcoat: 0.2, clearcoatRoughness: 0.6 });
-  const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PL.w, PL.d), plateMat);
+  const plateMesh = new THREE.Mesh(topPlate(PL.w, PL.d, 1.1), plateMat);
   plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.y = TOP + 0.002; plateMesh.receiveShadow = true; plateMesh.userData.sp = { type: 'body' }; sp.add(plateMesh); pick.push(plateMesh);
   const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
   for (const [x, z] of [[-16.5, -6.2], [16.5, -6.2], [-16.5, 6.2], [16.5, 6.2]]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.1, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); sp.add(f); }

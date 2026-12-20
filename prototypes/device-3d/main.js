@@ -8,7 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PARTS, loadNotes, drawRoll, barOf, barStart, firstNote, sounding, noteName, usesFlats } from './notes.js';
-import { createKeyboard, KB, slab, copyFinish } from './keyboard.js';
+import { createKeyboard, KB, slab, copyFinish, topPlate } from './keyboard.js';
 import { createSampler, clock } from './sampler.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -370,7 +370,7 @@ desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true; scene.add(desk);
 
 // ---------------------------------------------------------------- the device
 const DW = 40, DD = 34, DH = 3.6, FOOT = 0.7, TOP = FOOT + DH;
-const PW = 37.2, PD = 31.2, PX = 40; // printed top plate, px per unit
+const PW = DW - 0.2, PD = DD - 0.2, PX = 40; // printed top plate, px per unit
 const dev = new THREE.Group(); dev.position.set(7, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
 
 const bodyMat = new THREE.MeshPhysicalMaterial({ clearcoat: 0.25, clearcoatRoughness: 0.6 });
@@ -388,7 +388,7 @@ for (const [x, z] of [[-16.5, -13.5], [16.5, -13.5], [-16.5, 13.5], [16.5, 13.5]
 
 const plate = canvasTex(PW * PX, PD * PX);
 const plateMat = new THREE.MeshPhysicalMaterial({ map: plate.tex, clearcoat: 0.2, clearcoatRoughness: 0.6 });
-const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PW, PD), plateMat);
+const plateMesh = new THREE.Mesh(topPlate(PW, PD, 1.3), plateMat);
 plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.y = TOP + 0.002; plateMesh.receiveShadow = true; dev.add(plateMesh);
 const P = (x, z) => [(x + PW / 2) * PX, (z + PD / 2) * PX];
 
