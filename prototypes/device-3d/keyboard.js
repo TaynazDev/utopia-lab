@@ -16,26 +16,26 @@ const RX_DUR = 2.6, PRESS = 0.035; // seconds the transmission takes; how far a 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
 const OFF = new THREE.Color('#141417');
 
-function canvasTex(w, h) {
+export function canvasTex(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   return { c, g: c.getContext('2d'), tex };
 }
 // light through silicone: dim in the middle, bright at the edges
-function edgeGlow(w, h) {
+export function edgeGlow(w, h) {
   const t = canvasTex(w, h), g = t.g;
   const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, '#ffffff'); gx.addColorStop(0.22, '#6a6a6a'); gx.addColorStop(0.78, '#6a6a6a'); gx.addColorStop(1, '#ffffff');
   g.fillStyle = gx; g.fillRect(0, 0, w, h);
   const gy = g.createLinearGradient(0, 0, 0, h); gy.addColorStop(0, 'rgba(0,0,0,.45)'); gy.addColorStop(0.85, 'rgba(0,0,0,0)'); gy.addColorStop(1, 'rgba(255,255,255,.6)');
   g.fillStyle = gy; g.fillRect(0, 0, w, h); t.tex.needsUpdate = true; return t.tex;
 }
-function ridges() { // the grip on a wheel
+export function ridges() { // the grip on a wheel
   const t = canvasTex(256, 32), g = t.g; g.fillStyle = '#1d1e22'; g.fillRect(0, 0, 256, 32);
   for (let i = 0; i < 48; i++) { g.fillStyle = '#34353b'; g.fillRect(i * 256 / 48, 0, 2.2, 32); }
   t.tex.needsUpdate = true; return t.tex;
 }
 // the rubber everywhere on the device: a soft gradient, lightest just above the middle, darker at the rim
-function rubberFace(g, w, h, white) {
+export function rubberFace(g, w, h, white) {
   const rg = g.createRadialGradient(w / 2, h * 0.44, 2, w / 2, h / 2, Math.max(w, h) * 0.62);
   if (white) { rg.addColorStop(0, '#f5f4f0'); rg.addColorStop(0.6, '#e4e2dc'); rg.addColorStop(1, '#bcb9b1'); } else { rg.addColorStop(0, '#3e3f44'); rg.addColorStop(0.6, '#2d2e32'); rg.addColorStop(1, '#1c1d20'); }
   g.fillStyle = rg; g.fillRect(0, 0, w, h);

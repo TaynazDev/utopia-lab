@@ -5,8 +5,9 @@
     .venv/bin/python prototypes/device-3d/tools/notes_json.py ~/Music/utopia.lab/ETHANOL
         writes audio/ETHANOL.notes.json: audio/ is gitignored, so your own music stays on your Mac
 
-Also puts the 808 (bass) and chords-and-melody (other) stems in audio/<track>/ for SOLO:
-links to your results folder, or written fresh for the example.
+Also puts the 808 (bass) and chords-and-melody (other) stems in audio/<track>/ for SOLO and the sampler:
+links to your results folder, or written fresh for the example. The sampler's dots are the clean hits
+`utopia sample` suggests, from the engine's own sampling.candidates.
 Times are in seconds from the start of the audio, so the piano roll follows the song.
 Each note is [start, end, pitch, slide-to pitch or null].
 """
@@ -82,7 +83,28 @@ def from_results(folder: Path) -> tuple[str, dict]:
         src, link = folder / "stems" / f"{stem}.wav", stems / f"{stem}.wav"
         if src.exists() and not link.exists():
             link.symlink_to(src)
-    return title, {"title": title, "stems": STEMS(title), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4), "parts": parts}
+    song = next((HERE / "audio" / f"{title}{ext}" for ext in (".mp3", ".wav", ".flac", ".m4a") if (HERE / "audio" / f"{title}{ext}").is_file()), None)
+    hits = sample_hits(report, {"808": folder / "stems" / "bass.wav", "synths": folder / "stems" / "other.wav", "full": song})
+    return title, {"title": title, "stems": STEMS(title), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
+                   "parts": parts, "hits": hits}
+
+
+def sample_hits(report: dict, sources: dict) -> dict:
+    """The clean hits `utopia sample` marks under the song, per source: [start, length, note]."""
+    sys.path.insert(0, str(HERE.parent.parent / "engine"))
+    from utopialab import sampling
+    from utopialab.audio import Audio, load
+
+    out = {}
+    for source, audio in sources.items():
+        if isinstance(audio, Path):
+            if not audio.is_file():
+                continue
+            audio = load(audio)
+        elif not isinstance(audio, Audio):
+            continue
+        out[source] = [[round(c.start, 3), round(c.length, 3), c.note] for c in sampling.candidates(report, source, audio)]
+    return out
 
 
 def STEMS(title: str) -> dict:
@@ -117,6 +139,13 @@ def example() -> dict:
             if step is not None:
                 melody.append((at(b, i * 0.5), at(b, i * 0.5 + 0.45), 72 + home + step, None))
     first = melody[0][2]
+    from utopialab.audio import Audio
+
+    as_report = lambda ns: [{"start": a, "end": b, "pitch": p, "note": name(p, FLATS), "slides": [1] if g is not None else []} for a, b, p, g in ns]  # noqa: E731
+    report = {"bass": {"notes": as_report(bass)}, "melody": {"notes": as_report(melody)}}
+    hits = sample_hits(report, {"808": Audio(track.parts["bass"].astype("float32"), track.sr),
+                                "synths": Audio(track.parts["other"].astype("float32"), track.sr),
+                                "full": Audio(track.mix.astype("float32"), track.sr)})
     held = {}
     for s, e, p, _ in bass:
         held[p] = held.get(p, 0) + e - s
@@ -137,6 +166,7 @@ def example() -> dict:
                 "Short notes with a fast decay. Leave the gaps in: they make the bounce.",
                 "Pan it a little to the left so it sits beside the 808."]},
         },
+        "hits": hits,
     }
 
 
@@ -153,6 +183,7 @@ def main() -> None:
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     counts = ", ".join(f"{k} {len(v['notes'])}" for k, v in data["parts"].items())
+    counts += "; hits " + ", ".join(f"{k} {len(v)}" for k, v in data.get("hits", {}).items())
     print(f"wrote {out.relative_to(HERE)}: {counts}")
 
 
