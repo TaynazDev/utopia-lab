@@ -45,7 +45,7 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 | `vendor/three/` | three.js r187 and the add-ons it uses (rounded boxes, room lighting, bloom) | MIT, see `vendor/three/LICENSE` |
 | `fonts/` | Caveat, VT323, Cinzel, Cormorant Garamond | SIL OFL 1.1, see `fonts/LICENSE-*` |
 
-The sounds are stand-ins until real samples are recorded.
+The sounds are stand-ins until real samples are recorded. To try a real snap, put a recording at `audio/snap.wav` (and `audio/unsnap.wav` for pulling it off): the sampler plays those instead.
 
 The demo tapes play `audio/ETHANOL.mp3` and `audio/example_track.wav` if they're there. Copy them in yourself: `audio/` stays out of git. A song you drop on the window plays from your own file.
 
