@@ -3,7 +3,7 @@
 // is in the window loops, and KEEP makes it a Vital sampler preset. Pull it off (or press BACK) to put it away.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { canvasTex, edgeGlow, rubberFace, ridges, slab } from './keyboard.js';
+import { canvasTex, edgeGlow, rubberFace, ridges, slab, copyFinish } from './keyboard.js';
 import { loadNotes, noteName, usesFlats } from './notes.js';
 
 export const SP = { W: 40, D: 18 };
@@ -132,6 +132,7 @@ export function createSampler(ctx) {
 
   // ---- the printed top
   function drawPlate() {
+    copyFinish(plateMat, ctx.bodyMat);
     const b = ctx.body(), g = plate.g, W = plate.c.width, Hh = plate.c.height;
     const P = (x, z) => [(x + PL.w / 2) * PX, (z + PL.d / 2) * PX];
     g.fillStyle = b.albedo; g.fillRect(0, 0, W, Hh);

@@ -8,7 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PARTS, loadNotes, drawRoll, barOf, barStart, firstNote, sounding, noteName, usesFlats } from './notes.js';
-import { createKeyboard, KB, slab } from './keyboard.js';
+import { createKeyboard, KB, slab, copyFinish } from './keyboard.js';
 import { createSampler, clock } from './sampler.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -186,15 +186,15 @@ const STEPS = [
 const TICKS_PER_STEP = 12; // 250 ms ticks: the fake analysis takes 24 s
 
 const BODIES = {
-  graphite: { albedo: '#2c2d31', side: '#2a2b2f', rough: 0.62, metal: 0.15, ink: '#a5a6ad', well: '#19191c', logo: '#e9e7f0', engrave: '#4d4e54' },
-  light: { albedo: '#d3d4d7', side: '#c9cacd', rough: 0.55, metal: 0.05, ink: '#3c3d42', well: '#b2b3b8', logo: '#1e1e22', engrave: '#9c9da2' },
-  silver: { albedo: '#cfd2d5', side: '#c6c9cc', rough: 0.34, metal: 1.0, ink: '#2f3135', well: '#9fa2a7', logo: '#1c1d20', engrave: '#8c8f94', brushed: true },
-  'space grey': { albedo: '#606267', side: '#5a5c61', rough: 0.45, metal: 0.9, ink: '#dcdde0', well: '#3c3e42', logo: '#f2f2f4', engrave: '#45474b', grain: true },
+  graphite: { albedo: '#2c2d31', side: '#2a2b2f', rough: 0.42, metal: 0.6, sheen: true, ink: '#a5a6ad', well: '#19191c', logo: '#e9e7f0', engrave: '#4d4e54' },
+  light: { albedo: '#d3d4d7', side: '#c9cacd', rough: 0.4, metal: 0.55, sheen: true, ink: '#3c3d42', well: '#b2b3b8', logo: '#1e1e22', engrave: '#9c9da2' },
+  silver: { albedo: '#cfd2d5', side: '#c6c9cc', rough: 0.32, metal: 1.0, sheen: true, ink: '#2f3135', well: '#9fa2a7', logo: '#1c1d20', engrave: '#8c8f94', brushed: true },
+  'space grey': { albedo: '#606267', side: '#5a5c61', rough: 0.38, metal: 0.9, sheen: true, ink: '#dcdde0', well: '#3c3e42', logo: '#f2f2f4', engrave: '#45474b', grain: true },
   midnight: { albedo: '#2a2346', side: '#251f3f', rough: 0.58, metal: 0.12, ink: '#b9b0dc', well: '#18142b', logo: '#efeaff', engrave: '#4a4170' },
   cherry: { albedo: '#a3262c', side: '#981f26', rough: 0.5, metal: 0.08, ink: '#ffd9d6', well: '#6d1419', logo: '#fff2ef', engrave: '#c4474c' },
   sage: { albedo: '#8fa68e', side: '#879e86', rough: 0.6, metal: 0.04, ink: '#27322a', well: '#6c8270', logo: '#1d261f', engrave: '#a9bda8' },
   cream: { albedo: '#e8dfcc', side: '#ded4bf', rough: 0.6, metal: 0.03, ink: '#4a4135', well: '#c9bea6', logo: '#2b251c', engrave: '#b8ad95' },
-  cobalt: { albedo: '#2546a8', side: '#203f9b', rough: 0.4, metal: 0.55, ink: '#d6e0ff', well: '#162c6e', logo: '#f1f4ff', engrave: '#4b68c4', grain: true },
+  cobalt: { albedo: '#2546a8', side: '#203f9b', rough: 0.36, metal: 0.75, sheen: true, ink: '#d6e0ff', well: '#162c6e', logo: '#f1f4ff', engrave: '#4b68c4', grain: true },
 };
 
 // ---------------------------------------------------------------- helpers
@@ -374,6 +374,11 @@ const PW = 37.2, PD = 31.2, PX = 40; // printed top plate, px per unit
 const dev = new THREE.Group(); dev.position.set(7, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
 
 const bodyMat = new THREE.MeshPhysicalMaterial({ clearcoat: 0.25, clearcoatRoughness: 0.6 });
+const beadTex = (() => { // bead-blast: a fine speckle in the roughness, so metal catches light unevenly like the real thing
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), im = g.createImageData(256, 256);
+  for (let i = 0; i < im.data.length; i += 4) { const v = 215 + Math.random() * 40; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); return t;
+})();
 const body = new THREE.Mesh(slab(DW, DH, DD, 1.4), bodyMat);
 body.position.y = FOOT + DH / 2; body.castShadow = true; body.receiveShadow = true; dev.add(body);
 const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
@@ -556,7 +561,10 @@ function drawPlate() {
   const fg = frontLogo.g; fg.clearRect(0, 0, 512, 64); fg.font = 'italic 500 40px "Cormorant Garamond"'; fg.textAlign = 'center'; fg.textBaseline = 'middle';
   fg.fillStyle = 'rgba(255,255,255,.12)'; fg.fillText('utopia.lab', 256, 33); fg.fillStyle = b.engrave; fg.fillText('utopia.lab', 256, 31); frontLogo.tex.needsUpdate = true;
   bodyMat.color.set(b.side); bodyMat.roughness = b.rough; bodyMat.metalness = b.metal;
-  plateMat.roughness = b.rough; plateMat.metalness = b.metal;
+  // anodised metal: fine bead-blast grain, brighter reflections and a thin glossy coat; the painted colours stay satin
+  bodyMat.roughnessMap = b.sheen ? beadTex : null; bodyMat.envMapIntensity = b.sheen ? 1.9 : 1;
+  bodyMat.clearcoat = b.sheen ? 0.45 : 0.25; bodyMat.clearcoatRoughness = b.sheen ? 0.28 : 0.6; bodyMat.needsUpdate = true;
+  copyFinish(plateMat, bodyMat);
   kbd.restyle(); smp.restyle();
 }
 

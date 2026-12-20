@@ -41,6 +41,12 @@ export function slab(w, h, d, r, bev = 0.07) {
   return g;
 }
 
+// The printed plates share the body's finish (but not its grain map: their own canvas carries the grain).
+export function copyFinish(dst, src) {
+  dst.roughness = src.roughness; dst.metalness = src.metalness; dst.envMapIntensity = src.envMapIntensity;
+  dst.clearcoat = src.clearcoat; dst.clearcoatRoughness = src.clearcoatRoughness;
+}
+
 export function canvasTex(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -192,6 +198,7 @@ export function createKeyboard(ctx) {
 
   // ---- the printed top plate
   function drawPlate() {
+    copyFinish(plateMat, ctx.bodyMat);
     const b = ctx.body(), g = plate.g, W = plate.c.width, H = plate.c.height, rnd = rng(7);
     const P = (x, z) => [(x + PL.w / 2) * PX, (z + PL.d / 2) * PX];
     g.fillStyle = b.albedo; g.fillRect(0, 0, W, H);
