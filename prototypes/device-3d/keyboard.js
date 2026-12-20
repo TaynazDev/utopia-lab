@@ -14,7 +14,7 @@ const BLACK = new Set([1, 3, 6, 8, 10]);
 const ZOOMS = [1, 2, 4]; // bars of notes on the screen
 const RX_DUR = 2.6, PRESS = 0.035; // seconds the transmission takes; how far a clicked key dips (radians)
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
-const OFF = new THREE.Color('#141417'), DIM = new THREE.Color('#6f6d69');
+const OFF = new THREE.Color('#141417');
 
 function canvasTex(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -96,7 +96,6 @@ export function createKeyboard(ctx) {
     if (black) { // white rubber, the same as the buttons: the light comes through its edges
       const rub = { emissive: '#000', roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff') };
       const top = new THREE.MeshPhysicalMaterial({ ...rub, map: sharpTop.tex, emissiveMap: rubberGlow }), side = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d8d6d0' });
-      top.userData.base = new THREE.Color('#ffffff'); side.userData.base = new THREE.Color('#d8d6d0');
       mats = [side, side, top, side, side, side];
     } else { const m = naturalMat(); mats = [m, m, m, m, m, m]; }
     const mesh = new THREE.Mesh(black ? blackGeo : whiteGeo, mats); mesh.position.z = (black ? BD : WD) / 2; mesh.castShadow = mesh.receiveShadow = true;
@@ -437,9 +436,9 @@ export function createKeyboard(ctx) {
       k.hinge.rotation.x = PRESS * k.p; k.hinge.position.y = (k.black ? TOP + 0.85 : TOP + 0.06) - (1 - k.rise) * 1.6; k.hinge.visible = k.rise > 0.01;
       const on = (lit.has(st.base + k.i) && r > 0.5) || st.clicked === k.i ? 1 : 0;
       k.l = ctx.reduce() ? on : k.l + (on - k.l) * Math.min(1, dt * (on ? 40 : 9));
-      if (k.black) { // lit like a white button all the time; the one you hear goes dark
+      if (k.black) { // lit like a white button, only brighter; the one you hear just switches its light off
         const lvl = (1 - k.l) * glow * k.rise;
-        for (const [mat, e] of [[k.mats[2], 2.2], [k.mats[0], 4]]) { mat.color.copy(mat.userData.base).lerp(DIM, k.l * k.rise); mat.emissive.copy(accent); mat.emissiveIntensity = e * lvl; }
+        for (const [mat, e] of [[k.mats[2], 3.4], [k.mats[0], 6.5]]) { mat.emissive.copy(accent); mat.emissiveIntensity = e * lvl; }
       } else k.spill.material.color.copy(accent).multiplyScalar(4 * k.l * glow * k.rise); // backlit: the light spills out from under it
       if (on && k.rise > 0.9) { const n = (k.wasOn ? 0 : 5) + (Math.random() < dt * 9 ? 1 : 0); for (let j = 0; j < n; j++) dust(k); }
       k.wasOn = !!on;
