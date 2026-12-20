@@ -127,9 +127,10 @@ export function createKeyboard(ctx) {
     if (round) { t.tex.center.set(0.5, 0.5); t.tex.rotation = Math.PI / 2; }
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(c.white ? '#ffffff' : '#55565c'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: c.white ? '#d8d6d0' : '#232428' });
-    const geo = round ? new THREE.CylinderGeometry(c.r, c.r * 1.04, 0.95, 48) : new RoundedBoxGeometry(c.w, 0.95, c.d, 4, 0.32);
+    c.h = c.id === 'play' ? 0.95 : 0.55; // flat like the device's keys; PLAY stays tall
+    const geo = round ? new THREE.CylinderGeometry(c.r, c.r * 1.04, c.h, 48) : new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02));
     const mesh = new THREE.Mesh(geo, round ? [sideMat, topMat, sideMat] : [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-    mesh.position.set(c.x, TOP + 0.47, c.z); mesh.castShadow = true; mesh.userData.kb = { type: 'ctl', id: c.id }; kb.add(mesh); pick.push(mesh);
+    mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.kb = { type: 'ctl', id: c.id }; kb.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
   }
 
@@ -449,7 +450,7 @@ export function createKeyboard(ctx) {
     CTL.forEach((c, j) => {
       const rise = smooth((appear - 0.2 - j * 0.03) / 0.3);
       if (ctx.reduce()) { c.p = c.down ? 1 : 0; } else { c.v += (900 * ((c.down ? 1 : 0) - c.p) - 22 * c.v) * dt; c.p += c.v * dt; }
-      c.mesh.position.y = TOP + 0.47 - (1 - rise) * 1.2 - 0.2 * c.p; c.mesh.scale.y = Math.max(0.35, 1 - 0.42 * c.p);
+      c.mesh.position.y = TOP + c.h / 2 - (1 - rise) * 1.2 - 0.21 * c.h * c.p; c.mesh.scale.y = Math.max(0.35, 1 - 0.42 * c.p);
       const level = (c.white && litCtl[c.id] ? 1 : litCtl[c.id] ? 0.6 : 0) * glow * rise;
       c.topMat.emissive.copy(level ? accent : OFF); c.topMat.emissiveIntensity = 2.2 * level; c.sideMat.emissive.copy(level ? accent : OFF); c.sideMat.emissiveIntensity = 4 * level;
     });
