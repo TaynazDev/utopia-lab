@@ -523,9 +523,9 @@ for (const k of KEYS) {
   const strip = new THREE.Mesh(ring, ledMat); strip.position.set(k.x, TOP + 0.06, k.z); dev.add(strip); k.strip = strip;
   let dot = null;
   if (k.dot) { dot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10), new THREE.MeshBasicMaterial({ color: offLed, toneMapped: false })); dot.position.set(k.x + (k.x < 0 ? -1 : 1) * (k.w / 2 + 0.75), TOP + 0.08, k.z); dev.add(dot); }
-  const hw = (round ? k.r * 2 : k.w) + 3.6, hd = (round ? k.r * 2 : k.d) + 3.6;
+  const hw = (round ? k.r * 2 : k.w) + 3.6, hd = (round ? k.r * 2 : k.d) + (k.label ? 2.2 : 3.6); // shorter, and nudged back, where a label is printed below
   const halo = new THREE.Mesh(new THREE.PlaneGeometry(hw, hd), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
-  halo.rotation.x = -Math.PI / 2; halo.position.set(k.x, TOP + 0.02, k.z); dev.add(halo);
+  halo.rotation.x = -Math.PI / 2; halo.position.set(k.x, TOP + 0.02, k.z - (k.label ? 0.5 : 0)); dev.add(halo);
   Object.assign(k, { mesh, topMat, sideMat, halo, ledMat, dot, p: 0, v: 0, down: false });
   keyMeshes.push(mesh);
 }
