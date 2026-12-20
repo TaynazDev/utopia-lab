@@ -277,27 +277,35 @@ function thud(level, delay = 0, low = false) {
   cg.gain.setValueAtTime(0.35 * level, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
   c.connect(cf).connect(cg).connect(a.destination); c.start(t); c.stop(t + 0.03);
 }
-function burst(type, freq, level, len, delay = 0) { // a short filtered noise hit
+let verb = null;
+function reverb() { // a big room, made once: two seconds and a half of fading noise, a little darker at the top
+  if (verb) return verb;
+  const a = audio(), sr = a.sampleRate, len = Math.floor(sr * 2.6), ir = a.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4) * Math.min(1, i / (sr * 0.01)); }
+  const conv = a.createConvolver(), tone = a.createBiquadFilter(), wet = a.createGain();
+  conv.buffer = ir; tone.type = 'lowpass'; tone.frequency.value = 6000; wet.gain.value = 2.8;
+  conv.connect(tone).connect(wet).connect(a.destination);
+  return (verb = conv);
+}
+function burst(type, freq, level, len, delay = 0, send = 0, q = null) { // a short filtered noise hit; send = how much goes into the reverb
   const a = audio(), t = a.currentTime + delay + 0.005, n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-  n.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = type === 'bandpass' ? 1.4 : 0.7;
+  n.buffer = noiseBuf; n.playbackRate.value = 0.9 + Math.random() * 0.2; f.type = type; f.frequency.value = freq; f.Q.value = q ?? (type === 'bandpass' ? 1.4 : 0.7);
   g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   n.connect(f).connect(g).connect(a.destination); n.start(t); n.stop(t + len + 0.02);
+  if (send) { const sg = a.createGain(); sg.gain.value = send; g.connect(sg).connect(reverb()); }
 }
 const sound = {
   key: () => thud(0.45), big: () => thud(0.9, 0, true),
   load: () => { thud(0.7); thud(1, 0.085, true); },
-  snap: () => { // magnets catching: a sharp tick, then a short hard knock
+  snap: () => { // magnets catching, all noise and no tone: a click, a snap, a thunk, and a big room after it
     if (!S.sounds) return;
-    const a = audio(), t = a.currentTime + 0.013;
-    const knock = (f0, f1, level, len, at) => { const o = a.createOscillator(), g = a.createGain();
-      o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + len * 0.7);
-      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(level, at + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
-      o.connect(g).connect(a.destination); o.start(at); o.stop(at + len + 0.02); };
-    burst('highpass', 3800, 1.6, 0.009);
-    knock(1500, 360, 0.9, 0.05, t); knock(190, 70, 0.75, 0.09, t + 0.004); // the click, then the weight behind it
-    burst('bandpass', 1900, 1.2, 0.035, 0.008); thud(0.7, 0.01, true);
+    burst('highpass', 5200, 1.1, 0.005, 0, 0.9); // the click of the two edges meeting
+    burst('bandpass', 2700, 1.6, 0.02, 0.002, 1.0, 1.1); // the snap
+    burst('bandpass', 900, 1.4, 0.035, 0.004, 0.8, 1.6); // the plastic around it
+    burst('lowpass', 320, 3.2, 0.07, 0.005, 0.7, 2.5); // the thunk: the bodies knocking together
+    burst('bandpass', 140, 3.4, 0.09, 0.006, 0.6, 3); // and their weight
   },
-  unsnap: () => { if (!S.sounds) return; burst('highpass', 2600, 0.4, 0.009); burst('bandpass', 900, 0.22, 0.06, 0.012); },
+  unsnap: () => { if (!S.sounds) return; burst('highpass', 3000, 0.6, 0.008, 0, 0.7); burst('bandpass', 1100, 0.5, 0.05, 0.01, 0.6); burst('lowpass', 300, 1.2, 0.05, 0.012, 0.5, 2); },
   tick: () => { if (S.sounds) burst('highpass', 4200, 0.1, 0.004); },
 };
 
