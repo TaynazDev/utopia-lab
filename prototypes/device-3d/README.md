@@ -25,6 +25,8 @@ Then open http://localhost:8791. It works offline, because three.js and the font
 - **library** (home menu): every tape you own. ▲▼ moves through them and outlines the tape on the desk; OK loads it, PLAY plays it.
 - **ANALYZE** shows every option the CLI has: genre, sub-genre, styles, stem model, passes, splitting the stems (or again), the GPU, and the ping. The bottom of the screen shows the exact `utopia analyze` command those choices make.
 - **genre** (from ANALYZE or **genres** on the home menu): pick a genre, then a sub-genre (with its usual BPM), then switch styles on and off. BACK goes back to where you came from.
+- Before ANALYZE, REAPER or FL STUDIO save anything, a page shows where it will go, with **change folder** and **don't show this again** (turn it back on in options). Another folder adds `--out` to the command.
+- The computer keyboard works the device: ↑ ↓ move, Enter is OK, Delete is BACK, and ← → turn the **+** dial in options. The keys on the device press down with you.
 - **options** (last item on the home menu): body finish, light colour and its tone, glow strength, glowing dark keys, the under-glow strip, easter eggs and sounds. ▲▼ pick a row, OK changes it. On **tone** and **glow**, drag around the big **+** (or scroll over it) to turn it like a dial: the ring around it shows where it is. Violet runs from ultraviolet to orchid, the CLI's own colours, and the screen shows the matching `utopia accent` command. Your choices are kept for next time.
 
 ## What's in here
