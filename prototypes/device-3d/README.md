@@ -27,7 +27,7 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 - **genre** (from ANALYZE or **genres** on the home menu): pick a genre, then a sub-genre (with its usual BPM), then switch styles on and off. BACK goes back to where you came from.
 - Before ANALYZE, REAPER or FL STUDIO save anything, a page shows where it will go, with **change folder** and **don't show this again** (turn it back on in options). Another folder adds `--out` to the command.
 - The computer keyboard works the device: ↑ ↓ move, Enter is OK, Delete is BACK, and ← → turn the **+** dial in options. The keys on the device press down with you.
-- **notes** (home menu, with a tape in the slot): the 808, chords or melody as a small piano roll. ▲▼ switch part, PLAY plays it and the roll follows. **OK** grows it out of the screen into the full breakdown: a big piano roll with a keyboard that lights up as notes play, slides drawn as hooks, the how-to-play tips, speeds of ½ ¾ 1×, **SOLO** (just that part's stem) and **MIDI ↓** (the part as a MIDI file). Click the roll to move the playhead, drag or scroll to look along the song; Space plays, ← → jump a bar, BACK or Escape shrinks it back.
+- **notes** (home menu, with a tape in the slot): the 808, chords or melody as a small piano roll. ▲▼ switch part, PLAY plays it and the roll follows. **OK** turns the device into a 37-key keyboard: its keys sink, the body stretches, and the piano keys rise. The naturals are the body's colour and the sharps are rubber lit in your light colour. As the song plays the keys press themselves, the light guide over them shows the part's notes, and on the wide screen the notes fall onto the key that plays them, with a how-to-play tip along the top. On the left: 808 / CHORDS / MELODY, PLAY, SOLO (just that part's stem), MIDI (the part as a MIDI file), the SPEED knob (½ ¾ 1×) and BACK. Click a key to hear it, click the screen to jump there, scroll it to look ahead. Space plays, ← → jump a bar, BACK or Escape turns it back into the device.
 - **options** (last item on the home menu): body finish, light colour and its tone, glow strength, glowing dark keys, the under-glow strip, easter eggs and sounds. ▲▼ pick a row, OK changes it. On **tone** and **glow**, drag around the big **+** (or scroll over it) to turn it like a dial: the ring around it shows where it is. Violet runs from ultraviolet to orchid, the CLI's own colours, and the screen shows the matching `utopia accent` command. Your choices are kept for next time.
 
 ## What's in here
@@ -35,7 +35,8 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 | Path | What it is | Licence |
 |---|---|---|
 | `main.js` | the scene and the app logic | GPL-3.0-or-later, like the rest of utopia.lab |
-| `breakdown.js` | the NOTES piano roll, small and full-size, and the MIDI export | GPL-3.0-or-later |
+| `notes.js` | loading a tape's notes, the LCD's small piano roll, MIDI export | GPL-3.0-or-later |
+| `keyboard.js` | the keyboard the device turns into for NOTES | GPL-3.0-or-later |
 | `notes/example_track.json` | the example track's notes and tips, from the engine's own generator | GPL-3.0-or-later |
 | `tools/serve.py` | the server, with byte ranges so audio can start partway | GPL-3.0-or-later |
 | `tools/notes_json.py` | makes the note files NOTES reads | GPL-3.0-or-later |
