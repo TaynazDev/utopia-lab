@@ -13,7 +13,7 @@ Then open http://localhost:8791. It works offline, because three.js and the font
 
 ## Try
 
-- The layout: a portrait screen on the left, the slot on the right with the four command keys stacked under it, and a BPM / KEY / LUFS readout between them. Below are ▲▼ on the left, **+** in the middle, OK and BACK on the right, and PLAY and MUSIC at the bottom.
+- The layout: a square screen on the left, and the slot on the right with the four command keys stacked under it. Along the bottom are ▲▼ with BACK and OK beside them, **+** with PLAY and MUSIC under it, and ART, ASK and the BPM / KEY / LUFS readout on the right.
 - **ART** turns the home screen into "MUSIC IS ART" with moving lines. **ASK** shows how Claude would answer questions about the slotted song.
 - While a song is being analysed, the readouts roll and then lock in one by one, and a ring around **+** fills up.
 - Press the keys. They squash like rubber. White keys light up with an LED strip around their base, and PLAY and MUSIC have a small LED next to them.
