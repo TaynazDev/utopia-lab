@@ -12,7 +12,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- state
 const S = {
-  accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true,
+  accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true, saveDir: '~/Music/utopia.lab', askSave: true, saveFor: null, saveCursor: 0,
   musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, setCursor: 0, panel: null, doneId: null,
   opts: { analyze: { genre: null, sub: null, styles: [], model: 'htdemucs', passes: 4, stems: true, fresh: false, gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
   job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
@@ -47,6 +47,7 @@ const OPT_ROWS = [
   { k: 'underglow', label: 'under-glow', help: 'OK switches it' },
   { k: 'eggs', label: 'easter eggs', help: 'how often the little dancer shows up' },
   { k: 'sounds', label: 'sounds', help: 'the thunks and clicks' },
+  { k: 'askSave', label: 'ask where to save', help: 'show the folder before saving' },
 ];
 const OPTIONS = {
   analyze: [
@@ -66,7 +67,7 @@ const GENRES = [
 ];
 const STYLES = ['distorted', 'dark', 'melodic', 'bouncy', 'atmospheric', 'lo-fi', 'hard'];
 const plain = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
-function analyzeFlags() {
+function analyzeFlags(name = 'song') {
   const o = S.opts.analyze, f = [], G = GENRES.find((x) => x.name === o.genre);
   if (G) f.push('--genre ' + G.flag);
   if (o.sub) f.push('--sub-genre ' + plain(o.sub));
@@ -76,7 +77,7 @@ function analyzeFlags() {
   if (!o.stems) f.push('--no-stems');
   if (o.fresh) f.push('--fresh');
   if (!o.gpu) f.push('--device cpu');
-  return f.join(' ');
+  return [outFlag(name), ...f].filter(Boolean).join(' ');
 }
 function cmdValue(o) {
   const v = S.opts[S.cmd], a = S.opts.analyze;
@@ -90,11 +91,38 @@ function cmdValue(o) {
 function cmdLine() {
   if (S.cmd === 'analyze') return '$ utopia analyze song.mp3 ' + analyzeFlags();
   const t = tapes.find((o) => o.place === 'slot');
-  return '$ utopia ' + S.cmd + ' "' + (t ? t.song.title : 'TRACK') + '"' + (S.opts[S.cmd].open ? ' --open' : '');
+  const name = t ? t.song.title : 'TRACK';
+  return '$ utopia ' + S.cmd + ' "' + name + '"' + (S.opts[S.cmd].open ? ' --open' : '') + (outFlag(name) ? ' ' + outFlag(name) : '');
+}
+// ---------------------------------------------------------------- where things are saved
+const DEFAULT_DIR = '~/Music/utopia.lab', FOLDERS = [DEFAULT_DIR, '~/Desktop', '~/Documents', '~/Downloads'];
+const outFlag = (name) => S.saveDir === DEFAULT_DIR ? '' : '--out "' + S.saveDir + '/' + name + '"';
+function withSave(cmd, name, run) { // "this will be saved to…", unless they said not to show it again
+  if (!S.askSave) return run();
+  S.saveFor = { cmd, name, run, back: S.view === 'command' ? 'command' : 'home' }; S.view = 'save'; S.saveCursor = 0; S.list = null;
+}
+const SAVE_ROWS = ['save here', 'change folder', 'don’t show this again'];
+function saveOk() {
+  const f = S.saveFor; if (!f) return;
+  if (S.saveCursor === 0) { S.saveFor = null; S.view = f.back === 'command' ? 'command' : 'home'; f.run(); }
+  else if (S.saveCursor === 1) openFolders();
+  else { S.askSave = !S.askSave; saveOpts(); }
+}
+function openFolders() {
+  const ix = FOLDERS.indexOf(S.saveDir);
+  S.view = 'list'; S.list = {
+    title: 'FOLDER', from: 'save', cursor: ix < 0 ? FOLDERS.length : ix, hint: 'each song gets its own folder inside',
+    rows: () => [...FOLDERS.map((d) => ({ label: d, chosen: d === S.saveDir })), { label: ix < 0 ? S.saveDir : 'another folder…', chosen: ix < 0, right: '›' }],
+    ok: async (i) => {
+      if (FOLDERS[i]) { S.saveDir = FOLDERS[i]; saveOpts(); return listBack(); }
+      // the Mac app opens Finder here; the browser only tells us the folder's name
+      try { const h = await window.showDirectoryPicker({ mode: 'readwrite' }); S.saveDir = '…/' + h.name; saveOpts(); listBack(); refresh(); } catch {}
+    },
+  };
 }
 
 // ---------------------------------------------------------------- on-screen lists: library, genre, sub-genre, styles
-function listBack() { const from = S.list?.from; S.list = null; if (from === 'analyze') { S.view = 'command'; S.cmd = 'analyze'; } else { S.view = 'home'; S.cmd = null; } }
+function listBack() { const from = S.list?.from; S.list = null; if (from === 'save' && S.saveFor) S.view = 'save'; else if (from === 'analyze') { S.view = 'command'; S.cmd = 'analyze'; } else { S.view = 'home'; S.cmd = null; } }
 function openGenres(from) {
   const o = S.opts.analyze, ix = GENRES.findIndex((G) => G.name === o.genre);
   S.view = 'list'; S.list = {
@@ -200,7 +228,7 @@ function optStep(row, dir) { // one click of the dial, or OK (dir 0 = OK)
   applyAccent(); saveOpts();
 }
 const optFrac = (row) => row.k === 'tone' ? (toneOf() + 1) / 2 : row.k === 'glow' ? (S.glow - 0.3) / 1.5 : null;
-const SAVED = ['body', 'light', 'tones', 'glow', 'glowDark', 'underglow', 'eggs', 'sounds'];
+const SAVED = ['body', 'light', 'tones', 'glow', 'glowDark', 'underglow', 'eggs', 'sounds', 'saveDir', 'askSave'];
 function saveOpts() { try { localStorage.setItem('utopia-device', JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, S[k]])))); } catch {} }
 function loadOpts() {
   try {
@@ -485,7 +513,7 @@ function paintKeys() {
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: S.cmd === 'recipe' && S.view !== 'home',
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: S.view === 'done' || S.view === 'command' || S.view === 'options' || S.view === 'list', music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
+    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view), music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -558,7 +586,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE' };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -650,6 +678,12 @@ function drawLCD() {
     g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
     g.font = '21px Menlo, monospace'; g.fillStyle = acc; wrap(cmdLine(), L, H - 132, 28);
     g.font = '34px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 22);
+  } else if (S.view === 'save' && S.saveFor) {
+    g.font = '46px VT323'; g.fillStyle = text; g.fillText('This will be saved to', L, 186);
+    g.font = '54px VT323'; g.fillStyle = acc; wrap(S.saveDir + '/' + S.saveFor.name, L, 246, 54);
+    drawRows(SAVE_ROWS.map((label, i) => ({ label, right: i < 2 ? '›' : S.askSave ? 'OFF' : 'ON', off: i === 2 && S.askSave })), S.saveCursor, 470, 62, 52, 3);
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
+    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(S.saveCursor === 2 ? 'turn it back on in options' : 'BACK cancels', L, H - 60);
   } else if (S.view === 'list' && S.list) {
     const rows = S.list.rows(); S.list.cursor = clamp(S.list.cursor, 0, Math.max(0, rows.length - 1));
     if (rows.length) drawRows(rows, S.list.cursor, 180, 62, 52, 9);
@@ -885,7 +919,7 @@ function playToggle() {
 // ---------------------------------------------------------------- app logic, same as the 2D prototype
 function startNew(name, url = null) {
   const id = S.nextId++;
-  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing', url, flags: analyzeFlags() };
+  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing', url, flags: analyzeFlags(name) };
   const t = makeTape(song, 'stack', { p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) });
   restack();
   if (!S.job) { S.job = { id, t: 0 }; S.view = 'analyzing'; }
@@ -903,9 +937,10 @@ function press(id) {
     if (s.view === 'home') s.cursor = (s.cursor + d + MENU.length) % MENU.length;
     if (s.view === 'command') { const n = OPTIONS[s.cmd].length; s.optCursor = (s.optCursor + d + n) % n; }
     if (s.view === 'options') s.setCursor = (s.setCursor + d + OPT_ROWS.length) % OPT_ROWS.length;
+    if (s.view === 'save') s.saveCursor = (s.saveCursor + d + SAVE_ROWS.length) % SAVE_ROWS.length;
     if (s.view === 'list' && s.list) { const rows = s.list.rows(), n = rows.length; if (n) { s.list.cursor = (s.list.cursor + d + n) % n; s.list.move?.(rows[s.list.cursor]); } }
-  } else if (id === 'back') { if (s.view === 'list' && s.list) listBack(); else { s.view = 'home'; s.cmd = null; s.list = null; } }
-  else if (id === 'plus') { startNew(newName()); return; }
+  } else if (id === 'back') { if (s.view === 'list' && s.list) listBack(); else if (s.view === 'save' && s.saveFor) { s.view = s.saveFor.back; s.saveFor = null; if (s.view === 'home') s.cmd = null; } else { s.view = 'home'; s.cmd = null; s.list = null; } }
+  else if (id === 'plus') { const n = newName(); withSave('analyze', n, () => startNew(n)); }
   else if (id === 'eject') { ejectTape(); return; }
   else if (id === 'tidy') { tidy(); return; }
   else if (id === 'music') s.musicOn = !s.musicOn;
@@ -924,6 +959,7 @@ function press(id) {
     else if (item === 'genres') openGenres('home');
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
+    else if (s.view === 'save') saveOk();
     else if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[0] === 'guide' ? 'Click a tape to pick it, PLAY to hear it. Click it again or drag it onto the device to load it. Throw it in the basket to delete it.' : m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
     else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
     else if (s.view === 'command') {
@@ -933,12 +969,13 @@ function press(id) {
       else if (row.k === 'styles') openStyles('analyze');
       else if (row.cycle) v[row.k] = row.cycle[(row.cycle.indexOf(v[row.k]) + 1) % row.cycle.length];
       else if (!row.run) v[row.k] = !v[row.k];
-      else if (s.cmd === 'analyze') { startNew(newName()); return; }
+      else if (s.cmd === 'analyze') { const n = newName(); withSave('analyze', n, () => startNew(n)); }
       else {
-        const t = tapes.find((o) => o.place === 'slot');
-        if (!t) s.panel = { title: 'No tape in the slot', text: 'Drag one from the pile onto the device.', cmd: '', hint: 'BACK home' };
-        else s.panel = { title: t.song.title, text: { recipe: 'Writing the recipe, step by step.', reaper: 'Building the REAPER project.', fl: 'Making the FL Studio folder.' }[s.cmd], cmd: '$ utopia ' + s.cmd + ' "' + t.song.title + '"' + (s.opts[s.cmd].open ? ' --open' : ''), hint: 'the app runs the same engine as the terminal · BACK home' };
-        s.view = 'panel';
+        const t = tapes.find((o) => o.place === 'slot'), cmd = s.cmd;
+        const show = () => { s.view = 'panel'; s.panel = { title: t.song.title, text: { recipe: 'Writing the recipe, step by step.', reaper: 'Building the REAPER project.', fl: 'Making the FL Studio folder.' }[cmd], cmd: cmdLine(), hint: 'the app runs the same engine as the terminal · BACK home' }; };
+        if (!t) { s.view = 'panel'; s.panel = { title: 'No tape in the slot', text: 'Drag one from the pile onto the device.', cmd: '', hint: 'BACK home' }; }
+        else if (cmd === 'recipe') show(); // the recipe only reads, nothing is saved
+        else withSave(cmd, t.song.title, show);
       }
     } else { s.view = 'home'; s.cmd = null; }
   }
@@ -1055,6 +1092,20 @@ addEventListener('pointerup', (e) => {
   else animate(t, pose, 0.28, 0, easeIn, () => thud(0.35));
 });
 
+// the computer keyboard presses the device's own keys: ↑ ↓, Enter = OK, Delete = BACK; ← → turn the + dial
+const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', Backspace: 'back', Delete: 'back' };
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || confirmEl.classList.contains('open')) return;
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && S.view === 'options') {
+    e.preventDefault(); audio(); const dir = e.key === 'ArrowRight' ? 1 : -1;
+    plusKey.spinTo = (plusKey.spinTo ?? plusKey.spin ?? 0) - dir * Math.PI / 2; turnDial(dir); return;
+  }
+  const id = KEYMAP[e.key]; if (!id) return;
+  e.preventDefault();
+  if (e.repeat && (id === 'ok' || id === 'back')) return; // holding ▲▼ scrolls, holding OK doesn't repeat
+  const k = KEYS.find((x) => x.id === id); audio(); k.down = true; sound.key(); press(id);
+});
+addEventListener('keyup', (e) => { const id = KEYMAP[e.key]; if (id) KEYS.find((x) => x.id === id).down = false; });
 let wheelAcc = 0;
 renderer.domElement.addEventListener('wheel', (e) => { // scrolling over + turns it too
   if (S.view !== 'options') return;
@@ -1063,7 +1114,10 @@ renderer.domElement.addEventListener('wheel', (e) => { // scrolling over + turns
   while (Math.abs(wheelAcc) >= 50) { const dir = Math.sign(wheelAcc); wheelAcc -= dir * 50; plusKey.spinTo = (plusKey.spinTo ?? plusKey.spin ?? 0) - dir * Math.PI / 2; turnDial(dir); }
 }, { passive: false });
 addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; startNew(f ? f.name.replace(/\.[^.]+$/, '') : newName(), f ? URL.createObjectURL(f) : null); });
+addEventListener('drop', (e) => {
+  e.preventDefault(); const f = e.dataTransfer?.files?.[0], n = f ? f.name.replace(/\.[^.]+$/, '') : newName(), url = f ? URL.createObjectURL(f) : null;
+  withSave('analyze', n, () => startNew(n, url)); refresh();
+});
 
 // ---------------------------------------------------------------- frame loop
 let lastT = performance.now();
