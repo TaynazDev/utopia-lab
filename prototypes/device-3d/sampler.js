@@ -278,7 +278,7 @@ export function createSampler(ctx) {
 
     const accent = new THREE.Color(ctx.accent()), glow = S.glow;
     st.pulse += dt; // the seam lights up from the middle out, then fades
-    const pu = st.pulse, lvl = Math.exp(-pu * 1.6); seam.visible = seamGlow.visible = pu < 2.6; seam.scale.x = seamGlow.scale.x = Math.max(0.001, smooth(pu / 0.18));
+    const pu = st.pulse, lvl = Math.exp(-pu * 6); seam.visible = seamGlow.visible = pu < 0.7; seam.scale.x = seamGlow.scale.x = Math.max(0.001, smooth(pu / 0.1));
     seam.material.color.copy(accent).multiplyScalar(22 * glow * lvl); seamGlow.material.color.copy(accent).multiplyScalar(0.8 * glow * lvl);
     linkLed.material.color.copy(st.phase === 'on' || st.phase === 'grab' ? accent.clone().multiplyScalar(10 * glow) : OFF);
     frameMat.color.copy(st.buffer ? accent.clone().multiplyScalar((st.playing ? 5.5 : 3.2) * glow) : OFF);
