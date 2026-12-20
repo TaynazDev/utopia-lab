@@ -288,12 +288,14 @@ const sound = {
   load: () => { thud(0.7); thud(1, 0.085, true); },
   snap: () => { // magnets catching: a sharp tick, then a short hard knock
     if (!S.sounds) return;
-    const a = audio(), t = a.currentTime + 0.013, o = a.createOscillator(), g = a.createGain();
-    burst('highpass', 3800, 0.9, 0.007);
-    o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(360, t + 0.035);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.07);
-    burst('bandpass', 1900, 0.7, 0.03, 0.008); thud(0.32, 0.01, true);
+    const a = audio(), t = a.currentTime + 0.013;
+    const knock = (f0, f1, level, len, at) => { const o = a.createOscillator(), g = a.createGain();
+      o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + len * 0.7);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(level, at + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      o.connect(g).connect(a.destination); o.start(at); o.stop(at + len + 0.02); };
+    burst('highpass', 3800, 1.6, 0.009);
+    knock(1500, 360, 0.9, 0.05, t); knock(190, 70, 0.75, 0.09, t + 0.004); // the click, then the weight behind it
+    burst('bandpass', 1900, 1.2, 0.035, 0.008); thud(0.7, 0.01, true);
   },
   unsnap: () => { if (!S.sounds) return; burst('highpass', 2600, 0.4, 0.009); burst('bandpass', 900, 0.22, 0.06, 0.012); },
   tick: () => { if (S.sounds) burst('highpass', 4200, 0.1, 0.004); },
