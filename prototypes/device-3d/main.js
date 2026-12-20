@@ -12,12 +12,13 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- state
 const S = {
-  accent: '#8b5cff', body: 'graphite', glowDark: false, underglow: true, eggs: 'often',
+  accent: '#8b5cff', body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often',
   musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, panel: null, doneId: null,
   opts: { analyze: { gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
   job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
 };
 const MENU = [
+  ['library', 'every tape you own'], ['learn', 'lessons built from your songs'], ['rebuilds', 'your remakes next to the real thing'],
   ['notes', 'every note, bar by bar'], ['sample', 'cut a hit into a Vital sampler'], ['guide', 'how to use it, chapter by chapter'],
   ['tutorials', 'your own tutorials'], ['genres', 'the styles that tune the analysis'], ['example', 'make a 30-second test track'], ['accent', 'pick the light colour'],
 ];
@@ -102,11 +103,11 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.5;
 
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
-const LOOK = new THREE.Vector3(-4, 0, 0), VIEW_DIR = new THREE.Vector3(0, 0.9, 0.44).normalize();
+const LOOK = new THREE.Vector3(-5, 0, 2), VIEW_DIR = new THREE.Vector3(0, 0.9, 0.44).normalize();
 function fit() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dist = Math.max(64 / 2 / t, 74 / camera.aspect / 2 / t);
+  const dist = Math.max(54 / 2 / t, 74 / camera.aspect / 2 / t);
   camera.position.copy(LOOK).addScaledVector(VIEW_DIR, dist); camera.lookAt(LOOK); camera.updateProjectionMatrix();
   if (composer) { composer.setSize(w, h); bloom.resolution.set(w, h); }
 }
@@ -132,15 +133,15 @@ const desk = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshSta
 desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true; scene.add(desk);
 
 // ---------------------------------------------------------------- the device
-const DW = 38, DD = 44, DH = 3.6, FOOT = 0.7, TOP = FOOT + DH;
-const PW = 35.2, PD = 41.2, PX = 40; // printed top plate, px per unit
-const dev = new THREE.Group(); dev.position.set(6, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
+const DW = 40, DD = 34, DH = 3.6, FOOT = 0.7, TOP = FOOT + DH;
+const PW = 37.2, PD = 31.2, PX = 40; // printed top plate, px per unit
+const dev = new THREE.Group(); dev.position.set(7, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
 
 const bodyMat = new THREE.MeshPhysicalMaterial({ clearcoat: 0.25, clearcoatRoughness: 0.6 });
 const body = new THREE.Mesh(new RoundedBoxGeometry(DW, DH, DD, 6, 1.4), bodyMat);
 body.position.y = FOOT + DH / 2; body.castShadow = true; body.receiveShadow = true; dev.add(body);
 const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
-for (const [x, z] of [[-15.5, -18.5], [15.5, -18.5], [-15.5, 18.5], [15.5, 18.5]]) {
+for (const [x, z] of [[-16.5, -13.5], [16.5, -13.5], [-16.5, 13.5], [16.5, 13.5]]) {
   const f = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); f.castShadow = true; dev.add(f);
 }
 
@@ -155,17 +156,33 @@ const frontMesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 1), new THREE.MeshPh
 frontMesh.position.set(0, FOOT + DH / 2, DD / 2 + 0.01); dev.add(frontMesh);
 
 // LCD: an unlit canvas behind a faint glass
-const LCD_W = 19.4, LCD_D = 21, LCD_X = -6.7, LCD_Z = -5.4;
-const lcd = canvasTex(776, 840);
+const LCD_W = 12.6, LCD_D = 14, LCD_X = -11.5, LCD_Z = -4.2;
+const lcd = canvasTex(756, 840);
 const lcdMesh = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshBasicMaterial({ map: lcd.tex, toneMapped: false }));
 lcdMesh.rotation.x = -Math.PI / 2; lcdMesh.position.set(LCD_X, TOP + 0.01, LCD_Z); dev.add(lcdMesh);
 const glass = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.07, clearcoat: 1 }));
 glass.rotation.x = -Math.PI / 2; glass.position.set(LCD_X, TOP + 0.05, LCD_Z); dev.add(glass);
 
 const led = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 12), new THREE.MeshBasicMaterial({ toneMapped: false }));
-led.position.set(16.3, TOP + 0.1, -18.4); dev.add(led);
+led.position.set(17.4, TOP + 0.1, -13.4); dev.add(led);
 
-const SLOT = { x: 9.8, z: -18.4, w: 11 };
+const SLOT = { x: 10.2, z: -13.4, w: 11 };
+
+// the readout column from the mockup: BPM, KEY, LUFS on their own little screen
+const RO = { x: -0.4, z: -5.6, w: 6.4, d: 10.4 };
+const ro = canvasTex(384, 624);
+const roMesh = new THREE.Mesh(new THREE.PlaneGeometry(RO.w, RO.d), new THREE.MeshBasicMaterial({ map: ro.tex, toneMapped: false }));
+roMesh.rotation.x = -Math.PI / 2; roMesh.position.set(RO.x, TOP + 0.01, RO.z); dev.add(roMesh);
+// the progress ring around +, lit as an analysis runs
+const ringMat = new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide });
+const ring = new THREE.Mesh(new THREE.RingGeometry(3.05, 3.35, 96, 1, Math.PI / 2, 0.0001), ringMat);
+ring.rotation.x = -Math.PI / 2; ring.position.set(0, TOP + 0.03, 8.6); dev.add(ring);
+let ringPct = -1;
+function setRing(pct) {
+  if (Math.abs(pct - ringPct) < 0.004) return; ringPct = pct;
+  ring.geometry.dispose(); ring.geometry = new THREE.RingGeometry(3.05, 3.35, 96, 1, Math.PI / 2, -Math.max(0.0001, pct) * Math.PI * 2);
+  ring.visible = pct > 0;
+}
 
 // under-glow: an LED strip under the front lip, lighting the desk
 const glowMat = new THREE.MeshBasicMaterial({ toneMapped: false });
@@ -176,20 +193,23 @@ deskGlow.rotation.x = -Math.PI / 2; deskGlow.position.set(dev.position.x, 0.04, 
 
 // ---------------------------------------------------------------- keys
 const KEYS = [
+  { id: 'eject', kind: 'dark', x: 2.4, z: -13.4, w: 2.4, d: 1.6, icon: 'eject', label: '' },
   // the four commands, stacked under the slot
-  { id: 'analyze', kind: 'white', x: 9.8, z: -14.4, w: 10, d: 2.6, icon: 'analyze', label: 'ANALYZE' },
-  { id: 'recipe', kind: 'white', x: 9.8, z: -9.9, w: 10, d: 2.6, icon: 'recipe', label: 'RECIPE' },
-  { id: 'reaper', kind: 'white', x: 9.8, z: -5.4, w: 10, d: 2.6, icon: 'reaper', label: 'REAPER' },
-  { id: 'fl', kind: 'white', x: 9.8, z: -0.9, w: 10, d: 2.6, icon: 'fl', label: 'FL STUDIO' },
-  { id: 'eject', kind: 'dark', x: 9.8, z: 3.5, w: 3.4, d: 1.5, icon: 'eject', label: '' },
+  { id: 'analyze', kind: 'white', x: 10.2, z: -10.0, w: 9.4, d: 2.1, icon: 'analyze', label: 'ANALYZE' },
+  { id: 'recipe', kind: 'white', x: 10.2, z: -6.5, w: 9.4, d: 2.1, icon: 'recipe', label: 'RECIPE' },
+  { id: 'reaper', kind: 'white', x: 10.2, z: -3.0, w: 9.4, d: 2.1, icon: 'reaper', label: 'REAPER' },
+  { id: 'fl', kind: 'white', x: 10.2, z: 0.5, w: 9.4, d: 2.1, icon: 'fl', label: 'FL STUDIO' },
+  // between the screen and the commands: art mode and Ask Claude, under the readouts
+  { id: 'art', kind: 'white', x: -2.4, z: 2.3, w: 3.0, d: 1.7, text: 'ART', label: '' },
+  { id: 'ask', kind: 'white', x: 1.6, z: 2.3, w: 3.0, d: 1.7, text: 'ASK', label: 'CLAUDE' },
   // the Game Boy cluster under the screen
-  { id: 'up', kind: 'dark', x: -12.6, z: 9.4, w: 2.8, d: 2.5, icon: 'up', label: 'UP', lx: -15.6, lz: 9.4 },
-  { id: 'down', kind: 'dark', x: -12.6, z: 12.9, w: 2.8, d: 2.5, icon: 'down', label: 'DOWN', lx: -15.6, lz: 12.9 },
-  { id: 'plus', kind: 'plus', x: 0, z: 11.1, r: 2.7, label: '' },
-  { id: 'ok', kind: 'white', shape: 'round', x: 13.2, z: 10.0, r: 1.8, text: 'OK', label: 'SELECT' },
-  { id: 'back', kind: 'dark', shape: 'round', x: 8.6, z: 12.6, r: 1.8, text: 'BACK', label: 'HOME' },
-  { id: 'play', kind: 'dark', shape: 'pill', x: -3.0, z: 17.4, w: 3.4, d: 1.2, label: 'PLAY', dot: true },
-  { id: 'music', kind: 'dark', shape: 'pill', x: 3.0, z: 17.4, w: 3.4, d: 1.2, label: 'MUSIC', dot: true },
+  { id: 'up', kind: 'dark', x: -13.4, z: 7.4, w: 2.6, d: 2.3, icon: 'up', label: 'UP', lx: -16.6, lz: 7.4 },
+  { id: 'down', kind: 'dark', x: -13.4, z: 10.6, w: 2.6, d: 2.3, icon: 'down', label: 'DOWN', lx: -16.6, lz: 10.6 },
+  { id: 'plus', kind: 'plus', x: 0, z: 8.6, r: 2.5, label: '' },
+  { id: 'ok', kind: 'white', shape: 'round', x: 14.4, z: 7.8, r: 1.65, text: 'OK', label: 'SELECT' },
+  { id: 'back', kind: 'dark', shape: 'round', x: 9.9, z: 10.2, r: 1.65, text: 'BACK', label: 'HOME' },
+  { id: 'play', kind: 'dark', shape: 'pill', x: -2.7, z: 13.7, w: 3.2, d: 1.1, label: 'PLAY', dot: true },
+  { id: 'music', kind: 'dark', shape: 'pill', x: 2.7, z: 13.7, w: 3.2, d: 1.1, label: 'MUSIC', dot: true },
 ];
 const isRound = (k) => k.kind === 'plus' || k.shape === 'round';
 const ICONS = {
@@ -270,13 +290,15 @@ function drawPlate() {
     g.clip(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke(); g.restore();
   };
   well(LCD_X, LCD_Z, LCD_W + 1, LCD_D + 1, 0.7);
+  well(RO.x, RO.z, RO.w + 0.8, RO.d + 0.8, 0.6);
+  well(0, 8.6, 7.1, 7.1, 3.55);
   for (const k of KEYS) isRound(k) ? well(k.x, k.z, k.r * 2 + 0.7, k.r * 2 + 0.7, k.r + 0.35) : well(k.x, k.z, k.w + 0.6, k.d + 0.6, k.shape === 'pill' ? (k.d + 0.6) / 2 : 0.6);
   // slot: a well with a black slit
   well(SLOT.x, SLOT.z, SLOT.w + 1.6, 2.2, 0.6);
   { const [px, py] = P(SLOT.x - SLOT.w / 2, SLOT.z - 0.28); g.fillStyle = '#030304'; g.beginPath(); g.roundRect(px, py, SLOT.w * PX, 0.56 * PX, 0.28 * PX); g.fill(); }
   // logo and printed labels
   g.fillStyle = b.logo; g.font = 'italic 500 46px "Cormorant Garamond"'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.letterSpacing = '0px';
-  g.fillText('utopia.lab', ...P(-16.4, -18.4));
+  g.fillText('utopia.lab', ...P(-17.6, -13.4));
   g.fillStyle = b.ink; g.font = '600 15px Cinzel'; g.letterSpacing = '4px'; g.textAlign = 'center';
   for (const k of KEYS) {
     if (!k.label) continue;
@@ -293,18 +315,18 @@ function drawPlate() {
 
 function paintKeys() {
   const accent = new THREE.Color(S.accent), bright = accent.clone().multiplyScalar(14);
-  led.material.color.copy(bright);
+  led.material.color.copy(bright); ringMat.color.copy(bright);
   glowMat.color.copy(S.underglow ? bright : offLed); deskGlow.material.color.copy(accent); deskGlow.material.opacity = S.underglow ? 0.3 : 0; if (deskGlow.material.map !== haloTex) { deskGlow.material.map = haloTex; deskGlow.material.needsUpdate = true; }
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing', recipe: S.cmd === 'recipe' && S.view !== 'home',
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: S.view === 'done' || S.view === 'command', music: S.musicOn, play: !!S.playing,
+    ok: S.view === 'done' || S.view === 'command', music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
     if (k.dot) { k.dot.material.color.copy(on ? bright : offLed); continue; } // PLAY and MUSIC: dark keys with an indicator LED
     const glowDark = k.kind === 'dark' && S.glowDark, white = k.kind !== 'dark';
-    const level = white && on ? 1 : glowDark ? 0.3 : 0;
+    const level = (white && on ? 1 : glowDark ? 0.3 : 0) * S.glow;
     k.topMat.emissive.copy(level ? accent : new THREE.Color(0)); k.topMat.emissiveIntensity = 2.4 * level;
     k.sideMat.emissive.copy(level ? accent : new THREE.Color(0)); k.sideMat.emissiveIntensity = 5 * level;
     k.ledMat.color.copy(level ? accent.clone().multiplyScalar(14 * level) : offLed);
@@ -324,7 +346,46 @@ const SPRITES = {
   ],
   seq: [[0, 0], [1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [2, 0], [3, 0], [4, 1], [5, -3], [4, 1], [5, -3], [1, 0], [0, 0]],
 };
+function drawReadouts() {
+  const g = ro.g, W = ro.c.width, H = ro.c.height, acc = mix(S.accent, '#ffffff', 0.45);
+  g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
+  const job = S.job, slotted = tapes.find((t) => t.place === 'slot');
+  const song = job && S.view === 'analyzing' ? tapes.find((t) => t.song.id === job.id)?.song : slotted?.song;
+  const step = job ? Math.floor(job.t / TICKS_PER_STEP) : 99, live = job && song && song.id === job.id;
+  const meta = song?.meta || '', bpm = (meta.match(/(\d+) BPM/) || [])[1], key = (meta.match(/· (\S+) (minor|major)/) || []);
+  const keyTxt = key[1] ? key[1] + (key[2] === 'minor' ? 'm' : '') : null;
+  const spin = (n) => String(Math.floor(Math.random() * n));
+  const rows = [
+    ['BPM', live && step < 2 ? spin(200) : bpm || '--', live && step < 2],
+    ['KEY', live && step < 3 ? 'ABCDEFG'[Math.floor(Math.random() * 7)] + (Math.random() < 0.5 ? '♯' : '') : keyTxt || '--', live && step < 3],
+    ['LUFS', live && step < 7 ? '-' + spin(14) + '.' + spin(10) : song?.lufs || '--', live && step < 7],
+  ];
+  rows.forEach(([name, val, rolling], i) => {
+    const y = i * (H / 3);
+    if (i) { g.fillStyle = '#25242f'; g.fillRect(24, y, W - 48, 2); }
+    g.font = '40px VT323'; g.fillStyle = '#8a86a3'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(name, 26, y + 56);
+    g.font = '108px VT323'; g.fillStyle = rolling ? '#5d5a72' : val === '--' ? '#3a3850' : acc; g.textAlign = 'right'; g.fillText(val, W - 26, y + 178);
+  });
+  g.textAlign = 'left'; ro.tex.needsUpdate = true;
+  setRing(job ? Math.min(1, job.t / (STEPS.length * TICKS_PER_STEP)) : 0);
+}
+
+function drawArt(g, W, H, y0) { // art mode: MUSIC IS ART over drifting lines
+  const t = performance.now() / 1000 * (reduceMotion.matches ? 0 : 1);
+  for (let k = 0; k < 9; k++) {
+    g.beginPath();
+    for (let x = 0; x <= W; x += 6) {
+      const y = y0 + 60 + k * 64 + Math.sin(x / 70 + t * (0.6 + k * 0.13) + k) * (18 + k * 3) + Math.sin(x / 23 - t * 1.3) * 4;
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.strokeStyle = k % 3 === 1 ? S.accent : `rgba(170,166,196,${0.18 + k * 0.03})`; g.lineWidth = k % 3 === 1 ? 3 : 2; g.stroke();
+  }
+  g.fillStyle = 'rgba(13,14,18,.82)'; g.fillRect(28, H / 2 - 60, W - 56, 120);
+  g.font = '84px VT323'; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('MUSIC IS ART', W / 2, H / 2 + 26); g.textAlign = 'left';
+}
+
 function drawLCD() {
+  drawReadouts();
   const g = lcd.g, W = lcd.c.width, H = lcd.c.height;
   const text = '#aaa6c4', hi = '#ffffff', dim = '#8a86a3', acc = mix(S.accent, '#ffffff', 0.45);
   g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
@@ -350,7 +411,9 @@ function drawLCD() {
   g.font = '32px VT323'; g.fillStyle = dim;
   g.fillText(S.playing && S.view !== 'preview' ? '▶ ' + S.playing.song.title : tape, L, 88);
   g.fillStyle = '#25242f'; g.fillRect(L, 104, MW, 2);
-  if (S.view === 'preview' && S.playing) {
+  if (S.art && S.view === 'home') {
+    drawArt(g, W, H, 104);
+  } else if (S.view === 'preview' && S.playing) {
     const t = S.playing.song, fmt = (x) => isFinite(x) ? Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0') : '-:--';
     g.font = '56px VT323'; g.fillStyle = hi; const y = wrap('▶ ' + t.title, L, 170, 56);
     g.font = '40px VT323'; g.fillStyle = dim; g.fillText(fmt(player.currentTime) + ' / ' + fmt(player.duration), L, y + 4);
@@ -363,8 +426,8 @@ function drawLCD() {
     g.font = '30px VT323'; g.fillStyle = dim; g.fillText('PLAY stops', L, H - 62); g.fillText('drag the tape onto the device to load it', L, H - 26);
   } else if (S.view === 'home') {
     MENU.forEach(([name], i) => {
-      const y = 172 + i * 60, on = i === S.cursor;
-      g.font = '50px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
+      const y = 160 + i * 50, on = i === S.cursor;
+      g.font = '44px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
     });
     g.fillStyle = '#25242f'; g.fillRect(L, H - 150, MW, 2);
     g.font = '38px VT323'; g.fillStyle = dim; wrap(MENU[S.cursor][1], L, H - 100, 40);
@@ -608,12 +671,19 @@ function press(id) {
     else { s.view = 'command'; s.cmd = id; s.optCursor = 0; }
   } else if (id === 'up' || id === 'down') {
     const d = id === 'up' ? -1 : 1;
-    if (s.view === 'home') s.cursor = (s.cursor + d + 7) % 7;
+    if (s.view === 'home') s.cursor = (s.cursor + d + MENU.length) % MENU.length;
     if (s.view === 'command') { const n = OPTIONS[s.cmd].length; s.optCursor = (s.optCursor + d + n) % n; }
   } else if (id === 'back') { s.view = 'home'; s.cmd = null; }
   else if (id === 'plus') { startNew(newName()); return; }
   else if (id === 'eject') { ejectTape(); return; }
   else if (id === 'music') s.musicOn = !s.musicOn;
+  else if (id === 'art') { s.art = !s.art; if (s.art) { s.view = 'home'; s.cmd = null; } }
+  else if (id === 'ask') {
+    const t = tapes.find((o) => o.place === 'slot');
+    s.view = 'panel'; s.cmd = null;
+    s.panel = t ? { title: 'Ask Claude', text: 'Claude reads the ' + t.song.title + ' breakdown and answers how it was made.', cmd: '$ claude "how was ' + t.song.title + ' made?"', hint: 'BACK home' }
+      : { title: 'Ask Claude', text: 'Slot a tape first, so Claude has a breakdown to read.', cmd: '', hint: 'BACK home' };
+  }
   else if (id === 'play') { playToggle(); return; }
   else if (id === 'ok') {
     if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
@@ -656,7 +726,7 @@ let danceTimer = 0;
 function later() {
   clearTimeout(danceTimer);
   const r = { often: [8, 25], normal: [40, 240] }[S.eggs]; if (!r) return;
-  danceTimer = setTimeout(() => { S.dancer = { start: S.beat, x: 40 + Math.random() * 560 }; }, (r[0] + Math.random() * (r[1] - r[0])) * 1000);
+  danceTimer = setTimeout(() => { S.dancer = { start: S.beat, x: 40 + Math.random() * 540 }; }, (r[0] + Math.random() * (r[1] - r[0])) * 1000);
 }
 
 // ---------------------------------------------------------------- pointer: keys, tapes, swinging
@@ -765,7 +835,7 @@ function frame() {
     t.mesh.position.copy(h.cursor).sub(h.local.clone().applyQuaternion(t.mesh.quaternion));
   }
   led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
-  if (S.playing && S.view === 'preview') drawLCD();
+  if ((S.playing && S.view === 'preview') || (S.art && S.view === 'home')) drawLCD();
   composer.render();
   requestAnimationFrame(frame);
 }
@@ -785,6 +855,8 @@ function swatches() {
   for (const c of ['#6a3cff', '#8b5cff', '#c86bfa']) { const b = document.createElement('button'); b.className = 'sw' + (S.accent === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Light colour ' + c); b.onclick = () => { S.accent = c; outlineMat.color.set(c); swatches(); refresh(); tapes.forEach(paintTape); }; sw.appendChild(b); }
 }
 swatches();
+const gl = document.getElementById('glow'); gl.value = S.glow;
+gl.oninput = () => { S.glow = +gl.value; paintKeys(); };
 const ug = document.getElementById('underglow'); ug.classList.toggle('on', S.underglow);
 ug.onclick = () => { S.underglow = !S.underglow; ug.classList.toggle('on', S.underglow); paintKeys(); };
 const gd = document.getElementById('glowDark');
@@ -797,12 +869,12 @@ for (const k of KEYS) { const tex = keyTop(k); k.topMat.map = tex.map; k.topMat.
 drawPlate();
 dev.updateMatrixWorld(true);
 const seed = [
-  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', status: 'ready', src: 'audio/ETHANOL.mp3' }, 'slot'],
-  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', status: 'ready', src: 'audio/example_track.wav' }, 'stack'],
+  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', lufs: '-8.4', status: 'ready', src: 'audio/ETHANOL.mp3' }, 'slot'],
+  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', lufs: '-10.1', status: 'ready', src: 'audio/example_track.wav' }, 'stack'],
   [{ id: 3, title: 'late night idea', meta: 'ready to open', status: 'ready' }, 'stack'],
   [{ id: 4, title: 'type beat (ref)', meta: 'ready to open', status: 'ready' }, 'desk'],
 ];
-for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-24, 25, 0.35) : stackPose(0, song.id));
+for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-9, 23, 0.35) : stackPose(0, song.id));
 restack();
 for (const a of anims) { a.dur = 0.001; }
 refresh(); later();
