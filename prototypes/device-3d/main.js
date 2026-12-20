@@ -765,14 +765,14 @@ function drawLCD() {
     if (!t || !info.buffer) { g.font = '46px VT323'; g.fillStyle = dim; wrap(!t ? 'Slot a tape: drag one onto the device.' : info.loading || 'reading the tape…', L, 200, 48); }
     else {
       g.font = '56px VT323'; g.fillStyle = hi; g.fillText({ 808: '808 stem', synths: 'synths stem', full: 'full song' }[info.source], L, 176);
-      const cols = Math.floor(MW / 6), ov = smp.overview(cols), top = 214, h = 160, mid = top + h / 2;
+      const cols = Math.floor(MW / 6), ov = smp.overview(cols), top = 214, h = 230, mid = top + h / 2;
       const a = info.start / info.seconds, b = (info.start + info.length) / info.seconds;
       for (let c = 0; c < cols; c++) { const hh = Math.max(2, Math.pow(ov[c], 0.7) * h * 0.9); g.fillStyle = (c + 1) / cols > a && c / cols < b ? S.accent : '#4a4953'; g.fillRect(L + c * 6, mid - hh / 2, 4, hh); }
       const x0 = L + a * MW, x1 = Math.max(x0 + 4, L + b * MW); g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.strokeRect(x0 - 4, top - 8, x1 - x0 + 8, h + 16);
       g.fillStyle = acc; for (const hit of info.hits) { g.beginPath(); g.arc(L + (hit.start / info.seconds) * MW, top + h + 22, 5, 0, 7); g.fill(); }
       g.font = '30px VT323'; g.fillStyle = dim; g.fillText('0:00', L, top + h + 60); g.textAlign = 'right'; g.fillText(clock(info.seconds, 0), R, top + h + 60); g.textAlign = 'left';
       if (info.saved && performance.now() < info.saved.until) { g.font = '42px VT323'; g.fillStyle = acc; const y = wrap('saved ' + info.saved.file, L, 520, 44); g.fillStyle = dim; wrap('in ' + S.saveDir + '/' + info.saved.folder, L, y, 44); }
-      else { g.font = '40px VT323'; g.fillStyle = dim; g.fillText('pull the sampler off to go home', L, 560); }
+      else { g.font = '40px VT323'; g.fillStyle = dim; g.fillText('pull the sampler off to go home', L, 590); }
     }
     g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
     const cmd = smp.command(); g.font = '21px Menlo, monospace'; g.fillStyle = acc; wrap(cmd ? cmd + (outFlag(t?.song.title) ? ' ' + outFlag(t.song.title) : '') : '$ utopia sample TRACK', L, H - 132, 28);
