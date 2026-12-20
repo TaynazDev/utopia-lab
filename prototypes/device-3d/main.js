@@ -9,12 +9,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PARTS, loadNotes, drawRoll, barOf, barStart, firstNote, sounding, noteName, usesFlats } from './notes.js';
 import { createKeyboard, KB } from './keyboard.js';
+import { createSampler, clock } from './sampler.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- state
 const S = {
-  accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true, saveDir: '~/Music/utopia.lab', askSave: true, saveFor: null, saveCursor: 0, part: '808', speed: 1, solo: false, keys: false,
+  accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true, saveDir: '~/Music/utopia.lab', askSave: true, saveFor: null, saveCursor: 0, part: '808', speed: 1, solo: false, keys: false, sampler: false,
   musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, setCursor: 0, panel: null, doneId: null,
   opts: { analyze: { genre: null, sub: null, styles: [], model: 'htdemucs', passes: 4, stems: true, fresh: false, gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
   job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
@@ -101,12 +102,12 @@ const DEFAULT_DIR = '~/Music/utopia.lab', FOLDERS = [DEFAULT_DIR, '~/Desktop', '
 const outFlag = (name) => S.saveDir === DEFAULT_DIR ? '' : '--out "' + S.saveDir + '/' + name + '"';
 function withSave(cmd, name, run) { // "this will be saved to…", unless they said not to show it again
   if (!S.askSave) return run();
-  S.saveFor = { cmd, name, run, back: S.view === 'command' ? 'command' : 'home' }; S.view = 'save'; S.saveCursor = 0; S.list = null;
+  S.saveFor = { cmd, name, run, back: ['command', 'sample'].includes(S.view) ? S.view : 'home' }; S.view = 'save'; S.saveCursor = 0; S.list = null;
 }
 const SAVE_ROWS = ['save here', 'change folder', 'don’t show this again'];
 function saveOk() {
   const f = S.saveFor; if (!f) return;
-  if (S.saveCursor === 0) { S.saveFor = null; S.view = f.back === 'command' ? 'command' : 'home'; f.run(); }
+  if (S.saveCursor === 0) { S.saveFor = null; S.view = f.back === 'sample' && !S.sampler ? 'home' : f.back; f.run(); }
   else if (S.saveCursor === 1) openFolders();
   else { S.askSave = !S.askSave; saveOpts(); }
 }
@@ -276,9 +277,26 @@ function thud(level, delay = 0, low = false) {
   cg.gain.setValueAtTime(0.35 * level, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
   c.connect(cf).connect(cg).connect(a.destination); c.start(t); c.stop(t + 0.03);
 }
+function burst(type, freq, level, len, delay = 0) { // a short filtered noise hit
+  const a = audio(), t = a.currentTime + delay + 0.005, n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  n.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = type === 'bandpass' ? 1.4 : 0.7;
+  g.gain.setValueAtTime(level, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  n.connect(f).connect(g).connect(a.destination); n.start(t); n.stop(t + len + 0.02);
+}
 const sound = {
   key: () => thud(0.45), big: () => thud(0.9, 0, true),
   load: () => { thud(0.7); thud(1, 0.085, true); },
+  snap: () => { // magnets catching: a sharp tick, then a short hard knock
+    if (!S.sounds) return;
+    const a = audio(), t = a.currentTime + 0.013, o = a.createOscillator(), g = a.createGain();
+    burst('highpass', 3800, 0.9, 0.007);
+    o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(360, t + 0.035);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.07);
+    burst('bandpass', 1900, 0.7, 0.03, 0.008); thud(0.32, 0.01, true);
+  },
+  unsnap: () => { if (!S.sounds) return; burst('highpass', 2600, 0.4, 0.009); burst('bandpass', 900, 0.22, 0.06, 0.012); },
+  tick: () => { if (S.sounds) burst('highpass', 4200, 0.1, 0.004); },
 };
 
 // ---------------------------------------------------------------- renderer, scene, camera, light
@@ -298,11 +316,11 @@ scene.environmentIntensity = 0.5;
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
 const LOOK = new THREE.Vector3(-5, 0, 2), VIEW_DIR = new THREE.Vector3(0, 0.9, 0.44).normalize();
 // two framings: the desk with the device, and close on the keyboard. camBlend glides between them.
-const VIEWS = [{ look: LOOK, v: 54, h: 74 }, { look: new THREE.Vector3(7, 0, 1), v: 40, h: 72 }];
-let camBlend = 0;
+const VIEWS = [{ look: LOOK, v: 54, h: 74 }, { look: new THREE.Vector3(7, 0, 1), v: 40, h: 72 }, { look: new THREE.Vector3(7, 0, 9), v: 64, h: 62 }];
+let camBlend = 0, camSample = 0; // to the keyboard; to the sampler
 function frameCamera() {
-  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), [a, b] = VIEWS, f = camBlend;
-  const look = a.look.clone().lerp(b.look, f), v = a.v + (b.v - a.v) * f, hz = a.h + (b.h - a.h) * f;
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), [a, b, c] = VIEWS, f = camBlend, s = camSample;
+  const look = a.look.clone().lerp(b.look, f).lerp(c.look, s), v = (a.v + (b.v - a.v) * f) * (1 - s) + c.v * s, hz = (a.h + (b.h - a.h) * f) * (1 - s) + c.h * s;
   const dist = Math.max(v / 2 / t, hz / camera.aspect / 2 / t);
   camera.position.copy(look).addScaledVector(VIEW_DIR, dist); camera.lookAt(look); camera.updateProjectionMatrix();
 }
@@ -353,6 +371,13 @@ const P = (x, z) => [(x + PW / 2) * PX, (z + PD / 2) * PX];
 const frontLogo = canvasTex(512, 64);
 const frontMesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 1), new THREE.MeshPhysicalMaterial({ map: frontLogo.tex, transparent: true, roughness: 0.5 }));
 frontMesh.position.set(0, FOOT + DH / 2, DD / 2 + 0.01); dev.add(frontMesh);
+{ // where the sampler snaps on: two magnet pads with pins, on the front edge
+  const pad = new THREE.MeshStandardMaterial({ color: '#0c0c0e', roughness: 0.5 }), gold = new THREE.MeshStandardMaterial({ color: '#d6b46c', roughness: 0.3, metalness: 1 });
+  for (const x of [-12, 12]) {
+    const m = new THREE.Mesh(new RoundedBoxGeometry(5, 0.9, 0.1, 2, 0.04), pad); m.position.set(x, FOOT + DH / 2, DD / 2 + 0.02); dev.add(m);
+    for (let i = 0; i < 4; i++) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12), gold); pin.rotation.x = Math.PI / 2; pin.position.set(x - 1.35 + i * 0.9, FOOT + DH / 2, DD / 2 + 0.08); dev.add(pin); }
+  }
+}
 
 // LCD: an unlit canvas behind a faint glass
 const LCD_W = 17, LCD_D = 17, LCD_X = -9.3, LCD_Z = -3.4;
@@ -513,7 +538,7 @@ function drawPlate() {
   fg.fillStyle = 'rgba(255,255,255,.12)'; fg.fillText('utopia.lab', 256, 33); fg.fillStyle = b.engrave; fg.fillText('utopia.lab', 256, 31); frontLogo.tex.needsUpdate = true;
   bodyMat.color.set(b.side); bodyMat.roughness = b.rough; bodyMat.metalness = b.metal;
   plateMat.roughness = b.rough; plateMat.metalness = b.metal;
-  kbd.restyle();
+  kbd.restyle(); smp.restyle();
 }
 
 function paintKeys() {
@@ -523,7 +548,7 @@ function paintKeys() {
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: S.cmd === 'recipe' && S.view !== 'home',
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
+    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view) || (S.view === 'sample' && !!smp.info().buffer) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing || smp.playing(), art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -596,7 +621,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES' };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE' };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -708,6 +733,23 @@ function drawLCD() {
     }
     g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
     g.font = '46px VT323'; g.fillStyle = dim; g.fillText(d ? 'OK opens it big · ▲▼ part' : '▲▼ part · BACK home', L, H - 60);
+  } else if (S.view === 'sample') {
+    const info = smp.info(), t = slottedTape();
+    if (!t || !info.buffer) { g.font = '46px VT323'; g.fillStyle = dim; wrap(!t ? 'Slot a tape: drag one onto the device.' : info.loading || 'reading the tape…', L, 200, 48); }
+    else {
+      g.font = '56px VT323'; g.fillStyle = hi; g.fillText({ 808: '808 stem', synths: 'synths stem', full: 'full song' }[info.source], L, 176);
+      const cols = Math.floor(MW / 6), ov = smp.overview(cols), top = 214, h = 160, mid = top + h / 2;
+      const a = info.start / info.seconds, b = (info.start + info.length) / info.seconds;
+      for (let c = 0; c < cols; c++) { const hh = Math.max(2, Math.pow(ov[c], 0.7) * h * 0.9); g.fillStyle = (c + 1) / cols > a && c / cols < b ? S.accent : '#4a4953'; g.fillRect(L + c * 6, mid - hh / 2, 4, hh); }
+      const x0 = L + a * MW, x1 = Math.max(x0 + 4, L + b * MW); g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.strokeRect(x0 - 4, top - 8, x1 - x0 + 8, h + 16);
+      g.fillStyle = acc; for (const hit of info.hits) { g.beginPath(); g.arc(L + (hit.start / info.seconds) * MW, top + h + 22, 5, 0, 7); g.fill(); }
+      g.font = '30px VT323'; g.fillStyle = dim; g.fillText('0:00', L, top + h + 60); g.textAlign = 'right'; g.fillText(clock(info.seconds, 0), R, top + h + 60); g.textAlign = 'left';
+      if (info.saved && performance.now() < info.saved.until) { g.font = '42px VT323'; g.fillStyle = acc; const y = wrap('saved ' + info.saved.file, L, 520, 44); g.fillStyle = dim; wrap('in ' + S.saveDir + '/' + info.saved.folder, L, y, 44); }
+      else { g.font = '40px VT323'; g.fillStyle = dim; g.fillText('pull the sampler off to go home', L, 560); }
+    }
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
+    const cmd = smp.command(); g.font = '21px Menlo, monospace'; g.fillStyle = acc; wrap(cmd ? cmd + (outFlag(t?.song.title) ? ' ' + outFlag(t.song.title) : '') : '$ utopia sample TRACK', L, H - 132, 28);
+    g.font = '34px VT323'; g.fillStyle = dim; g.fillText('◂▸ move · ▲▼ length · OK keep · BACK home', L, H - 22);
   } else if (S.view === 'save' && S.saveFor) {
     g.font = '46px VT323'; g.fillStyle = text; g.fillText('This will be saved to', L, 186);
     g.font = '54px VT323'; g.fillStyle = acc; wrap(S.saveDir + '/' + S.saveFor.name, L, 246, 54);
@@ -881,7 +923,7 @@ const BIN = { x: -26, z: 13, r: 3.6, h: 6.5 };
 }
 // keep tapes out of the device and the basket, and pile them up where they overlap
 function clearSpot(x, z) {
-  const dx0 = dev.position.x - DW / 2 - 5.5, dx1 = dev.position.x + DW / 2 + 5.5, dz0 = dev.position.z - DD / 2 - 3.8, dz1 = dev.position.z + DD / 2 + 3.8;
+  const zone = smp.zone(), mx = zone ? 8 : 5.5, dx0 = dev.position.x - DW / 2 - mx, dx1 = dev.position.x + DW / 2 + mx, dz0 = dev.position.z - DD / 2 - 3.8, dz1 = zone ? zone.z1 + 3.8 : dev.position.z + DD / 2 + 3.8;
   if (x > dx0 && x < dx1 && z > dz0 && z < dz1) {
     const opts = [[dx0, z, x - dx0], [dx1, z, dx1 - x], [x, dz0, z - dz0], [x, dz1, dz1 - z]].sort((a, b) => a[2] - b[2]);
     [x, z] = opts[0];
@@ -974,6 +1016,25 @@ const kbd = createKeyboard({
   play: (t, o) => startPlay(t, { ...o, view: null }), stop: () => { stopPlay(); refresh(); },
   closed: () => refresh(),
 });
+const smp = createSampler({
+  S, scene, dev, bodyMat, glowMat, TOP, DD, halo: haloTex, player, tape: slottedTape, body: () => BODIES[S.body], camera3: camera,
+  accent: () => S.accent, accentHi, reduce: () => reduceMotion.matches, audio,
+  click: () => { audio(); sound.key(); }, tick: sound.tick, snap: sound.snap, unsnap: sound.unsnap,
+  stopTape: () => { if (S.playing) { stopPlay(); refresh(); } }, save: withSave, saved: () => refresh(),
+  camera: (f) => { if (f !== camSample) { camSample = f; frameCamera(); } },
+  closing: () => { if (S.view === 'sample' || (S.view === 'save' && S.saveFor?.back === 'sample')) { S.view = 'home'; S.saveFor = null; } refresh(); },
+});
+function openSampler() { // the sampler slides up and snaps on; desk tapes in its way get pushed aside
+  S.view = 'sample'; S.cmd = null; smp.open();
+  setTimeout(() => {
+    const z = smp.zone(); if (!z) return;
+    for (const t of tapes) {
+      const p = t.mesh.position; if (t.place !== 'desk' || t.anim || p.x < z.x0 - 5.5 || p.x > z.x1 + 5.5 || p.z < z.z0 - 3.8 || p.z > z.z1 + 3.8) continue;
+      const spot = clearSpot(p.x, p.z), pose = deskPose(spot.x, spot.z, new THREE.Euler().setFromQuaternion(t.mesh.quaternion, 'YXZ').y + 0.4); pose.p.y = deskHeight(t, spot.x, spot.z);
+      animate(t, pose, 0.4, 2.5, easeOut, () => thud(0.3));
+    }
+  }, reduceMotion.matches ? 0 : 330);
+}
 function openNotes() {
   const t = slottedTape();
   if (!t) { S.view = 'panel'; S.panel = { title: 'utopia notes', text: 'Slot a tape first: its notes show up here.', cmd: '$ utopia notes TRACK', hint: 'BACK home' }; return; }
@@ -1017,6 +1078,8 @@ const newName = () => { const n = tapes.filter((t) => t.song.title.startsWith('u
 function press(id) {
   const s = S;
   if (s.keys) { kbd.key(id); refresh(); return; }
+  if (s.sampler && s.view === 'sample' && ['up', 'down', 'ok', 'play', 'back'].includes(id)) { smp.key(id); refresh(); return; }
+  if (s.sampler && ['analyze', 'recipe', 'reaper', 'fl', 'plus', 'art', 'ask'].includes(id)) smp.close(); // another job puts the sampler away
   if (s.view === 'notes' && ['up', 'down', 'ok', 'play'].includes(id)) return notesKey(id);
   if (['analyze', 'recipe', 'reaper', 'fl'].includes(id)) {
     if (id === 'analyze' && s.job && s.view !== 'analyzing') { s.view = 'analyzing'; s.cmd = null; }
@@ -1048,6 +1111,7 @@ function press(id) {
     else if (item === 'library') openLibrary();
     else if (item === 'genres') openGenres('home');
     else if (item === 'notes') openNotes();
+    else if (item === 'sample') openSampler();
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
     else if (s.view === 'save') saveOk();
@@ -1117,6 +1181,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   audio(); cast(e);
   if (S.keys) { if (kbd.pointerDown(ray, e)) renderer.domElement.setPointerCapture(e.pointerId); return; } // the keyboard is out
+  if (smp.active() && smp.pointerDown(ray, e)) { renderer.domElement.setPointerCapture(e.pointerId); refresh(); return; }
   const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
   if (!hit) return;
   const k = hit.object.userData.key, t = hit.object.userData.tape;
@@ -1140,9 +1205,11 @@ addEventListener('pointermove', (e) => {
     return;
   }
   if (S.keys && kbd.drag(e)) return; // turning a knob or a wheel
+  if (smp.dragging()) { if (!smp.jogTurn(e)) { cast(e); smp.drag(ray); } renderer.domElement.style.cursor = smp.hovering(ray) || 'default'; return; }
   cast(e);
   if (S.keys) { renderer.domElement.style.cursor = kbd.hovering(ray); return; }
   if (!held) {
+    const over = smp.hovering(ray); if (over) { renderer.domElement.style.cursor = over; return; }
     const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
     renderer.domElement.style.cursor = hit ? (hit.object.userData.tape ? 'grab' : 'pointer') : 'default';
     return;
@@ -1160,7 +1227,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => {
   for (const k of KEYS) k.down = false;
-  kbd.pointerUp();
+  kbd.pointerUp(); smp.pointerUp();
   if (dial) { dial = null; plusKey.spinTo = Math.round(plusKey.spin / (Math.PI / 2)) * (Math.PI / 2); return; } // a + looks the same every quarter turn
   if (!held) return;
   const h = held; held = null; renderer.domElement.style.cursor = 'default';
@@ -1176,7 +1243,7 @@ addEventListener('pointerup', (e) => {
   if (fling) { fling.x = clamp(fling.x, -40, 32); fling.z = clamp(fling.z, -22, 24); }
   const land = fling || h.cursor;
   if (inBin(land) || inBin(h.cursor)) { select(t); trash(t); return; }
-  const onDevice = !fling && ray.intersectObjects([body, plateMesh, lcdMesh, ...keyMeshes], false).length > 0;
+  const onDevice = !fling && ray.intersectObjects([body, plateMesh, lcdMesh, ...keyMeshes, ...(smp.active() ? smp.meshes : [])], false).length > 0;
   if (onDevice && t.song.status === 'ready') { loadTape(t); select(t); drawLCD(); return; }
   if ((!fling && h.cursor.x < -20 && h.cursor.z < 6) || (onDevice && t.song.status !== 'ready')) { t.place = 'stack'; restack(); return; }
   t.place = 'desk';
@@ -1196,6 +1263,11 @@ addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); kbd.seekBars(e.key === 'ArrowRight' ? 1 : -1); return; }
     if (e.key === 'Escape') { press('back'); return; }
   }
+  if (S.sampler && S.view === 'sample') { // ← → nudge 10 ms (100 with shift), space plays, Escape puts it away
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); audio(); smp.nudge((e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 0.1 : 0.01)); return; }
+    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { audio(); press('play'); } return; }
+    if (e.key === 'Escape') { press('back'); return; }
+  }
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && S.view === 'options') {
     e.preventDefault(); audio(); const dir = e.key === 'ArrowRight' ? 1 : -1;
     plusKey.spinTo = (plusKey.spinTo ?? plusKey.spin ?? 0) - dir * Math.PI / 2; turnDial(dir); return;
@@ -1209,6 +1281,7 @@ addEventListener('keyup', (e) => { const id = KEYMAP[e.key]; if (id) KEYS.find((
 let wheelAcc = 0;
 renderer.domElement.addEventListener('wheel', (e) => { // scrolling over + turns it too
   if (S.keys) { cast(e); if (kbd.wheel(ray, e)) e.preventDefault(); return; }
+  if (smp.active()) { cast(e); if (smp.wheel(ray, e)) { e.preventDefault(); return; } }
   if (S.view !== 'options') return;
   cast(e); if (ray.intersectObject(plusKey.mesh, false).length === 0) return;
   e.preventDefault(); wheelAcc += e.deltaY;
@@ -1258,8 +1331,9 @@ function frame() {
     t.mesh.position.copy(h.cursor).sub(h.local.clone().applyQuaternion(t.mesh.quaternion));
   }
   led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
-  if ((S.playing && (S.view === 'preview' || S.view === 'notes')) || (S.art && S.view === 'home')) drawLCD();
-  kbd.update(dt);
+  if ((S.playing && (S.view === 'preview' || S.view === 'notes')) || (S.art && S.view === 'home') || S.view === 'sample') drawLCD();
+  kbd.update(dt); smp.update(dt);
+  if (S.sampler) paintKeys(); // PLAY and OK follow the sampler
   composer.render();
   requestAnimationFrame(frame);
 }
