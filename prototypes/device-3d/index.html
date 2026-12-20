@@ -12,6 +12,30 @@
 html, body { margin: 0; height: 100%; background: #141317; overflow: hidden; }
 #app { position: fixed; inset: 0; }
 #app canvas { display: block; touch-action: none; }
+/* the NOTES breakdown: the LCD grown big, with rubber keys */
+.bd { --acc: #8b5cff; position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(6,6,9,0); transition: background .4s; }
+.bd.open { display: flex; }
+.bd.shown { background: rgba(6,6,9,.72); }
+.bd-win { width: min(92vw, 1280px); height: min(86vh, 800px); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; box-sizing: border-box;
+  border-radius: 20px; background: #0d0e12; border: 10px solid #2c2d31; box-shadow: inset 0 0 0 1px #25242f, 0 30px 80px rgba(0,0,0,.7); color: #aaa6c4; font: 26px/1.1 VT323, monospace; }
+.bd-head, .bd-bar { display: flex; align-items: center; gap: 14px; }
+.bd-head { justify-content: space-between; }
+#bdTitle { color: color-mix(in srgb, var(--acc) 55%, #fff); font-size: 34px; margin-right: 16px; }
+#bdMeta, #bdPos { color: #8a86a3; }
+#bdPos { margin-left: auto; }
+.bd .seg { display: flex; gap: 6px; }
+.bd button.kb { border: 1px solid #1c1d20; border-radius: 10px; padding: 9px 14px; cursor: pointer; font: 600 11px/1 Cinzel, serif; letter-spacing: .18em;
+  color: #c6c7cc; background: linear-gradient(#3e3f44, #2d2e32); box-shadow: 0 3px 0 #161619; }
+.bd button.kb.on { color: #fff; border-color: var(--acc); box-shadow: 0 0 16px color-mix(in srgb, var(--acc) 70%, transparent), 0 3px 0 #161619; }
+.bd button.kb:active { transform: translateY(2px); box-shadow: 0 1px 0 #161619; }
+.bd button.kb:disabled { opacity: .35; cursor: default; }
+.bd button.kb:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+#bdPlay { color: #26262a; background: linear-gradient(#f5f4f0, #dcdad3); box-shadow: 0 3px 0 #a9a69e; }
+#bdPlay.on { box-shadow: 0 0 18px var(--acc), 0 3px 0 #a9a69e; }
+#bdRoll { flex: 1; min-height: 0; width: 100%; border-radius: 10px; cursor: crosshair; touch-action: none; }
+.bd-tips { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 36px; font-size: 22px; max-height: 170px; overflow: auto; }
+.bd-tips li { padding-left: 18px; text-indent: -18px; }
+.bd-tips li::before { content: "·"; display: inline-block; width: 18px; text-indent: 0; color: var(--acc); }
 .confirm { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,8,10,.55); }
 .confirm.open { display: flex; }
 .card { width: 340px; padding: 26px 26px 22px; border-radius: 22px; background: #2c2d31; color: #e9e7f0; box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.6); font: 15px/1.45 system-ui, sans-serif; }
@@ -30,6 +54,18 @@ html, body { margin: 0; height: 100%; background: #141317; overflow: hidden; }
 </head>
 <body>
 <div id="app"></div>
+<div class="bd" id="bd" aria-hidden="true">
+  <div class="bd-win" id="bdWin" role="dialog" aria-label="Notes">
+    <div class="bd-head"><div><span id="bdTitle"></span><span id="bdMeta"></span></div><button class="kb" id="bdClose">BACK</button></div>
+    <div class="bd-bar">
+      <div class="seg" id="bdParts"></div><div class="seg" id="bdSpeed"></div>
+      <button class="kb" id="bdPlay">PLAY</button><button class="kb" id="bdSolo">SOLO</button><button class="kb" id="bdMidi">MIDI ↓</button>
+      <span id="bdPos"></span>
+    </div>
+    <canvas id="bdRoll"></canvas>
+    <ul class="bd-tips" id="bdTips"></ul>
+  </div>
+</div>
 <div class="confirm" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
   <div class="card">
     <h2 id="confirmTitle">TRASH</h2>

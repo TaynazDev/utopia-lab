@@ -7,12 +7,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { PARTS, loadNotes, drawRoll, barOf, barStart, firstNote, sounding, noteName, usesFlats, createBreakdown } from './breakdown.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- state
 const S = {
-  accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true, saveDir: '~/Music/utopia.lab', askSave: true, saveFor: null, saveCursor: 0,
+  accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true, saveDir: '~/Music/utopia.lab', askSave: true, saveFor: null, saveCursor: 0, part: '808', speed: 1, solo: false, bd: false,
   musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, setCursor: 0, panel: null, doneId: null,
   opts: { analyze: { genre: null, sub: null, styles: [], model: 'htdemucs', passes: 4, stems: true, fresh: false, gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
   job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
@@ -240,7 +241,7 @@ function loadOpts() {
   S.accent = accentNow();
 }
 function applyAccent() {
-  const c = accentNow(); if (c === S.accent) return;
+  const c = accentNow(); document.getElementById('bd').style.setProperty('--acc', c); if (c === S.accent) return;
   S.accent = c; outlineMat.color.set(c); tapes.forEach(paintTape);
 }
 function canvasTex(w, h, srgb = true) {
@@ -513,7 +514,7 @@ function paintKeys() {
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: S.cmd === 'recipe' && S.view !== 'home',
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view), music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
+    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -586,7 +587,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE' };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES' };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -678,6 +679,26 @@ function drawLCD() {
     g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
     g.font = '21px Menlo, monospace'; g.fillStyle = acc; wrap(cmdLine(), L, H - 132, 28);
     g.font = '34px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 22);
+  } else if (S.view === 'notes') {
+    const t = slottedTape(), d = t?.song.notesData;
+    let x = L; g.font = '36px VT323';
+    for (const [k, label] of PARTS) { // the part chips
+      const w = g.measureText(label).width + 30, on = k === S.part;
+      g.beginPath(); g.roundRect(x, 132, w, 46, 8);
+      if (on) { g.fillStyle = S.accent; g.fill(); g.fillStyle = '#120a26'; } else { g.strokeStyle = '#3a3850'; g.lineWidth = 2; g.stroke(); g.fillStyle = text; }
+      g.fillText(label, x + 15, 166); x += w + 12;
+    }
+    if (!t || d === null) { g.font = '46px VT323'; g.fillStyle = dim; wrap(t ? 'No notes for this tape yet: analyze it first.' : 'Slot a tape first.', L, 260, 48); }
+    else if (!d) { g.font = '46px VT323'; g.fillStyle = dim; g.fillText('reading the notes…', L, 260); }
+    else {
+      const now = S.playing === t ? player.currentTime : null, bars = 4, secs = bars * 240 / d.bpm;
+      const base = barStart(d, firstNote(d, S.part)), t0 = now != null && now > base ? base + Math.floor((now - base) / secs) * secs : base; // turns a page every 4 bars
+      drawRoll(g, { x: L, y: 196, w: MW, h: 450 }, d, S.part, { t0, secs, now, numbers: 30, acc: S.accent, accHi: acc });
+      const on = sounding(d.parts[S.part]?.notes || [], now ?? firstNote(d, S.part)).map((n) => noteName(n[2], usesFlats(t.song.meta)));
+      g.font = '42px VT323'; g.fillStyle = text; g.fillText('bar ' + Math.max(1, barOf(d, now ?? firstNote(d, S.part))) + (on.length ? '  ' + [...new Set(on)].join(' ') : ''), L, 700);
+    }
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
+    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(d ? 'OK opens it big · ▲▼ part' : '▲▼ part · BACK home', L, H - 60);
   } else if (S.view === 'save' && S.saveFor) {
     g.font = '46px VT323'; g.fillStyle = text; g.fillText('This will be saved to', L, 186);
     g.font = '54px VT323'; g.fillStyle = acc; wrap(S.saveDir + '/' + S.saveFor.name, L, 246, 54);
@@ -904,16 +925,50 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && confirmEl.classLi
 const player = new Audio(); let analyser = null; const levels = new Uint8Array(32);
 player.onended = () => { stopPlay(); refresh(); };
 function stopPlay() { player.pause(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
+
+// ---------------------------------------------------------------- NOTES: small on the LCD, big in the breakdown window
+const slottedTape = () => tapes.find((o) => o.place === 'slot');
+const accentHi = () => mix(S.accent, '#ffffff', 0.45);
+function lcdRect() { // where the LCD sits on the page, for the window to grow out of
+  dev.updateMatrixWorld(true);
+  const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => dev.localToWorld(new THREE.Vector3(LCD_X + a * LCD_W / 2, TOP, LCD_Z + b * LCD_D / 2)).project(camera));
+  const xs = pts.map((p) => (p.x + 1) / 2 * innerWidth), ys = pts.map((p) => (1 - p.y) / 2 * innerHeight);
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+}
+const bd = createBreakdown({
+  S, player, tape: slottedTape, accent: () => S.accent, accentHi, lcdRect,
+  click: () => { audio(); sound.key(); },
+  play: (t, o) => startPlay(t, { ...o, view: null }), stop: () => { stopPlay(); refresh(); },
+  closing: () => { /* the device draws again as the window shrinks */ }, closed: () => refresh(),
+});
+function openNotes() {
+  const t = slottedTape();
+  if (!t) { S.view = 'panel'; S.panel = { title: 'utopia notes', text: 'Slot a tape first: its notes show up here.', cmd: '$ utopia notes TRACK', hint: 'BACK home' }; return; }
+  S.view = 'notes'; loadNotes(t.song).then(() => refresh());
+}
+function notesKey(id) {
+  const t = slottedTape(), d = t?.song.notesData, i = PARTS.findIndex((p) => p[0] === S.part);
+  if (id === 'up' || id === 'down') S.part = PARTS[(i + (id === 'up' ? -1 : 1) + PARTS.length) % PARTS.length][0];
+  else if (id === 'ok' && d) bd.open(lcdRect());
+  else if (id === 'play' && t) { if (S.playing === t) stopPlay(); else startPlay(t, { view: null }); }
+  refresh();
+}
+// play a tape (or one of its stems) from `at` seconds, at the NOTES speed; view null keeps the screen as it is
+function startPlay(t, { src = null, at = 0, view = 'preview' } = {}) {
+  src = src || t.song.url || t.song.src; if (!src) return false;
+  const a = audio();
+  if (!analyser) { const node = a.createMediaElementSource(player); analyser = a.createAnalyser(); analyser.fftSize = 64; analyser.smoothingTimeConstant = 0.7; node.connect(analyser); analyser.connect(a.destination); }
+  if (!player.src.endsWith(src)) player.src = src;
+  const rate = view ? 1 : S.speed; // the NOTES speed only counts in NOTES
+  const go = () => { player.currentTime = at; player.playbackRate = player.defaultPlaybackRate = rate; player.play().catch(() => {}); };
+  if (player.readyState >= 1) go(); else player.addEventListener('loadedmetadata', go, { once: true });
+  S.playing = t; if (view) S.view = view; refresh(); return true;
+}
 function playToggle() {
   const t = S.selected || tapes.find((o) => o.place === 'slot');
   if (S.playing) { const was = S.playing; stopPlay(); if (was === t || !t) { refresh(); return; } }
   if (!t) { S.view = 'panel'; S.panel = { title: 'Nothing selected', text: 'Click a tape to pick it, then press PLAY.', cmd: '', hint: 'BACK home' }; refresh(); return; }
-  const src = t.song.url || t.song.src;
-  if (!src) { S.view = 'panel'; S.panel = { title: t.song.title, text: 'This demo tape has no audio.', cmd: '', hint: 'drop a real song on the window to hear it' }; refresh(); return; }
-  const a = audio();
-  if (!analyser) { const node = a.createMediaElementSource(player); analyser = a.createAnalyser(); analyser.fftSize = 64; analyser.smoothingTimeConstant = 0.7; node.connect(analyser); analyser.connect(a.destination); }
-  player.src = src; player.currentTime = 0; player.play().catch(() => {});
-  S.playing = t; S.view = 'preview'; refresh();
+  if (!startPlay(t)) { S.view = 'panel'; S.panel = { title: t.song.title, text: 'This demo tape has no audio.', cmd: '', hint: 'drop a real song on the window to hear it' }; refresh(); }
 }
 
 // ---------------------------------------------------------------- app logic, same as the 2D prototype
@@ -928,6 +983,8 @@ function startNew(name, url = null) {
 const newName = () => { const n = tapes.filter((t) => t.song.title.startsWith('untitled')).length + 1; return n === 1 ? 'untitled track' : 'untitled track ' + n; };
 function press(id) {
   const s = S;
+  if (s.bd) { bd.key(id); refresh(); return; }
+  if (s.view === 'notes' && ['up', 'down', 'ok', 'play'].includes(id)) return notesKey(id);
   if (['analyze', 'recipe', 'reaper', 'fl'].includes(id)) {
     if (id === 'analyze' && s.job && s.view !== 'analyzing') { s.view = 'analyzing'; s.cmd = null; }
     else if (s.cmd === id && s.view === 'command') { s.view = 'home'; s.cmd = null; }
@@ -957,6 +1014,7 @@ function press(id) {
     if (item === 'options') { s.view = 'options'; s.setCursor = 0; }
     else if (item === 'library') openLibrary();
     else if (item === 'genres') openGenres('home');
+    else if (item === 'notes') openNotes();
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
     else if (s.view === 'save') saveOk();
@@ -1096,6 +1154,12 @@ addEventListener('pointerup', (e) => {
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', Backspace: 'back', Delete: 'back' };
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || confirmEl.classList.contains('open')) return;
+  if (S.bd) { // in the breakdown: space plays, ← → jump a bar, Escape closes
+    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) press('play'); return; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); bd.seekBars(e.key === 'ArrowRight' ? 1 : -1); return; }
+    if (e.key === 'Escape') { press('back'); return; }
+    if (e.target.closest?.('button') && e.key === 'Enter') return; // Enter on a focused button clicks it
+  }
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && S.view === 'options') {
     e.preventDefault(); audio(); const dir = e.key === 'ArrowRight' ? 1 : -1;
     plusKey.spinTo = (plusKey.spinTo ?? plusKey.spin ?? 0) - dir * Math.PI / 2; turnDial(dir); return;
@@ -1156,21 +1220,21 @@ function frame() {
     t.mesh.position.copy(h.cursor).sub(h.local.clone().applyQuaternion(t.mesh.quaternion));
   }
   led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
-  if ((S.playing && S.view === 'preview') || (S.art && S.view === 'home')) drawLCD();
-  composer.render();
+  if ((S.playing && (S.view === 'preview' || S.view === 'notes')) || (S.art && S.view === 'home')) drawLCD();
+  if (!bd.settled) composer.render(); // the window covers the device: no need to draw it underneath
   requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- start
 await Promise.all(['600 40px Caveat', '40px VT323', '600 20px Cinzel', 'italic 500 40px "Cormorant Garamond"'].map((f) => document.fonts.load(f)));
-loadOpts(); outlineMat.color.set(S.accent);
+loadOpts(); outlineMat.color.set(S.accent); document.getElementById('bd').style.setProperty('--acc', S.accent);
 makeComposer(); fit();
 for (const k of KEYS) { const tex = keyTop(k); k.topMat.map = tex.map; k.topMat.emissiveMap = tex.emissiveMap; k.topMat.needsUpdate = true; }
 drawPlate();
 dev.updateMatrixWorld(true);
 const seed = [
-  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', lufs: '-8.4', status: 'ready', src: 'audio/ETHANOL.mp3' }, 'slot'],
-  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', lufs: '-10.1', status: 'ready', src: 'audio/example_track.wav' }, 'stack'],
+  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', lufs: '-8.4', status: 'ready', src: 'audio/ETHANOL.mp3', notes: 'audio/ETHANOL.notes.json' }, 'slot'],
+  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', lufs: '-10.1', status: 'ready', src: 'audio/example_track.wav', notes: 'notes/example_track.json' }, 'stack'],
   [{ id: 3, title: 'late night idea', meta: 'ready to open', status: 'ready' }, 'stack'],
   [{ id: 4, title: 'type beat (ref)', meta: 'ready to open', status: 'ready' }, 'desk'],
 ];
