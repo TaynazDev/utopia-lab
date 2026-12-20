@@ -395,10 +395,10 @@ const KEYS = [
   { id: 'eject', kind: 'dark', x: 2.0, z: -13.4, w: 2.4, d: 1.6, icon: 'eject', label: '' },
   { id: 'tidy', kind: 'dark', x: -3.6, z: -13.4, w: 4.2, d: 1.5, text: 'TIDY', label: '' },
   // the four commands, stacked under the slot
-  { id: 'analyze', kind: 'white', x: 10.0, z: -9.9, w: 14.2, d: 2.7, icon: 'analyze', label: 'ANALYZE' },
-  { id: 'recipe', kind: 'white', x: 10.0, z: -5.9, w: 14.2, d: 2.7, icon: 'recipe', label: 'RECIPE' },
-  { id: 'reaper', kind: 'white', x: 10.0, z: -1.9, w: 14.2, d: 2.7, icon: 'reaper', label: 'REAPER' },
-  { id: 'fl', kind: 'white', x: 10.0, z: 2.1, w: 14.2, d: 2.7, icon: 'fl', label: 'FL STUDIO' },
+  { id: 'analyze', kind: 'white', x: 9.75, z: -9.9, w: 16.2, d: 2.7, icon: 'analyze', label: 'ANALYZE' },
+  { id: 'recipe', kind: 'white', x: 9.75, z: -5.9, w: 16.2, d: 2.7, icon: 'recipe', label: 'RECIPE' },
+  { id: 'reaper', kind: 'white', x: 9.75, z: -1.9, w: 16.2, d: 2.7, icon: 'reaper', label: 'REAPER' },
+  { id: 'fl', kind: 'white', x: 9.75, z: 2.1, w: 16.2, d: 2.7, icon: 'fl', label: 'FL STUDIO' },
   // bottom left: the arrows, with BACK and OK beside them like B and A
   { id: 'up', kind: 'dark', x: -15.2, z: 7.6, w: 2.6, d: 2.3, icon: 'up', label: '' },
   { id: 'down', kind: 'dark', x: -15.2, z: 10.8, w: 2.6, d: 2.3, icon: 'down', label: '' },
