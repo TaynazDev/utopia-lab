@@ -12,9 +12,9 @@ const SCR = { x: BED_X0 + BED_W / 2, z: -5.9, w: BED_W, d: 5.6 }, RO = { x: -21.
 const SCR_PX = [1440, 224], RO_PX = [504, 208];
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const ZOOMS = [1, 2, 4]; // bars of notes on the screen
-const RX_DUR = 1.6, PRESS = 0.035; // seconds the transmission takes; how far a clicked key dips (radians)
+const RX_DUR = 2.6, PRESS = 0.035; // seconds the transmission takes; how far a clicked key dips (radians)
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
-const OFF = new THREE.Color('#141417');
+const OFF = new THREE.Color('#141417'), DIM = new THREE.Color('#6f6d69');
 
 function canvasTex(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -44,7 +44,7 @@ const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647; /
 export function createKeyboard(ctx) {
   const { S, TOP, FOOT, DH } = ctx;
   const kb = new THREE.Group(); kb.position.copy(ctx.dev.position); kb.rotation.x = ctx.dev.rotation.x; kb.visible = false; ctx.scene.add(kb);
-  const st = { m: 0, lastM: 0, dir: 0, cursor: 0, base: 36, home: 36, clicked: null, open: false, zoom: 1, rx: 1, bend: 0, mod: 0, drag: null, pop: null };
+  const st = { m: 0, lastM: 0, dir: 0, cursor: 0, base: 36, home: 36, clicked: null, open: false, zoom: 1, rx: 1, bend: 0, mod: 0, drag: null, pop: null, edge: null, flick: 0, blink: 0 };
   const pick = [], voices = [];
 
   // ---- the body: same material as the device, so it keeps its finish
@@ -81,6 +81,11 @@ export function createKeyboard(ctx) {
   const naturalMat = () => new THREE.MeshPhysicalMaterial({ roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, emissive: '#000' }); // satin, in the body's own colour
   const rubberTop = grain(64, 256, '#e8e6e1', 'rgba(0,0,0,.05)'), rubberGlow = edgeGlow(64, 256);
   const whiteGeo = new RoundedBoxGeometry(WW - 0.1, 1.0, WD, 2, 0.05), blackGeo = new RoundedBoxGeometry(BW, 1.15, BD, 2, 0.09);
+  const spillTex = (() => { // light leaking out from under a key: bright under it, fading past its edges
+    const t = canvasTex(128, 512), g = t.g; g.fillStyle = '#000'; g.fillRect(0, 0, 128, 512);
+    g.filter = 'blur(14px)'; g.fillStyle = '#fff'; g.fillRect(24, 20, 80, 440); g.filter = 'none'; t.tex.needsUpdate = true; return t.tex;
+  })();
+  const spillGeo = new THREE.PlaneGeometry(WW + 1.0, WD + 3.4); // reaches past the key's front edge onto the panel
   let w = 0;
   for (let i = 0; i < NK; i++) {
     const black = BLACK.has(i % 12), x = black ? BED_X0 + w * WW : BED_X0 + (w + 0.5) * WW;
@@ -97,7 +102,12 @@ export function createKeyboard(ctx) {
     mesh.userData.kb = { type: 'key', i }; pick.push(mesh); hinge.add(mesh);
     const led = new THREE.Mesh(new THREE.BoxGeometry(black ? 0.5 : 0.8, 0.08, 0.26), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false }));
     led.position.set(x, TOP + 0.05, KZ0 - 0.75); kb.add(led);
-    keys.push({ i, black, x, hinge, mesh, mats, led, p: 0, v: 0, l: 0, rise: 0 });
+    let spill = null;
+    if (!black) {
+      spill = new THREE.Mesh(spillGeo, new THREE.MeshBasicMaterial({ map: spillTex, color: '#000', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      spill.rotation.x = -Math.PI / 2; spill.position.set(x, TOP + 0.012, KZ0 + WD / 2 + 1.1); kb.add(spill);
+    }
+    keys.push({ i, black, x, hinge, mesh, mats, led, spill, p: 0, v: 0, l: 0, rise: 0, wasOn: false });
   }
 
   // ---- rubber controls on the left
@@ -200,7 +210,7 @@ export function createKeyboard(ctx) {
   }
 
   // ---- the transmission: sparks from far off land on the screen
-  const NP = 240, spark = new Float32Array(NP * 3), sparkGeo = new THREE.BufferGeometry();
+  const NP = 420, spark = new Float32Array(NP * 3), sparkGeo = new THREE.BufferGeometry();
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(spark, 3));
   const sparkMat = new THREE.PointsMaterial({ size: 0.75, sizeAttenuation: true, toneMapped: false, transparent: true, depthWrite: false });
   const sparks = new THREE.Points(sparkGeo, sparkMat); sparks.frustumCulled = false; sparks.visible = false; kb.add(sparks);
@@ -212,7 +222,7 @@ export function createKeyboard(ctx) {
     to: new THREE.Vector3(SCR.x + (Math.random() - 0.5) * SCR.w * 0.96, TOP + 0.12, SCR.z + (Math.random() - 0.5) * SCR.d * 0.9),
     at: Math.random() * 0.5, len: 0.22 + Math.random() * 0.14, wob: Math.random() * 6.28,
   }));
-  function receive(from = 0) { st.rx = ctx.reduce() ? 1 : from; }
+  function receive(from = 0) { st.rx = ctx.reduce() ? 1 : from; st.edge = null; }
   function updateSparks(accent) {
     sparks.visible = trails.visible = st.open && st.rx < 0.8;
     if (!sparks.visible) return;
@@ -227,6 +237,43 @@ export function createKeyboard(ctx) {
     sparkGeo.attributes.position.needsUpdate = true; trailGeo.attributes.position.needsUpdate = true;
   }
   const reveal = () => smooth((st.rx - 0.5) / 0.45);
+
+  // ---- motes: notes beamed onto the screen, and dust lifting off the keys you hear
+  const NM = 800, mp = new Float32Array(NM * 3), mc = new Float32Array(NM * 3), mv = new Float32Array(NM * 3);
+  const ml = new Float32Array(NM), mmax = new Float32Array(NM), mb = new Float32Array(NM), mdrag = new Float32Array(NM), mout = new Float32Array(NM);
+  let mNext = 0;
+  for (let i = 0; i < NM; i++) mp[i * 3 + 1] = -999;
+  const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(mp, 3)); moteGeo.setAttribute('color', new THREE.BufferAttribute(mc, 3));
+  const moteMat = new THREE.PointsMaterial({ size: 0.24, sizeAttenuation: true, vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const motes = new THREE.Points(moteGeo, moteMat); motes.frustumCulled = false; kb.add(motes);
+  function mote(x, y, z, vx, vy, vz, life, bright, drag, out) { // out: 1 fades over its whole life, 8 holds then fades at the end
+    if (ctx.reduce()) return;
+    const i = mNext; mNext = (mNext + 1) % NM;
+    mp.set([x, y, z], i * 3); mv.set([vx, vy, vz], i * 3); ml[i] = mmax[i] = life; mb[i] = bright; mdrag[i] = drag; mout[i] = out;
+  }
+  function updateMotes(dt, accent) {
+    for (let i = 0; i < NM; i++) {
+      if (ml[i] <= 0) { mp[i * 3 + 1] = -999; continue; }
+      ml[i] -= dt; const keep = Math.exp(-mdrag[i] * dt);
+      for (let a = 0; a < 3; a++) { mv[i * 3 + a] *= keep; mp[i * 3 + a] += mv[i * 3 + a] * dt; }
+      const f = clamp01(ml[i] / mmax[i]), fade = Math.min(1, (1 - f) * 8) * Math.min(1, f * mout[i]) * mb[i] * S.glow;
+      mc[i * 3] = accent.r * fade; mc[i * 3 + 1] = accent.g * fade; mc[i * 3 + 2] = accent.b * fade;
+    }
+    moteGeo.attributes.position.needsUpdate = moteGeo.attributes.color.needsUpdate = true;
+  }
+  const Z_IN = SCR.z - SCR.d / 2 + (44 / SCR_PX[1]) * SCR.d; // where notes come onto the screen
+  function beam(x, count, bright) { // a few sparks dropping onto the screen
+    st.blink = 0.06;
+    for (let j = 0; j < count; j++) {
+      const h = 2 + Math.random() * 2.2, v = 9 + Math.random() * 4;
+      mote(x + (Math.random() - 0.5) * 0.5, TOP + h, Z_IN + Math.random() * 0.4, (Math.random() - 0.5) * 0.5, -v, 0, (h - 0.05) / v, bright, 0, 8);
+    }
+  }
+  function dust(k) { // a mote drifting up off a key
+    const top = k.black ? TOP + 1.43 : TOP + 0.56, z0 = k.black ? KZ0 + 0.3 : KZ0 + BD + 0.3, z1 = k.black ? KZ0 + BD - 0.3 : KZ0 + WD - 0.4;
+    mote(k.x + (Math.random() - 0.5) * (k.black ? BW : WW) * 0.8, top + 0.05, z0 + Math.random() * (z1 - z0),
+      (Math.random() - 0.5) * 0.5, 0.9 + Math.random() * 1.2, (Math.random() - 0.5) * 0.4, 1.3 + Math.random() * 1.1, 2.8, 0.9, 1);
+  }
 
   // ---- what it shows
   const data = () => ctx.tape()?.song.notesData;
@@ -276,6 +323,7 @@ export function createKeyboard(ctx) {
       for (let y = top; y < H; y += cell) for (let x = 0; x < W; x += cell) if (hash(x, y) > r) g.fillRect(x, y, cell, cell);
       staticNoise(g, W, H, top, 0.5 * (1 - r) * (1 - r), 8);
     }
+    if (st.flick > 0 && r >= 1) staticNoise(g, W, H, top, 0.28 * st.flick / 0.35, 8); // a crackle of static
     // the top line: the signal while it comes in, then a tip, one at a time; long ones scroll
     g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, top - 2); g.fillStyle = '#25242f'; g.fillRect(0, top - 2, W, 2);
     g.font = '32px VT323'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
@@ -324,7 +372,7 @@ export function createKeyboard(ctx) {
   }
   function octave(dir) {
     const b = Math.max(0, Math.min(84, st.base + dir * 12)); if (b === st.base) return;
-    st.base = b; drawPlate(); popUp('OCTAVE', noteName(b, false) + '–' + noteName(b + 36, false));
+    st.base = b; drawPlate(); st.flick = 0.35; popUp('OCTAVE', noteName(b, false) + '–' + noteName(b + 36, false));
   }
   function seek(t) { st.cursor = Math.max(0, t); if (ctx.S.playing === ctx.tape()) ctx.player.currentTime = st.cursor; }
   function control(id) {
@@ -368,12 +416,21 @@ export function createKeyboard(ctx) {
     plateMat.opacity = smooth(appear / 0.25); plateMat.transparent = plateMat.opacity < 1;
     const lightUp = smooth((appear - 0.6) / 0.3);
     screenMat.color.setScalar(lightUp); roMat.color.setScalar(lightUp);
-    updateSparks(accent);
-    const rxOn = st.open && st.rx < 1 ? (Math.sin(performance.now() / 45) > 0 ? 1 : 0.15) : 0;
+    updateSparks(accent); updateMotes(dt, accent);
+    st.flick = Math.max(0, st.flick - dt); st.blink = Math.max(0, st.blink - dt);
+    const rxOn = st.open && (st.rx < 1 || st.flick > 0) ? (Math.sin(performance.now() / 45) > 0 ? 1 : 0.15) : st.blink > 0 ? 0.6 : 0;
     rxLed.material.color.copy(rxOn ? accent.clone().multiplyScalar(14 * glow * rxOn) : OFF);
     pwr.material.color.copy(accent.clone().multiplyScalar(4 * glow * lightUp));
     const t = now() ?? st.cursor, lit = new Set(sounding(notesOf(), now()).map((n) => n[2]));
-    const used = new Set(notesOf().map((n) => n[2]));
+    const used = new Set(notesOf().map((n) => n[2])), d = data();
+    if (d && st.open && st.rx >= 1) { // notes arriving at the far edge get beamed in; a new bar crackles; a jump re-tunes
+      const edge = t + barLen(d) * ZOOMS[st.zoom], bar = (x) => Math.floor((x - d.barOne) / barLen(d));
+      if (st.edge != null && edge > st.edge && edge - st.edge < 0.5) {
+        for (const n of notesOf()) if (n[0] > st.edge && n[0] <= edge && keyX(n[2]) != null) beam(keyX(n[2]), 3, 5);
+        if (bar(edge) > bar(st.edge)) { st.flick = Math.max(st.flick, 0.22); for (let j = 0; j < 14; j++) beam(SCR.x + (Math.random() - 0.5) * SCR.w * 0.95, 1, 3); }
+      } else if (st.edge != null && Math.abs(edge - st.edge) >= 0.5) st.flick = 0.35;
+      st.edge = edge;
+    }
     for (const k of keys) { // rise in a wave; light up with the music, and only dip when you press one
       k.rise = smooth((appear - 0.1 - (k.i / NK) * 0.45) / 0.3);
       const target = st.clicked === k.i ? 1 : 0;
@@ -381,12 +438,12 @@ export function createKeyboard(ctx) {
       k.hinge.rotation.x = PRESS * k.p; k.hinge.position.y = (k.black ? TOP + 0.85 : TOP + 0.06) - (1 - k.rise) * 1.6; k.hinge.visible = k.rise > 0.01;
       const on = (lit.has(st.base + k.i) && r > 0.5) || st.clicked === k.i ? 1 : 0;
       k.l = ctx.reduce() ? on : k.l + (on - k.l) * Math.min(1, dt * (on ? 40 : 9));
-      const level = (k.black ? 0.12 + 1.9 * k.l : 0.35 * k.l) * glow * k.rise;
-      if (k.black) { // the light tints the milky rubber, then glows out of it
-        const tint = Math.min(1, (0.16 + 0.7 * k.l) * glow) * k.rise;
-        for (const [mat, e] of [[k.mats[2], 2.2], [k.mats[0], 1.4]]) { mat.color.copy(mat.userData.base).lerp(accent, tint); mat.emissive.copy(accent); mat.emissiveIntensity = e * level; }
-      }
-      else { k.mats[0].emissive.copy(accent); k.mats[0].emissiveIntensity = level; }
+      if (k.black) { // lit from inside all the time; the one you hear goes dark
+        const lvl = (1 - k.l) * glow * k.rise, tint = Math.min(1, 0.6 * lvl);
+        for (const [mat, e] of [[k.mats[2], 2.0], [k.mats[0], 1.3]]) { mat.color.copy(mat.userData.base).lerp(DIM, k.l * k.rise).lerp(accent, tint); mat.emissive.copy(accent); mat.emissiveIntensity = e * 0.9 * lvl; }
+      } else k.spill.material.color.copy(accent).multiplyScalar(4 * k.l * glow * k.rise); // backlit: the light spills out from under it
+      if (on && k.rise > 0.9) { const n = (k.wasOn ? 0 : 5) + (Math.random() < dt * 9 ? 1 : 0); for (let j = 0; j < n; j++) dust(k); }
+      k.wasOn = !!on;
       const guide = (lit.has(st.base + k.i) ? 14 : used.has(st.base + k.i) ? 1.6 : 0) * r;
       k.led.material.color.copy(guide ? accent.clone().multiplyScalar(guide * glow * lightUp) : OFF);
     }
