@@ -1,5 +1,5 @@
-// NOTES, full size: the device morphs into a 37-key controller. Naturals in the body's colour, sharps in milky
-// rubber the light shines through, a light guide over the keys, and a wide LCD where the notes fall onto the key
+// NOTES, full size: the device morphs into a 37-key controller. Naturals in the body's colour, sharps in the same
+// white rubber as the buttons, lit through their edges, a light guide over the keys, and a wide LCD where the notes fall onto the key
 // that plays them. The notes arrive as a transmission: static, sparks flying in, then the notes resolve.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -29,15 +29,16 @@ function edgeGlow(w, h) {
   const gy = g.createLinearGradient(0, 0, 0, h); gy.addColorStop(0, 'rgba(0,0,0,.45)'); gy.addColorStop(0.85, 'rgba(0,0,0,0)'); gy.addColorStop(1, 'rgba(255,255,255,.6)');
   g.fillStyle = gy; g.fillRect(0, 0, w, h); t.tex.needsUpdate = true; return t.tex;
 }
-function grain(w, h, base, dots) {
-  const t = canvasTex(w, h); t.g.fillStyle = base; t.g.fillRect(0, 0, w, h);
-  for (let i = 0; i < w * h / 50; i++) { t.g.fillStyle = dots; t.g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
-  t.tex.needsUpdate = true; return t.tex;
-}
 function ridges() { // the grip on a wheel
   const t = canvasTex(256, 32), g = t.g; g.fillStyle = '#1d1e22'; g.fillRect(0, 0, 256, 32);
   for (let i = 0; i < 48; i++) { g.fillStyle = '#34353b'; g.fillRect(i * 256 / 48, 0, 2.2, 32); }
   t.tex.needsUpdate = true; return t.tex;
+}
+// the rubber everywhere on the device: a soft gradient, lightest just above the middle, darker at the rim
+function rubberFace(g, w, h, white) {
+  const rg = g.createRadialGradient(w / 2, h * 0.44, 2, w / 2, h / 2, Math.max(w, h) * 0.62);
+  if (white) { rg.addColorStop(0, '#f5f4f0'); rg.addColorStop(0.6, '#e4e2dc'); rg.addColorStop(1, '#bcb9b1'); } else { rg.addColorStop(0, '#3e3f44'); rg.addColorStop(0.6, '#2d2e32'); rg.addColorStop(1, '#1c1d20'); }
+  g.fillStyle = rg; g.fillRect(0, 0, w, h);
 }
 const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same brushed grain every redraw
 
@@ -79,7 +80,7 @@ export function createKeyboard(ctx) {
   // ---- the keys, on hinges at their back edge; crisp edges, like a real keybed
   const keys = [];
   const naturalMat = () => new THREE.MeshPhysicalMaterial({ roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, emissive: '#000' }); // satin, in the body's own colour
-  const rubberTop = grain(64, 256, '#e8e6e1', 'rgba(0,0,0,.05)'), rubberGlow = edgeGlow(64, 256);
+  const rubberGlow = edgeGlow(64, 256), sharpTop = canvasTex(64, 256); rubberFace(sharpTop.g, 64, 256, true); sharpTop.tex.needsUpdate = true;
   const whiteGeo = new RoundedBoxGeometry(WW - 0.1, 1.0, WD, 2, 0.05), blackGeo = new RoundedBoxGeometry(BW, 1.15, BD, 2, 0.09);
   const spillTex = (() => { // light leaking out from under a key: bright under it, fading past its edges
     const t = canvasTex(128, 512), g = t.g; g.fillStyle = '#000'; g.fillRect(0, 0, 128, 512);
@@ -92,10 +93,10 @@ export function createKeyboard(ctx) {
     if (!black) w++;
     const hinge = new THREE.Group(); hinge.position.set(x, black ? TOP + 0.85 : TOP + 0.06, KZ0); kb.add(hinge);
     let mats;
-    if (black) { // milky white rubber: the light comes through it
-      const rub = { emissive: '#000', roughness: 0.78, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff'), emissiveMap: rubberGlow };
-      const top = new THREE.MeshPhysicalMaterial({ ...rub, map: rubberTop }), side = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d6d3cc' });
-      top.userData.base = new THREE.Color('#ffffff'); side.userData.base = new THREE.Color('#d6d3cc');
+    if (black) { // white rubber, the same as the buttons: the light comes through its edges
+      const rub = { emissive: '#000', roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff') };
+      const top = new THREE.MeshPhysicalMaterial({ ...rub, map: sharpTop.tex, emissiveMap: rubberGlow }), side = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d8d6d0' });
+      top.userData.base = new THREE.Color('#ffffff'); side.userData.base = new THREE.Color('#d8d6d0');
       mats = [side, side, top, side, side, side];
     } else { const m = naturalMat(); mats = [m, m, m, m, m, m]; }
     const mesh = new THREE.Mesh(black ? blackGeo : whiteGeo, mats); mesh.position.z = (black ? BD : WD) / 2; mesh.castShadow = mesh.receiveShadow = true;
@@ -121,9 +122,7 @@ export function createKeyboard(ctx) {
   ];
   for (const c of CTL) {
     const round = !!c.r, W = round ? c.r * 2 : c.w, D = round ? c.r * 2 : c.d, t = canvasTex(Math.round(W * 64), Math.round(D * 64)), g = t.g;
-    const rg = g.createRadialGradient(t.c.width / 2, t.c.height * 0.44, 2, t.c.width / 2, t.c.height / 2, Math.max(t.c.width, t.c.height) * 0.62);
-    if (c.white) { rg.addColorStop(0, '#f5f4f0'); rg.addColorStop(0.6, '#e4e2dc'); rg.addColorStop(1, '#bcb9b1'); } else { rg.addColorStop(0, '#3e3f44'); rg.addColorStop(0.6, '#2d2e32'); rg.addColorStop(1, '#1c1d20'); }
-    g.fillStyle = rg; g.fillRect(0, 0, t.c.width, t.c.height);
+    rubberFace(g, t.c.width, t.c.height, c.white);
     g.fillStyle = c.white ? '#2a2a2e' : '#c6c7cc'; g.font = `600 ${c.text.length > 4 ? 30 : c.text.length === 1 ? 64 : 38}px Cinzel`; g.letterSpacing = '4px'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(c.text, t.c.width / 2, t.c.height / 2 + 2); t.tex.needsUpdate = true;
     if (round) { t.tex.center.set(0.5, 0.5); t.tex.rotation = Math.PI / 2; }
@@ -438,9 +437,9 @@ export function createKeyboard(ctx) {
       k.hinge.rotation.x = PRESS * k.p; k.hinge.position.y = (k.black ? TOP + 0.85 : TOP + 0.06) - (1 - k.rise) * 1.6; k.hinge.visible = k.rise > 0.01;
       const on = (lit.has(st.base + k.i) && r > 0.5) || st.clicked === k.i ? 1 : 0;
       k.l = ctx.reduce() ? on : k.l + (on - k.l) * Math.min(1, dt * (on ? 40 : 9));
-      if (k.black) { // lit from inside all the time; the one you hear goes dark
-        const lvl = (1 - k.l) * glow * k.rise, tint = Math.min(1, 0.6 * lvl);
-        for (const [mat, e] of [[k.mats[2], 2.0], [k.mats[0], 1.3]]) { mat.color.copy(mat.userData.base).lerp(DIM, k.l * k.rise).lerp(accent, tint); mat.emissive.copy(accent); mat.emissiveIntensity = e * 0.9 * lvl; }
+      if (k.black) { // lit like a white button all the time; the one you hear goes dark
+        const lvl = (1 - k.l) * glow * k.rise;
+        for (const [mat, e] of [[k.mats[2], 2.2], [k.mats[0], 4]]) { mat.color.copy(mat.userData.base).lerp(DIM, k.l * k.rise); mat.emissive.copy(accent); mat.emissiveIntensity = e * lvl; }
       } else k.spill.material.color.copy(accent).multiplyScalar(4 * k.l * glow * k.rise); // backlit: the light spills out from under it
       if (on && k.rise > 0.9) { const n = (k.wasOn ? 0 : 5) + (Math.random() < dt * 9 ? 1 : 0); for (let j = 0; j < n; j++) dust(k); }
       k.wasOn = !!on;
