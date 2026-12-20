@@ -12,15 +12,41 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- state
 const S = {
-  accent: '#8b5cff', body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often',
-  musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, panel: null, doneId: null,
+  accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true,
+  musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, setCursor: 0, panel: null, doneId: null,
   opts: { analyze: { gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
   job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
 };
 const MENU = [
   ['library', 'every tape you own'], ['learn', 'lessons built from your songs'], ['rebuilds', 'your remakes next to the real thing'],
   ['notes', 'every note, bar by bar'], ['sample', 'cut a hit into a Vital sampler'], ['guide', 'how to use it, chapter by chapter'],
-  ['tutorials', 'your own tutorials'], ['genres', 'the styles that tune the analysis'], ['example', 'make a 30-second test track'], ['accent', 'pick the light colour'],
+  ['tutorials', 'your own tutorials'], ['genres', 'the styles that tune the analysis'], ['example', 'make a 30-second test track'], ['skill', 'teach Claude to read breakdowns'],
+  ['options', 'body, lights and sounds'],
+];
+// light colours: each one has a darker and a lighter end, turned with the + dial. Violet's ends are the CLI's own.
+const LIGHTS = [
+  { name: 'violet', mid: '#8b5cff', dark: ['ultraviolet', '#7048ff'], light: ['orchid', '#d670e6'] },
+  { name: 'magenta', mid: '#ec48c4', dark: ['plum', '#a01f8c'], light: ['lavender', '#f6b2ea'] },
+  { name: 'pink', mid: '#ff4fa3', dark: ['raspberry', '#c8186e'], light: ['bubblegum', '#ffa3cf'] },
+  { name: 'red', mid: '#ff3b3b', dark: ['crimson', '#b8141e'], light: ['coral', '#ff8a80'] },
+  { name: 'amber', mid: '#ffb02e', dark: ['rust', '#d0600c'], light: ['lemon', '#ffe27a'] },
+  { name: 'mint', mid: '#40d6a8', dark: ['emerald', '#12965a'], light: ['seafoam', '#a6f2d6'] },
+  { name: 'cyan', mid: '#22d3ee', dark: ['teal', '#0b8fa6'], light: ['ice', '#a6f0fb'] },
+  { name: 'blue', mid: '#528cff', dark: ['cobalt', '#1c4fd6'], light: ['sky', '#9cc4ff'] },
+  { name: 'white', mid: '#f4f1ff', dark: ['warm', '#ffd9a8'], light: ['cold', '#cfe0ff'] },
+];
+const CLI_ACCENTS = { '#7048ff': 'ultraviolet', '#d670e6': 'orchid', '#ec48c4': 'magenta', '#528cff': 'blue', '#40d6a8': 'mint', '#ffb02e': 'amber', '#9d6cff': 'violet' }; // engine/utopialab/style.py
+const EGGS = ['often', 'normal', 'off'];
+// the OPTIONS screen. dial: how one click of the + dial changes the value; OK steps forward (or resets a slider)
+const OPT_ROWS = [
+  { k: 'body', label: 'body', help: 'turn + or press OK' },
+  { k: 'light', label: 'light', help: 'turn + or press OK' },
+  { k: 'tone', label: 'tone', range: [-1, 1], step: 0.1, help: '' },
+  { k: 'glow', label: 'glow', range: [0.3, 1.8], step: 0.1, help: 'turn + · OK resets' },
+  { k: 'glowDark', label: 'dark keys glow', help: 'OK switches it' },
+  { k: 'underglow', label: 'under-glow', help: 'OK switches it' },
+  { k: 'eggs', label: 'easter eggs', help: 'how often the little dancer shows up' },
+  { k: 'sounds', label: 'sounds', help: 'the thunks and clicks' },
 ];
 const OPTIONS = {
   analyze: [{ k: 'pick', label: 'pick a track', run: true }, { k: 'gpu', label: 'use the Mac’s GPU' }, { k: 'notify', label: 'ping me when done' }],
@@ -58,6 +84,49 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const jit = (id, amp, salt = 0) => ((((id * 37 + salt * 11) % 13) / 12) - 0.5) * 2 * amp;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const easeIn = (t) => t * t * t;
+// ---------------------------------------------------------------- options: the light colour, stepping values, saving
+const toneOf = () => S.tones[LIGHTS[S.light].name] || 0;
+function accentNow() {
+  const L = LIGHTS[S.light], t = toneOf();
+  return t < 0 ? mix(L.mid, L.dark[1], -t) : mix(L.mid, L.light[1], t);
+}
+function optValue(row) {
+  const L = LIGHTS[S.light], t = toneOf();
+  switch (row.k) {
+    case 'body': return S.body;
+    case 'light': return L.name;
+    case 'tone': return t === 0 ? 'middle' : (t < 0 ? L.dark[0] : L.light[0]) + ' ' + Math.round(Math.abs(t) * 100) + '%';
+    case 'glow': return Math.round(S.glow * 100) + '%';
+    case 'eggs': return S.eggs;
+    default: return S[row.k] ? 'ON' : 'OFF';
+  }
+}
+function optStep(row, dir) { // one click of the dial, or OK (dir 0 = OK)
+  const cycle = (list, v) => list[(list.indexOf(v) + (dir || 1) + list.length) % list.length];
+  if (row.k === 'body') { S.body = cycle(Object.keys(BODIES), S.body); drawPlate(); }
+  else if (row.k === 'light') S.light = (S.light + (dir || 1) + LIGHTS.length) % LIGHTS.length;
+  else if (row.k === 'tone') { const n = LIGHTS[S.light].name; S.tones[n] = dir ? clamp(Math.round((toneOf() + dir * row.step) * 10) / 10, -1, 1) : 0; }
+  else if (row.k === 'glow') S.glow = dir ? clamp(Math.round((S.glow + dir * row.step) * 10) / 10, 0.3, 1.8) : 1;
+  else if (row.k === 'eggs') { S.eggs = cycle(EGGS, S.eggs); later(); }
+  else S[row.k] = !S[row.k];
+  applyAccent(); saveOpts();
+}
+const optFrac = (row) => row.k === 'tone' ? (toneOf() + 1) / 2 : row.k === 'glow' ? (S.glow - 0.3) / 1.5 : null;
+const SAVED = ['body', 'light', 'tones', 'glow', 'glowDark', 'underglow', 'eggs', 'sounds'];
+function saveOpts() { try { localStorage.setItem('utopia-device', JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, S[k]])))); } catch {} }
+function loadOpts() {
+  try {
+    const o = JSON.parse(localStorage.getItem('utopia-device') || '{}');
+    for (const k of SAVED) if (k in o) S[k] = o[k];
+    if (!BODIES[S.body]) S.body = 'graphite';
+    S.light = clamp(S.light | 0, 0, LIGHTS.length - 1);
+  } catch {}
+  S.accent = accentNow();
+}
+function applyAccent() {
+  const c = accentNow(); if (c === S.accent) return;
+  S.accent = c; outlineMat.color.set(c); tapes.forEach(paintTape);
+}
 function canvasTex(w, h, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); const tex = new THREE.CanvasTexture(c);
@@ -74,6 +143,7 @@ function audio() {
   return ac;
 }
 function thud(level, delay = 0, low = false) {
+  if (!S.sounds) return;
   const a = audio(), t = a.currentTime + delay + 0.01;
   const o = a.createOscillator(), og = a.createGain();
   o.frequency.setValueAtTime(low ? 120 : 170, t); o.frequency.exponentialRampToValueAtTime(low ? 48 : 70, t + 0.09);
@@ -327,7 +397,7 @@ function paintKeys() {
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing', recipe: S.cmd === 'recipe' && S.view !== 'home',
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: S.view === 'done' || S.view === 'command', music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
+    ok: S.view === 'done' || S.view === 'command' || S.view === 'options', music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -374,7 +444,8 @@ function drawReadouts() {
     g.font = '100px VT323'; g.fillStyle = rolling ? '#5d5a72' : val === '--' ? '#3a3850' : acc; g.textAlign = 'right'; g.fillText(val, W - 26, y + rh * 0.88);
   });
   g.textAlign = 'left'; ro.tex.needsUpdate = true;
-  setRing(job ? Math.min(1, job.t / (STEPS.length * TICKS_PER_STEP)) : 0);
+  const dialF = S.view === 'options' ? optFrac(OPT_ROWS[S.setCursor]) : null; // on a slider row, the ring shows where the + dial is
+  setRing(dialF !== null ? Math.max(0.012, dialF) : job ? Math.min(1, job.t / (STEPS.length * TICKS_PER_STEP)) : 0);
 }
 
 function drawArt(g, W, H, y0) { // art mode: MUSIC IS ART over drifting lines
@@ -399,7 +470,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW' };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS' };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -433,11 +504,33 @@ function drawLCD() {
     g.font = '30px VT323'; g.fillStyle = dim; g.fillText('PLAY stops', L, H - 62); g.fillText('drag the tape onto the device to load it', L, H - 26);
   } else if (S.view === 'home') {
     MENU.forEach(([name], i) => {
-      const y = 176 + i * 54, on = i === S.cursor;
+      const y = 172 + i * 50, on = i === S.cursor;
       g.font = '56px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
     });
     g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
     g.font = '46px VT323'; g.fillStyle = dim; wrap(MENU[S.cursor][1], L, H - 60, 44);
+  } else if (S.view === 'options') {
+    const L0 = LIGHTS[S.light], bx = L + 190, bw = 230;
+    OPT_ROWS.forEach((row, i) => {
+      const y = 176 + i * 62, on = i === S.setCursor, val = optValue(row);
+      g.font = '52px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + row.label, L, y);
+      g.textAlign = 'right'; g.fillStyle = val === 'OFF' ? dim : on ? hi : acc; g.fillText(val, R, y); g.textAlign = 'left';
+      if (row.k === 'light') { const vw = g.measureText(val).width; g.fillStyle = S.accent; g.beginPath(); g.roundRect(R - vw - 46, y - 32, 30, 30, 6); g.fill(); }
+      if (row.range) { // a little slider: tone shows its colours, glow fills up
+        const by = y - 22, f = optFrac(row);
+        if (row.k === 'tone') { const gr = g.createLinearGradient(bx, 0, bx + bw, 0); gr.addColorStop(0, L0.dark[1]); gr.addColorStop(0.5, L0.mid); gr.addColorStop(1, L0.light[1]); g.fillStyle = gr; }
+        else g.fillStyle = '#23222d';
+        g.beginPath(); g.roundRect(bx, by, bw, 12, 6); g.fill();
+        if (row.k === 'glow') { g.fillStyle = S.accent; g.beginPath(); g.roundRect(bx, by, Math.max(12, bw * f), 12, 6); g.fill(); }
+        g.fillStyle = on ? '#ffffff' : '#c9c5dc'; g.fillRect(bx + bw * f - 3, by - 7, 6, 26);
+      }
+    });
+    const row = OPT_ROWS[S.setCursor];
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
+    g.font = '46px VT323'; g.fillStyle = dim;
+    g.fillText(row.k === 'tone' ? 'turn +  ' + L0.dark[0] + ' ◂ ▸ ' + L0.light[0] : row.help, L, H - 66);
+    g.font = '22px Menlo, monospace'; g.fillStyle = acc;
+    g.fillText(row.k === 'light' || row.k === 'tone' ? '$ utopia accent ' + (CLI_ACCENTS[S.accent] || S.accent) : '', L, H - 24);
   } else if (S.view === 'command') {
     const opts = S.opts[S.cmd];
     OPTIONS[S.cmd].forEach((o, i) => {
@@ -692,6 +785,7 @@ function press(id) {
     const d = id === 'up' ? -1 : 1;
     if (s.view === 'home') s.cursor = (s.cursor + d + MENU.length) % MENU.length;
     if (s.view === 'command') { const n = OPTIONS[s.cmd].length; s.optCursor = (s.optCursor + d + n) % n; }
+    if (s.view === 'options') s.setCursor = (s.setCursor + d + OPT_ROWS.length) % OPT_ROWS.length;
   } else if (id === 'back') { s.view = 'home'; s.cmd = null; }
   else if (id === 'plus') { startNew(newName()); return; }
   else if (id === 'eject') { ejectTape(); return; }
@@ -706,7 +800,9 @@ function press(id) {
   }
   else if (id === 'play') { playToggle(); return; }
   else if (id === 'ok') {
-    if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
+    if (s.view === 'home' && MENU[s.cursor][0] === 'options') { s.view = 'options'; s.setCursor = 0; }
+    else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
+    else if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[0] === 'guide' ? 'Click a tape to pick it, PLAY to hear it. Click it again or drag it onto the device to load it. Throw it in the basket to delete it.' : m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
     else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
     else if (s.view === 'command') {
       const row = OPTIONS[s.cmd][s.optCursor];
@@ -752,7 +848,14 @@ function later() {
 // ---------------------------------------------------------------- pointer: keys, tapes, swinging
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const liftPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LIFT);
-let held = null;
+let held = null, dial = null;
+const DETENT = 0.3; // radians of turn per click of the dial
+const plusKey = KEYS.find((k) => k.id === 'plus');
+function plusAngle(e) {
+  const c = dev.localToWorld(new THREE.Vector3(plusKey.x, KTOP, plusKey.z)).project(camera);
+  return Math.atan2(e.clientY - (1 - c.y) / 2 * innerHeight, e.clientX - (c.x + 1) / 2 * innerWidth);
+}
+function turnDial(dir) { optStep(OPT_ROWS[S.setCursor], dir); thud(0.12); refresh(); }
 function cast(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); }
 function liftPoint() { const v = new THREE.Vector3(); return ray.ray.intersectPlane(liftPlane, v) ? v : null; }
 
@@ -762,6 +865,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
   if (!hit) return;
   const k = hit.object.userData.key, t = hit.object.userData.tape;
+  if (k && k.id === 'plus' && S.view === 'options') { dial = { a: plusAngle(e), acc: 0 }; renderer.domElement.setPointerCapture(e.pointerId); return; }
   if (k) { k.down = true; sound.key(); press(k.id); renderer.domElement.setPointerCapture(e.pointerId); return; }
   if (t) {
     renderer.domElement.setPointerCapture(e.pointerId);
@@ -773,6 +877,13 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   }
 });
 addEventListener('pointermove', (e) => {
+  if (dial) {
+    const a = plusAngle(e); let d = a - dial.a; d = Math.atan2(Math.sin(d), Math.cos(d)); dial.a = a;
+    dial.acc += d; plusKey.spin = (plusKey.spin || 0) - d; plusKey.spinTo = null;
+    while (dial.acc >= DETENT) { dial.acc -= DETENT; turnDial(1); }
+    while (dial.acc <= -DETENT) { dial.acc += DETENT; turnDial(-1); }
+    return;
+  }
   cast(e);
   if (!held) {
     const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
@@ -792,6 +903,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => {
   for (const k of KEYS) k.down = false;
+  if (dial) { dial = null; plusKey.spinTo = Math.round(plusKey.spin / (Math.PI / 2)) * (Math.PI / 2); return; } // a + looks the same every quarter turn
   if (!held) return;
   const h = held; held = null; renderer.domElement.style.cursor = 'default';
   const t = h.t;
@@ -817,6 +929,13 @@ addEventListener('pointerup', (e) => {
   else animate(t, pose, 0.28, 0, easeIn, () => thud(0.35));
 });
 
+let wheelAcc = 0;
+renderer.domElement.addEventListener('wheel', (e) => { // scrolling over + turns it too
+  if (S.view !== 'options') return;
+  cast(e); if (ray.intersectObject(plusKey.mesh, false).length === 0) return;
+  e.preventDefault(); wheelAcc += e.deltaY;
+  while (Math.abs(wheelAcc) >= 50) { const dir = Math.sign(wheelAcc); wheelAcc -= dir * 50; plusKey.spinTo = (plusKey.spinTo ?? plusKey.spin ?? 0) - dir * Math.PI / 2; turnDial(dir); }
+}, { passive: false });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; startNew(f ? f.name.replace(/\.[^.]+$/, '') : newName(), f ? URL.createObjectURL(f) : null); });
 
@@ -831,6 +950,8 @@ function frame() {
     k.mesh.scale.set(1 + 0.06 * k.p, Math.max(0.35, 1 - 0.42 * k.p), 1 + 0.06 * k.p);
     k.mesh.position.y = KTOP - KH * 0.21 * k.p;
   }
+  if (plusKey.spinTo != null) { plusKey.spin += (plusKey.spinTo - plusKey.spin) * Math.min(1, dt * (reduceMotion.matches ? 60 : 14)); if (Math.abs(plusKey.spinTo - plusKey.spin) < 0.001) { plusKey.spin = plusKey.spinTo; plusKey.spinTo = null; } }
+  plusKey.mesh.rotation.y = plusKey.spin || 0;
   for (let i = anims.length - 1; i >= 0; i--) {
     const a = anims[i];
     if (a.t.anim !== a) { anims.splice(i, 1); continue; }
@@ -860,30 +981,9 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-// ---------------------------------------------------------------- the … menu
-const panel = document.getElementById('panel'), more = document.getElementById('more');
-more.onclick = () => { const open = panel.classList.toggle('open'); more.setAttribute('aria-expanded', open); };
-function chips(el, items, get, set) {
-  el.innerHTML = '';
-  for (const it of items) { const b = document.createElement('button'); b.className = 'chip' + (get() === it ? ' on' : ''); b.textContent = it; b.onclick = () => { set(it); chips(el, items, get, set); }; el.appendChild(b); }
-}
-chips(document.getElementById('bodies'), Object.keys(BODIES), () => S.body, (v) => { S.body = v; drawPlate(); });
-chips(document.getElementById('eggs'), ['often', 'normal', 'off'], () => S.eggs, (v) => { S.eggs = v; later(); });
-const sw = document.getElementById('swatches');
-function swatches() {
-  sw.innerHTML = '';
-  for (const c of ['#8b5cff', '#6a3cff', '#c86bfa', '#ff4fa3', '#ff3b3b', '#ff8a1f', '#ffd23f', '#3ddc84', '#22d3ee', '#3b82ff', '#f4f1ff']) { const b = document.createElement('button'); b.className = 'sw' + (S.accent === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Light colour ' + c); b.onclick = () => { S.accent = c; outlineMat.color.set(c); swatches(); refresh(); tapes.forEach(paintTape); }; sw.appendChild(b); }
-}
-swatches();
-const gl = document.getElementById('glow'); gl.value = S.glow;
-gl.oninput = () => { S.glow = +gl.value; paintKeys(); };
-const ug = document.getElementById('underglow'); ug.classList.toggle('on', S.underglow);
-ug.onclick = () => { S.underglow = !S.underglow; ug.classList.toggle('on', S.underglow); paintKeys(); };
-const gd = document.getElementById('glowDark');
-gd.onclick = () => { S.glowDark = !S.glowDark; gd.classList.toggle('on', S.glowDark); paintKeys(); };
-
 // ---------------------------------------------------------------- start
 await Promise.all(['600 40px Caveat', '40px VT323', '600 20px Cinzel', 'italic 500 40px "Cormorant Garamond"'].map((f) => document.fonts.load(f)));
+loadOpts(); outlineMat.color.set(S.accent);
 makeComposer(); fit();
 for (const k of KEYS) { const tex = keyTop(k); k.topMat.map = tex.map; k.topMat.emissiveMap = tex.emissiveMap; k.topMat.needsUpdate = true; }
 drawPlate();
