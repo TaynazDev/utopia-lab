@@ -1,14 +1,18 @@
-// NOTES, full size: the device morphs into a 37-key controller. Naturals in the body's colour, sharps in lit
-// rubber, a light guide over the keys, and a wide LCD where the notes fall onto the key that plays them.
+// NOTES, full size: the device morphs into a 37-key controller. Naturals in the body's colour, sharps in milky
+// rubber the light shines through, a light guide over the keys, and a wide LCD where the notes fall onto the key
+// that plays them. The notes arrive as a transmission: static, sparks flying in, then the notes resolve.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PARTS, SPEEDS, sounding, barOf, barLen, firstNote, noteName, usesFlats, midiFile } from './notes.js';
 
-export const KB = { W: 54, D: 24 };
+export const KB = { W: 60, D: 28, FX: 27.5, FZ: 11 };
 const PL = { w: KB.W - 2.6, d: KB.D - 2.6 }, PX = 40; // the printed plate, and its pixels per unit
-const NK = 37, BED_X0 = -11.5, BED_W = 36, WW = BED_W / 22, KZ0 = -1.6, WD = 10.6, BD = 6.4, BW = WW * 0.56;
-const SCR = { x: BED_X0 + BED_W / 2, z: -6.5, w: BED_W, d: 6.2 }, RO = { x: -19.8, z: -6.6, w: 12, d: 5.4 };
+const NK = 37, BED_X0 = -8.5, BED_W = 36, WW = BED_W / 22, KZ0 = -1.25, WD = 10.6, BD = 6.4, BW = WW * 0.56;
+const SCR = { x: BED_X0 + BED_W / 2, z: -5.9, w: BED_W, d: 5.6 }, RO = { x: -21.3, z: -5.7, w: 12.6, d: 5.2 };
+const SCR_PX = [1440, 224], RO_PX = [504, 208];
 const BLACK = new Set([1, 3, 6, 8, 10]);
+const ZOOMS = [1, 2, 4]; // bars of notes on the screen
+const RX_DUR = 1.6, PRESS = 0.035; // seconds the transmission takes; how far a clicked key dips (radians)
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
 const OFF = new THREE.Color('#141417');
 
@@ -20,9 +24,9 @@ function canvasTex(w, h) {
 // light through silicone: dim in the middle, bright at the edges
 function edgeGlow(w, h) {
   const t = canvasTex(w, h), g = t.g;
-  const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, '#ffffff'); gx.addColorStop(0.22, '#5a5a5a'); gx.addColorStop(0.78, '#5a5a5a'); gx.addColorStop(1, '#ffffff');
+  const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, '#ffffff'); gx.addColorStop(0.22, '#6a6a6a'); gx.addColorStop(0.78, '#6a6a6a'); gx.addColorStop(1, '#ffffff');
   g.fillStyle = gx; g.fillRect(0, 0, w, h);
-  const gy = g.createLinearGradient(0, 0, 0, h); gy.addColorStop(0, 'rgba(0,0,0,.55)'); gy.addColorStop(0.85, 'rgba(0,0,0,0)'); gy.addColorStop(1, 'rgba(255,255,255,.6)');
+  const gy = g.createLinearGradient(0, 0, 0, h); gy.addColorStop(0, 'rgba(0,0,0,.45)'); gy.addColorStop(0.85, 'rgba(0,0,0,0)'); gy.addColorStop(1, 'rgba(255,255,255,.6)');
   g.fillStyle = gy; g.fillRect(0, 0, w, h); t.tex.needsUpdate = true; return t.tex;
 }
 function grain(w, h, base, dots) {
@@ -30,12 +34,18 @@ function grain(w, h, base, dots) {
   for (let i = 0; i < w * h / 50; i++) { t.g.fillStyle = dots; t.g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
   t.tex.needsUpdate = true; return t.tex;
 }
+function ridges() { // the grip on a wheel
+  const t = canvasTex(256, 32), g = t.g; g.fillStyle = '#1d1e22'; g.fillRect(0, 0, 256, 32);
+  for (let i = 0; i < 48; i++) { g.fillStyle = '#34353b'; g.fillRect(i * 256 / 48, 0, 2.2, 32); }
+  t.tex.needsUpdate = true; return t.tex;
+}
+const rng = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same brushed grain every redraw
 
 export function createKeyboard(ctx) {
   const { S, TOP, FOOT, DH } = ctx;
   const kb = new THREE.Group(); kb.position.copy(ctx.dev.position); kb.rotation.x = ctx.dev.rotation.x; kb.visible = false; ctx.scene.add(kb);
-  const st = { m: 0, lastM: 0, dir: 0, cursor: 0, base: 36, clicked: null, open: false };
-  const pick = [];
+  const st = { m: 0, lastM: 0, dir: 0, cursor: 0, base: 36, home: 36, clicked: null, open: false, zoom: 1, rx: 1, bend: 0, mod: 0, drag: null, pop: null };
+  const pick = [], voices = [];
 
   // ---- the body: same material as the device, so it keeps its finish
   const plate = canvasTex(PL.w * PX, PL.d * PX); // one pixel grid with the plate, so the prints sit under their parts
@@ -45,53 +55,66 @@ export function createKeyboard(ctx) {
   const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PL.w, PL.d), plateMat);
   plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.y = TOP + 0.002; plateMesh.receiveShadow = true; kb.add(plateMesh);
   const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
-  for (const [x, z] of [[-24.5, -9.5], [24.5, -9.5], [-24.5, 9.5], [24.5, 9.5]]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); kb.add(f); }
+  for (const [x, z] of [[-KB.FX, -KB.FZ], [KB.FX, -KB.FZ], [-KB.FX, KB.FZ], [KB.FX, KB.FZ]]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); kb.add(f); }
   const strip = new THREE.Mesh(new THREE.BoxGeometry(KB.W - 6, 0.16, 0.16), ctx.glowMat); strip.position.set(0, FOOT - 0.05, KB.D / 2 - 0.9); kb.add(strip);
+  const port = new THREE.Mesh(new RoundedBoxGeometry(1.9, 0.62, 0.3, 2, 0.28), new THREE.MeshStandardMaterial({ color: '#08080a', roughness: 0.6 }));
+  port.position.set(20, FOOT + DH / 2, -KB.D / 2 + 0.1); kb.add(port); // USB-C on the back edge
+  const metal = new THREE.MeshStandardMaterial({ color: '#8d8f96', roughness: 0.35, metalness: 0.9 }), slot = new THREE.MeshBasicMaterial({ color: '#202024' });
+  for (const [x, z] of [[-27.9, -11.9], [27.9, -11.9], [-27.9, 11.9], [27.9, 11.9]]) { // corner screws
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.1, 20), metal); s.position.set(x, TOP + 0.05, z); kb.add(s);
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.07), slot); c.position.set(x, TOP + 0.105, z); c.rotation.y = Math.PI / 4 + x * z; kb.add(c);
+  }
+  const ledGeo = new THREE.SphereGeometry(0.16, 12, 8);
+  const pwr = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false })), rxLed = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false }));
+  pwr.position.set(26.6, TOP + 0.06, -10.9); rxLed.position.set(23.6, TOP + 0.06, -10.9); kb.add(pwr, rxLed);
 
   // ---- screens: the wide one over the keys, the readout on the left
-  const scr = canvasTex(1440, 248), ro = canvasTex(480, 216);
+  const scr = canvasTex(...SCR_PX), ro = canvasTex(...RO_PX);
   const screenMat = new THREE.MeshBasicMaterial({ map: scr.tex, toneMapped: false }), roMat = new THREE.MeshBasicMaterial({ map: ro.tex, toneMapped: false });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCR.w, SCR.d), screenMat); screen.rotation.x = -Math.PI / 2; screen.position.set(SCR.x, TOP + 0.01, SCR.z); kb.add(screen);
   screen.userData.kb = { type: 'screen' }; pick.push(screen);
   const roMesh = new THREE.Mesh(new THREE.PlaneGeometry(RO.w, RO.d), roMat); roMesh.rotation.x = -Math.PI / 2; roMesh.position.set(RO.x, TOP + 0.01, RO.z); kb.add(roMesh);
   for (const s of [SCR, RO]) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.d), new THREE.MeshPhysicalMaterial({ color: '#fff', roughness: 0.04, transparent: true, opacity: 0.03, clearcoat: 1 })); gl.rotation.x = -Math.PI / 2; gl.position.set(s.x, TOP + 0.05, s.z); kb.add(gl); }
 
-  // ---- the keys, on hinges at their back edge
+  // ---- the keys, on hinges at their back edge; crisp edges, like a real keybed
   const keys = [];
   const naturalMat = () => new THREE.MeshPhysicalMaterial({ roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, emissive: '#000' }); // satin, in the body's own colour
-  const rubberTop = grain(64, 256, '#2b2c30', 'rgba(255,255,255,.04)'), rubberGlow = edgeGlow(64, 256);
-  const whiteGeo = new RoundedBoxGeometry(WW - 0.12, 1.0, WD, 3, 0.14), blackGeo = new RoundedBoxGeometry(BW, 1.15, BD, 4, 0.22);
+  const rubberTop = grain(64, 256, '#e8e6e1', 'rgba(0,0,0,.05)'), rubberGlow = edgeGlow(64, 256);
+  const whiteGeo = new RoundedBoxGeometry(WW - 0.1, 1.0, WD, 2, 0.05), blackGeo = new RoundedBoxGeometry(BW, 1.15, BD, 2, 0.09);
   let w = 0;
   for (let i = 0; i < NK; i++) {
     const black = BLACK.has(i % 12), x = black ? BED_X0 + w * WW : BED_X0 + (w + 0.5) * WW;
     if (!black) w++;
     const hinge = new THREE.Group(); hinge.position.set(x, black ? TOP + 0.85 : TOP + 0.06, KZ0); kb.add(hinge);
     let mats;
-    if (black) {
-      const top = new THREE.MeshPhysicalMaterial({ map: rubberTop, emissiveMap: rubberGlow, emissive: '#000', roughness: 0.82, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color('#55565c') });
-      const side = new THREE.MeshPhysicalMaterial({ color: '#1f2024', emissive: '#000', roughness: 0.85, sheen: 0.5, sheenColor: new THREE.Color('#55565c') });
+    if (black) { // milky white rubber: the light comes through it
+      const rub = { emissive: '#000', roughness: 0.78, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff'), emissiveMap: rubberGlow };
+      const top = new THREE.MeshPhysicalMaterial({ ...rub, map: rubberTop }), side = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d6d3cc' });
+      top.userData.base = new THREE.Color('#ffffff'); side.userData.base = new THREE.Color('#d6d3cc');
       mats = [side, side, top, side, side, side];
     } else { const m = naturalMat(); mats = [m, m, m, m, m, m]; }
     const mesh = new THREE.Mesh(black ? blackGeo : whiteGeo, mats); mesh.position.z = (black ? BD : WD) / 2; mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.kb = { type: 'key', i }; pick.push(mesh); hinge.add(mesh);
     const led = new THREE.Mesh(new THREE.BoxGeometry(black ? 0.5 : 0.8, 0.08, 0.26), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false }));
     led.position.set(x, TOP + 0.05, KZ0 - 0.75); kb.add(led);
-    keys.push({ i, black, x, hinge, mesh, mats, led, p: 0, v: 0, rise: 0 });
+    keys.push({ i, black, x, hinge, mesh, mats, led, p: 0, v: 0, l: 0, rise: 0 });
   }
 
   // ---- rubber controls on the left
+  const COL = [-25.6, -21.2, -16.8], WX = [-13.3, -11.1]; // button columns; pitch and mod wheel columns
   const CTL = [
-    { id: '808', x: -24.2, z: -0.4, w: 3.6, d: 2.2, text: '808', white: true }, { id: 'chords', x: -19.8, z: -0.4, w: 3.6, d: 2.2, text: 'CHORDS', white: true },
-    { id: 'melody', x: -15.4, z: -0.4, w: 3.6, d: 2.2, text: 'MELODY', white: true },
-    { id: 'play', x: -24.2, z: 3.4, w: 3.6, d: 2.2, text: 'PLAY', white: true }, { id: 'solo', x: -19.8, z: 3.4, w: 3.6, d: 2.2, text: 'SOLO' },
-    { id: 'midi', x: -15.4, z: 3.4, w: 3.6, d: 2.2, text: 'MIDI' }, { id: 'back', x: -16.2, z: 7.9, r: 1.5, text: 'BACK' },
+    { id: '808', x: COL[0], z: 0.1, w: 3.6, d: 2.2, text: '808', white: true }, { id: 'chords', x: COL[1], z: 0.1, w: 3.6, d: 2.2, text: 'CHORDS', white: true },
+    { id: 'melody', x: COL[2], z: 0.1, w: 3.6, d: 2.2, text: 'MELODY', white: true },
+    { id: 'play', x: COL[0], z: 3.7, w: 3.6, d: 2.2, text: 'PLAY', white: true }, { id: 'solo', x: COL[1], z: 3.7, w: 3.6, d: 2.2, text: 'SOLO' },
+    { id: 'midi', x: COL[2], z: 3.7, w: 3.6, d: 2.2, text: 'MIDI' }, { id: 'back', x: COL[2], z: 8.5, r: 1.4, text: 'BACK' },
+    { id: 'octdn', x: WX[0], z: 0.1, w: 1.8, d: 1.8, text: '−' }, { id: 'octup', x: WX[1], z: 0.1, w: 1.8, d: 1.8, text: '+' },
   ];
   for (const c of CTL) {
     const round = !!c.r, W = round ? c.r * 2 : c.w, D = round ? c.r * 2 : c.d, t = canvasTex(Math.round(W * 64), Math.round(D * 64)), g = t.g;
     const rg = g.createRadialGradient(t.c.width / 2, t.c.height * 0.44, 2, t.c.width / 2, t.c.height / 2, Math.max(t.c.width, t.c.height) * 0.62);
     if (c.white) { rg.addColorStop(0, '#f5f4f0'); rg.addColorStop(0.6, '#e4e2dc'); rg.addColorStop(1, '#bcb9b1'); } else { rg.addColorStop(0, '#3e3f44'); rg.addColorStop(0.6, '#2d2e32'); rg.addColorStop(1, '#1c1d20'); }
     g.fillStyle = rg; g.fillRect(0, 0, t.c.width, t.c.height);
-    g.fillStyle = c.white ? '#2a2a2e' : '#c6c7cc'; g.font = `600 ${c.text.length > 4 ? 30 : 38}px Cinzel`; g.letterSpacing = '4px'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = c.white ? '#2a2a2e' : '#c6c7cc'; g.font = `600 ${c.text.length > 4 ? 30 : c.text.length === 1 ? 64 : 38}px Cinzel`; g.letterSpacing = '4px'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(c.text, t.c.width / 2, t.c.height / 2 + 2); t.tex.needsUpdate = true;
     if (round) { t.tex.center.set(0.5, 0.5); t.tex.rotation = Math.PI / 2; }
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(c.white ? '#ffffff' : '#55565c'), emissive: '#000' };
@@ -101,40 +124,109 @@ export function createKeyboard(ctx) {
     mesh.position.set(c.x, TOP + 0.47, c.z); mesh.castShadow = true; mesh.userData.kb = { type: 'ctl', id: c.id }; kb.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
   }
-  // the speed knob, with an LED for each speed
-  const KNOB = { x: -23.2, z: 7.9, r: 1.5 };
-  const knob = new THREE.Group(); knob.position.set(KNOB.x, TOP, KNOB.z); kb.add(knob);
-  const knobMesh = new THREE.Mesh(new THREE.CylinderGeometry(KNOB.r, KNOB.r * 1.06, 1.3, 48), new THREE.MeshPhysicalMaterial({ color: '#232428', roughness: 0.5, metalness: 0.3, clearcoat: 0.4 }));
-  knobMesh.position.y = 0.65; knobMesh.castShadow = true; knobMesh.userData.kb = { type: 'knob' }; knob.add(knobMesh); pick.push(knobMesh);
-  const notch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, KNOB.r * 0.8), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
-  notch.position.set(0, 1.32, -KNOB.r * 0.5); knob.add(notch);
-  const SPEED_A = [150, 90, 30].map((a) => (a * Math.PI) / 180);
-  const speedLeds = SPEED_A.map((a) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false })); l.position.set(KNOB.x + Math.cos(a) * (KNOB.r + 0.75), TOP + 0.08, KNOB.z - Math.sin(a) * (KNOB.r + 0.75)); kb.add(l); return l; });
+
+  // ---- the knob row: VOLUME, SPEED, ZOOM, LIGHT. Drag or scroll to turn; the readout shows the value.
+  const KNOBS = [
+    { id: 'volume', label: 'VOLUME', get: () => ctx.player.volume, set: (v) => { ctx.player.volume = v; }, show: (v) => Math.round(v * 100) + '%' },
+    { id: 'speed', label: 'SPEED', steps: SPEEDS.length, get: () => SPEEDS.findIndex((s) => s[0] === S.speed) / (SPEEDS.length - 1),
+      set: (v) => { S.speed = SPEEDS[Math.round(v * (SPEEDS.length - 1))][0]; if (playing()) ctx.player.playbackRate = ctx.player.defaultPlaybackRate = S.speed; }, show: () => SPEEDS.find((s) => s[0] === S.speed)[1] },
+    { id: 'zoom', label: 'ZOOM', steps: ZOOMS.length, get: () => st.zoom / (ZOOMS.length - 1), set: (v) => { st.zoom = Math.round(v * (ZOOMS.length - 1)); }, show: () => ZOOMS[st.zoom] + (ZOOMS[st.zoom] > 1 ? ' BARS' : ' BAR') },
+    { id: 'light', label: 'LIGHT', get: () => (S.glow - 0.3) / 1.5, set: (v) => { S.glow = Math.round((0.3 + v * 1.5) * 20) / 20; }, show: () => Math.round(S.glow * 100) + '%', done: () => ctx.saveOpts() },
+  ];
+  const KN = { z: -11.0, r: 0.95, xs: [-25.85, -22.55, -19.25, -15.95] }, ARC = (f) => (-135 + 270 * f) * Math.PI / 180;
+  const knobGeo = new THREE.CylinderGeometry(KN.r, KN.r * 1.06, 1.1, 40), knobMat = new THREE.MeshPhysicalMaterial({ color: '#232428', roughness: 0.5, metalness: 0.3, clearcoat: 0.4 });
+  const capGeo = new THREE.CylinderGeometry(KN.r * 0.72, KN.r * 0.72, 0.04, 40), capMat = new THREE.MeshStandardMaterial({ color: '#3a3b40', roughness: 0.3, metalness: 0.85 });
+  KNOBS.forEach((k, j) => {
+    k.x = KN.xs[j]; k.group = new THREE.Group(); k.group.position.set(k.x, TOP, KN.z); kb.add(k.group);
+    const mesh = new THREE.Mesh(knobGeo, knobMat); mesh.position.y = 0.55; mesh.castShadow = true; mesh.userData.kb = { type: 'knob', id: k.id }; k.group.add(mesh); pick.push(mesh);
+    const cap = new THREE.Mesh(capGeo, capMat); cap.position.y = 1.11; k.group.add(cap);
+    const notch = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, KN.r * 0.7), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+    notch.position.set(0, 1.12, -KN.r * 0.55); k.group.add(notch);
+  });
+
+  // ---- pitch and mod wheels: pitch springs back to the middle, mod stays where you leave it
+  const WHEEL = { z: 5.0, r: 2.6, w: 1.15, show: 0.9 };
+  const wheelMat = new THREE.MeshPhysicalMaterial({ map: ridges(), roughness: 0.85, sheen: 0.5, sheenColor: new THREE.Color('#55565c') });
+  const WHEELS = ['pitch', 'mod'].map((id, j) => {
+    const g = new THREE.Group(); g.position.set(WX[j], TOP - WHEEL.r + WHEEL.show, WHEEL.z); kb.add(g);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL.r, WHEEL.r, WHEEL.w, 64, 1), [wheelMat, ctx.bodyMat, ctx.bodyMat]);
+    mesh.rotation.z = Math.PI / 2; mesh.userData.kb = { type: 'wheel', id }; g.add(mesh); pick.push(mesh);
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(WHEEL.w * 0.9, 0.05, 0.16), new THREE.MeshBasicMaterial({ color: '#d8d8dc', toneMapped: false }));
+    mark.position.y = WHEEL.r + 0.01; g.add(mark);
+    return { id, g, y: g.position.y };
+  });
 
   // ---- the printed top plate
   function drawPlate() {
-    const b = ctx.body(), g = plate.g, W = plate.c.width, H = plate.c.height;
+    const b = ctx.body(), g = plate.g, W = plate.c.width, H = plate.c.height, rnd = rng(7);
     const P = (x, z) => [(x + PL.w / 2) * PX, (z + PL.d / 2) * PX];
     g.fillStyle = b.albedo; g.fillRect(0, 0, W, H);
-    if (b.brushed) for (let y = 0; y < H; y++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${(Math.random() * 0.07).toFixed(3)})`; g.fillRect(0, y, W, 1); }
-    if (b.grain) for (let i = 0; i < W * H / 25; i++) { g.fillStyle = `rgba(255,255,255,${(Math.random() * 0.05).toFixed(3)})`; g.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); }
+    if (b.brushed) for (let y = 0; y < H; y++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${(rnd() * 0.07).toFixed(3)})`; g.fillRect(0, y, W, 1); }
+    if (b.grain) for (let i = 0; i < W * H / 25; i++) { g.fillStyle = `rgba(255,255,255,${(rnd() * 0.05).toFixed(3)})`; g.fillRect(rnd() * W, rnd() * H, 1.4, 1.4); }
     const well = (x, z, w, d, r, deep) => {
       const [px, py] = P(x - w / 2, z - d / 2);
       g.save(); g.fillStyle = deep ? '#0b0b0d' : b.well; g.beginPath(); g.roundRect(px, py, w * PX, d * PX, r * PX); g.fill();
       g.clip(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke(); g.restore();
     };
-    well(SCR.x, SCR.z, SCR.w + 1, SCR.d + 1, 0.6); well(RO.x, RO.z, RO.w + 0.9, RO.d + 0.9, 0.6);
+    well(SCR.x, SCR.z, SCR.w + 1, SCR.d + 0.9, 0.6); well(RO.x, RO.z, RO.w + 0.9, RO.d + 0.9, 0.6);
     well(BED_X0 + BED_W / 2, KZ0 + WD / 2 - 0.9, BED_W + 0.8, WD + 2.6, 0.5, true); // the key bed, with the light guide along its back
     for (const c of CTL) c.r ? well(c.x, c.z, c.r * 2 + 0.7, c.r * 2 + 0.7, c.r + 0.35) : well(c.x, c.z, c.w + 0.6, c.d + 0.6, 0.6);
-    well(KNOB.x, KNOB.z, KNOB.r * 2 + 0.8, KNOB.r * 2 + 0.8, KNOB.r + 0.4);
-    g.fillStyle = b.logo; g.font = 'italic 500 46px "Cormorant Garamond"'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.letterSpacing = '0px';
-    g.textAlign = 'right'; g.fillText('utopia.lab', ...P(25.4, 10.0)); // on the front lip, under the keys
+    for (const k of KNOBS) well(k.x, KN.z, KN.r * 2 + 0.6, KN.r * 2 + 0.6, KN.r + 0.3);
+    for (const x of WX) well(x, WHEEL.z, WHEEL.w + 0.55, 6.2, 0.4, true);
+    // speaker grille, bottom left
+    g.fillStyle = 'rgba(0,0,0,.72)';
+    for (let gz = 7.3; gz <= 10.1; gz += 0.47) for (let gx = -27.3; gx <= -19.4; gx += 0.47) { const [px, py] = P(gx, gz); g.beginPath(); g.arc(px, py, 0.13 * PX, 0, Math.PI * 2); g.fill(); }
+    // ticks around each knob
+    g.strokeStyle = b.ink; g.lineWidth = 2.4;
+    for (const k of KNOBS) {
+      const n = k.steps || 11, r0 = KN.r + 0.42, r1 = KN.r + (k.steps ? 0.72 : 0.6);
+      for (let i = 0; i < n; i++) {
+        const a = ARC(i / (n - 1)), s = Math.sin(a), c = -Math.cos(a);
+        g.beginPath(); g.moveTo(...P(k.x + s * r0, KN.z + c * r0)); g.lineTo(...P(k.x + s * r1, KN.z + c * r1)); g.stroke();
+      }
+    }
+    g.fillStyle = b.logo; g.font = 'italic 500 50px "Cormorant Garamond"'; g.textBaseline = 'middle'; g.letterSpacing = '0px';
+    g.textAlign = 'left'; g.fillText('utopia.lab', ...P(BED_X0 - 0.3, -10.75));
     g.fillStyle = b.ink; g.font = '600 17px Cinzel'; g.letterSpacing = '4px'; g.textAlign = 'center';
-    g.fillText('SPEED', ...P(KNOB.x, KNOB.z + KNOB.r + 0.95)); g.fillText('EXPORT', ...P(-15.4, 3.4 + 1.1 + 0.85));
-    ['½', '¾', '1×'].forEach((s, i) => { const a = SPEED_A[i]; g.fillText(s, ...P(KNOB.x + Math.cos(a) * (KNOB.r + 1.45), KNOB.z - Math.sin(a) * (KNOB.r + 1.45))); });
+    for (const k of KNOBS) g.fillText(k.label, ...P(k.x, -9.2));
+    g.fillText('EXPORT', ...P(COL[2], 3.7 + 1.1 + 0.85)); g.fillText('OCTAVE', ...P((WX[0] + WX[1]) / 2, -1.55));
+    g.fillText('PITCH', ...P(WX[0], 8.75)); g.fillText('MOD', ...P(WX[1], 8.75));
+    g.fillText('RX', ...P(23.6, -12.0)); g.fillText('PWR', ...P(26.6, -12.0));
+    g.textAlign = 'left'; g.fillText('NOTES 37', ...P(BED_X0 + 6.9, -10.7));
+    g.textAlign = 'center'; // C labels under the keys, for the octave the keys play now
+    for (const k of keys) if ((st.base + k.i) % 12 === 0) g.fillText(noteName(st.base + k.i, false), ...P(k.x, 10.45));
     plate.tex.needsUpdate = true;
     for (const k of keys) if (!k.black) { k.mats[0].color.set(b.albedo); k.mats[0].metalness = b.metal * 0.8; k.mats[0].roughness = Math.max(0.32, b.rough); }
   }
+
+  // ---- the transmission: sparks from far off land on the screen
+  const NP = 240, spark = new Float32Array(NP * 3), sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(spark, 3));
+  const sparkMat = new THREE.PointsMaterial({ size: 0.75, sizeAttenuation: true, toneMapped: false, transparent: true, depthWrite: false });
+  const sparks = new THREE.Points(sparkGeo, sparkMat); sparks.frustumCulled = false; sparks.visible = false; kb.add(sparks);
+  const trail = new Float32Array(NP * 6), trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trail, 3));
+  const trailMat = new THREE.LineBasicMaterial({ toneMapped: false, transparent: true, opacity: 0.8, depthWrite: false });
+  const trails = new THREE.LineSegments(trailGeo, trailMat); trails.frustumCulled = false; trails.visible = false; kb.add(trails);
+  const flight = Array.from({ length: NP }, () => ({
+    from: new THREE.Vector3(SCR.x + (Math.random() - 0.5) * 90, TOP + 8 + Math.random() * 16, -34 - Math.random() * 20),
+    to: new THREE.Vector3(SCR.x + (Math.random() - 0.5) * SCR.w * 0.96, TOP + 0.12, SCR.z + (Math.random() - 0.5) * SCR.d * 0.9),
+    at: Math.random() * 0.5, len: 0.22 + Math.random() * 0.14, wob: Math.random() * 6.28,
+  }));
+  function receive(from = 0) { st.rx = ctx.reduce() ? 1 : from; }
+  function updateSparks(accent) {
+    sparks.visible = trails.visible = st.open && st.rx < 0.8;
+    if (!sparks.visible) return;
+    sparkMat.color.copy(accent).multiplyScalar(10 * S.glow); trailMat.color.copy(accent).multiplyScalar(5 * S.glow);
+    flight.forEach((f, i) => {
+      const u = (st.rx - f.at) / f.len;
+      if (u <= 0 || u >= 1) { spark[i * 3 + 1] = trail[i * 6 + 1] = trail[i * 6 + 4] = -999; return; }
+      const at = (v) => { const e = v * v * (3 - 2 * v), side = Math.sin(f.wob + v * 9) * (1 - v) * 1.6; return [f.from.x + (f.to.x - f.from.x) * e + side, f.from.y + (f.to.y - f.from.y) * e, f.from.z + (f.to.z - f.from.z) * e]; };
+      const head = at(u), tail = at(Math.max(0, u - 0.07));
+      spark.set(head, i * 3); trail.set(head, i * 6); trail.set(tail, i * 6 + 3);
+    });
+    sparkGeo.attributes.position.needsUpdate = true; trailGeo.attributes.position.needsUpdate = true;
+  }
+  const reveal = () => smooth((st.rx - 0.5) / 0.45);
 
   // ---- what it shows
   const data = () => ctx.tape()?.song.notesData;
@@ -146,57 +238,94 @@ export function createKeyboard(ctx) {
     let base = Math.floor(lo / 12) * 12; while (hi > base + 36 && base + 12 <= lo) base += 12; return base;
   }
   const keyX = (p) => { const k = keys[p - st.base]; return k ? k.x : null; };
+  const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+  function staticNoise(g, W, H, y0, density, cell) {
+    const seed = Math.floor(performance.now() / 50);
+    for (let y = y0; y < H; y += cell) for (let x = 0; x < W; x += cell) {
+      if (hash(x + seed * 13, y + seed * 7) > density) continue;
+      const v = 40 + Math.floor(hash(y, x + seed) * 90); g.fillStyle = `rgb(${v},${v},${v + 12})`; g.fillRect(x, y, cell, cell);
+    }
+  }
+  function bars(g, x, y, n, h) { for (let i = 0; i < 4; i++) { g.fillStyle = i < n ? ctx.accentHi() : '#2b2a36'; g.fillRect(x + i * 14, y - (i + 1) * h, 10, (i + 1) * h); } }
   function drawScreen(t) { // notes fall from the far edge onto the key that plays them
-    const d = data(), g = scr.g, W = scr.c.width, H = scr.c.height, acc = ctx.accent(), hi = ctx.accentHi();
+    const d = data(), g = scr.g, [W, H] = SCR_PX, acc = ctx.accent(), hi = ctx.accentHi(), r = st.open ? reveal() : 0;
     g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
     if (!d) return;
-    const top = 44, nowY = H - 6, secs = barLen(d) * 2, pps = (nowY - top) / secs, ux = (x) => ((x - BED_X0) / BED_W) * W;
-    for (const k of keys) if (k.black) { g.fillStyle = '#111118'; g.fillRect(ux(k.x) - (BW * 40) / 2, top, BW * 40, H - top); }
-    g.font = '26px VT323'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    for (let b = barOf(d, t) - 1; b < barOf(d, t) + 4; b++) { // bar lines
-      const y = nowY - (d.barOne + (b - 1) * barLen(d) - t) * pps; if (y < top || y > H) continue;
-      g.fillStyle = '#2a2935'; g.fillRect(0, y, W, 2); if (b >= 1) { g.fillStyle = '#5d5a72'; g.fillText(String(b), 8, y - 6); }
+    const top = 44, nowY = H - 6, secs = barLen(d) * ZOOMS[st.zoom], pps = (nowY - top) / secs, ux = (x) => ((x - BED_X0) / BED_W) * W;
+    if (r > 0) {
+      for (const k of keys) if (k.black) { g.fillStyle = '#111118'; g.fillRect(ux(k.x) - (BW * 40) / 2, top, BW * 40, H - top); }
+      g.font = '26px VT323'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+      for (let b = barOf(d, t) - 1; b < barOf(d, t) + ZOOMS[st.zoom] + 2; b++) { // bar lines
+        const y = nowY - (d.barOne + (b - 1) * barLen(d) - t) * pps; if (y < top || y > H) continue;
+        g.fillStyle = '#2a2935'; g.fillRect(0, y, W, 2); if (b >= 1) { g.fillStyle = '#5d5a72'; g.fillText(String(b), 8, y - 6); }
+      }
+      g.save(); g.beginPath(); g.rect(0, top, W, H - top); g.clip();
+      for (const n of notesOf()) {
+        if (n[1] < t - 0.1 || n[0] > t + secs) continue;
+        const x = keyX(n[2]); if (x == null) continue;
+        const k = keys[n[2] - st.base], cw = (k.black ? BW : WW) * 40 * 0.78, on = n[0] <= t && t < n[1];
+        const y1 = nowY - (n[0] - t) * pps, y0 = nowY - (n[1] - t) * pps;
+        g.fillStyle = on ? '#ffffff' : acc; g.beginPath(); g.roundRect(ux(x) - cw / 2, y0, cw, Math.max(4, y1 - y0 - 2), 5); g.fill();
+        if (n[3] != null && keyX(n[3]) != null) { g.strokeStyle = hi; g.lineWidth = 3; g.beginPath(); g.moveTo(ux(x), y0 + 2); g.lineTo(ux(keyX(n[3])), y0 - 10); g.stroke(); }
+      }
+      g.restore();
+      g.fillStyle = hi; g.fillRect(0, nowY, W, 3);
     }
-    g.save(); g.beginPath(); g.rect(0, top, W, H - top); g.clip();
-    for (const n of notesOf()) {
-      if (n[1] < t - 0.1 || n[0] > t + secs) continue;
-      const x = keyX(n[2]); if (x == null) continue;
-      const k = keys[n[2] - st.base], cw = (k.black ? BW : WW) * 40 * 0.78, on = n[0] <= t && t < n[1];
-      const y1 = nowY - (n[0] - t) * pps, y0 = nowY - (n[1] - t) * pps;
-      g.fillStyle = on ? '#ffffff' : acc; g.beginPath(); g.roundRect(ux(x) - cw / 2, y0, cw, Math.max(4, y1 - y0 - 2), 5); g.fill();
-      if (n[3] != null && keyX(n[3]) != null) { g.strokeStyle = hi; g.lineWidth = 3; g.beginPath(); g.moveTo(ux(x), y0 + 2); g.lineTo(ux(keyX(n[3])), y0 - 10); g.stroke(); }
+    if (r < 1) { // the notes resolve out of the static, block by block
+      g.fillStyle = '#0d0e12'; const cell = 16;
+      for (let y = top; y < H; y += cell) for (let x = 0; x < W; x += cell) if (hash(x, y) > r) g.fillRect(x, y, cell, cell);
+      staticNoise(g, W, H, top, 0.5 * (1 - r) * (1 - r), 8);
     }
-    g.restore();
-    g.fillStyle = hi; g.fillRect(0, nowY, W, 3);
-    // a tip along the top, one at a time; long ones scroll
-    const tips = d.parts[S.part]?.tips || [];
+    // the top line: the signal while it comes in, then a tip, one at a time; long ones scroll
     g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, top - 2); g.fillStyle = '#25242f'; g.fillRect(0, top - 2, W, 2);
-    if (tips.length) {
-      const clock = performance.now() / 1000, i = Math.floor(clock / 9) % tips.length, txt = tips[i];
-      g.font = '32px VT323'; g.fillStyle = '#aaa6c4'; const tw = g.measureText(txt).width;
-      const x = tw < W - 24 ? 12 : 12 - Math.max(0, ((clock % 9) - 1.5) / 6) * (tw - W + 36);
-      g.fillText(txt, x, 32);
+    g.font = '32px VT323'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    if (st.rx < 1) {
+      bars(g, 12, 36, Math.min(4, Math.floor(st.rx * 5.5)), 6);
+      g.fillStyle = '#aaa6c4'; g.fillText('RECEIVING ' + ctx.tape().song.title.toUpperCase() + ' · ' + PARTS.find((p) => p[0] === S.part)[1] + ' ' + '.'.repeat(1 + Math.floor(performance.now() / 300) % 3), 80, 32);
+    } else {
+      const tips = d.parts[S.part]?.tips || [];
+      if (tips.length) {
+        const clock = performance.now() / 1000, i = Math.floor(clock / 9) % tips.length, txt = tips[i];
+        g.fillStyle = '#aaa6c4'; const tw = g.measureText(txt).width;
+        const x = tw < W - 24 ? 12 : 12 - Math.max(0, ((clock % 9) - 1.5) / 6) * (tw - W + 36);
+        g.fillText(txt, x, 32);
+      }
     }
     scr.tex.needsUpdate = true;
   }
   function drawReadout(t) {
-    const d = data(), g = ro.g, W = ro.c.width, H = ro.c.height, acc = ctx.accentHi();
+    const d = data(), g = ro.g, [W, H] = RO_PX, acc = ctx.accentHi();
     g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
     if (!d) return;
-    const flats = usesFlats(ctx.tape().song.meta), on = [...new Set(sounding(notesOf(), t).map((n) => noteName(n[2], flats)))];
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    g.font = '52px VT323'; g.fillStyle = acc; g.fillText(PARTS.find((p) => p[0] === S.part)[1], 20, 56);
-    g.textAlign = 'right'; g.fillStyle = '#8a86a3'; g.fillText((S.solo ? 'SOLO · ' : '') + SPEEDS.find((s) => s[0] === S.speed)[1], W - 20, 56);
-    g.textAlign = 'left'; g.font = '40px VT323'; g.fillText('BAR ' + Math.max(1, barOf(d, t)), 20, 112);
-    g.font = '70px VT323'; g.fillStyle = on.length ? '#ffffff' : '#3a3850'; g.fillText(on.length ? on.join(' ') : '--', 20, 190);
+    g.font = '52px VT323'; g.fillStyle = acc; g.fillText(PARTS.find((p) => p[0] === S.part)[1], 20, 54);
+    g.textAlign = 'right'; g.fillStyle = '#8a86a3'; g.fillText((S.solo ? 'SOLO · ' : '') + SPEEDS.find((s) => s[0] === S.speed)[1], W - 20, 54);
+    g.textAlign = 'left'; g.font = '40px VT323';
+    const pop = st.pop && performance.now() < st.pop.until ? st.pop : null;
+    if (st.rx < 1) { g.fillText('SIGNAL', 20, 108); bars(g, 160, 110, Math.min(4, Math.floor(st.rx * 5.5)), 8); staticNoise(g, W, H, 128, 0.35 * (1 - st.rx), 10); }
+    else if (pop) { g.fillText(pop.label, 20, 108); g.font = '70px VT323'; g.fillStyle = '#ffffff'; g.fillText(pop.value, 20, 190); }
+    else {
+      const flats = usesFlats(ctx.tape().song.meta), on = [...new Set(sounding(notesOf(), t).map((n) => noteName(n[2], flats)))];
+      g.fillText('BAR ' + Math.max(1, barOf(d, t)), 20, 108);
+      g.font = '70px VT323'; g.fillStyle = on.length ? '#ffffff' : '#3a3850'; g.fillText(on.length ? on.join(' ') : '--', 20, 190);
+    }
     ro.tex.needsUpdate = true;
   }
+  const popUp = (label, value) => { st.pop = { label, value, until: performance.now() + 1400 }; };
 
   // ---- playing
   const playing = () => ctx.S.playing === ctx.tape() && !ctx.player.paused;
   const src = () => (S.solo && data()?.stems ? data().stems[S.part] : null);
   function togglePlay() { if (playing()) { st.cursor = ctx.player.currentTime; ctx.stop(); } else ctx.play(ctx.tape(), { src: src(), at: st.cursor }); }
-  function setPart(id) { S.part = id; st.base = baseFor(); if (S.solo && playing()) ctx.play(ctx.tape(), { src: src(), at: ctx.player.currentTime }); }
+  function setPart(id) {
+    if (id === S.part) return;
+    S.part = id; st.base = st.home = baseFor(); drawPlate(); receive(0.35);
+    if (S.solo && playing()) ctx.play(ctx.tape(), { src: src(), at: ctx.player.currentTime });
+  }
+  function octave(dir) {
+    const b = Math.max(0, Math.min(84, st.base + dir * 12)); if (b === st.base) return;
+    st.base = b; drawPlate(); popUp('OCTAVE', noteName(b, false) + '–' + noteName(b + 36, false));
+  }
   function seek(t) { st.cursor = Math.max(0, t); if (ctx.S.playing === ctx.tape()) ctx.player.currentTime = st.cursor; }
   function control(id) {
     if (PARTS.some((p) => p[0] === id)) setPart(id);
@@ -206,77 +335,121 @@ export function createKeyboard(ctx) {
       const name = ctx.tape().song.title + ' ' + S.part, a = document.createElement('a');
       a.href = URL.createObjectURL(midiFile(data(), S.part, name)); a.download = name + '.mid'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     } else if (id === 'back') close();
-    else if (id === 'knob') { const i = SPEEDS.findIndex((s) => s[0] === S.speed); S.speed = SPEEDS[(i + 1) % SPEEDS.length][0]; if (playing()) ctx.player.playbackRate = ctx.player.defaultPlaybackRate = S.speed; }
+    else if (id === 'octdn' || id === 'octup') octave(id === 'octup' ? 1 : -1);
+  }
+  function turn(k, v) { // set a knob, snapping the stepped ones, with a click on each step
+    v = clamp01(v); const before = k.show(k.get());
+    if (k.steps) v = Math.round(v * (k.steps - 1)) / (k.steps - 1);
+    k.set(v); const after = k.show(k.get());
+    if (after !== before) { if (k.steps) ctx.click(); popUp(k.label, after); }
   }
 
   // ---- open and close: the morph
   function open() {
     const d = data(); if (!d || st.dir > 0 || st.m === 1) return;
-    S.keys = true; st.dir = 1; st.base = baseFor();
+    S.keys = true; st.dir = 1; st.base = st.home = baseFor(); st.rx = 0;
     if (st.m === 0) st.cursor = now() ?? firstNote(d, S.part) + 0.01;
     drawPlate(); ctx.click();
   }
-  function close() { if (st.dir < 0 || st.m === 0) return; st.dir = -1; st.open = false; ctx.click(); }
+  function close() { if (st.dir < 0 || st.m === 0) return; st.dir = -1; st.open = false; st.drag = null; ctx.click(); }
 
   function update(dt) {
     if (st.dir) {
       st.m = clamp01(st.m + st.dir * dt / (ctx.reduce() ? 0.15 : 1.7));
-      if (st.m === 1 && st.dir > 0) { st.dir = 0; st.open = true; }
+      if (st.m === 1 && st.dir > 0) { st.dir = 0; st.open = true; receive(0); }
       if (st.m === 0 && st.dir < 0) { st.dir = 0; S.keys = false; ctx.closed(); }
     }
     const m = st.m;
     if (m !== st.lastM) { ctx.morph(smooth(m / 0.22), smooth((m - 0.18) / 0.32), smooth(m)); st.lastM = m; }
     kb.visible = m >= 0.5;
     if (!kb.visible) return;
-    const appear = (m - 0.5) / 0.5;
+    if (st.open && st.rx < 1) st.rx = Math.min(1, st.rx + dt / RX_DUR);
+    const appear = (m - 0.5) / 0.5, accent = new THREE.Color(ctx.accent()), glow = S.glow, r = st.open ? reveal() : 0;
     plateMat.opacity = smooth(appear / 0.25); plateMat.transparent = plateMat.opacity < 1;
     const lightUp = smooth((appear - 0.6) / 0.3);
     screenMat.color.setScalar(lightUp); roMat.color.setScalar(lightUp);
+    updateSparks(accent);
+    const rxOn = st.open && st.rx < 1 ? (Math.sin(performance.now() / 45) > 0 ? 1 : 0.15) : 0;
+    rxLed.material.color.copy(rxOn ? accent.clone().multiplyScalar(14 * glow * rxOn) : OFF);
+    pwr.material.color.copy(accent.clone().multiplyScalar(4 * glow * lightUp));
     const t = now() ?? st.cursor, lit = new Set(sounding(notesOf(), now()).map((n) => n[2]));
     const used = new Set(notesOf().map((n) => n[2]));
-    const accent = new THREE.Color(ctx.accent()), glow = S.glow;
-    for (const k of keys) { // rise in a wave, press with the music, glow
+    for (const k of keys) { // rise in a wave; light up with the music, and only dip when you press one
       k.rise = smooth((appear - 0.1 - (k.i / NK) * 0.45) / 0.3);
-      const target = lit.has(st.base + k.i) || st.clicked === k.i ? 1 : 0;
+      const target = st.clicked === k.i ? 1 : 0;
       if (ctx.reduce()) { k.p = target; k.v = 0; } else { k.v += (700 * (target - k.p) - 30 * k.v) * dt; k.p += k.v * dt; }
-      k.hinge.rotation.x = 0.07 * k.p; k.hinge.position.y = (k.black ? TOP + 0.85 : TOP + 0.06) - (1 - k.rise) * 1.6; k.hinge.visible = k.rise > 0.01;
-      const level = (k.black ? 0.45 + 1.3 * Math.max(0, k.p) : 0.22 * Math.max(0, k.p)) * glow * k.rise;
-      if (k.black) { k.mats[2].emissive.copy(accent); k.mats[2].emissiveIntensity = 2.2 * level; k.mats[0].emissive.copy(accent); k.mats[0].emissiveIntensity = 1.6 * level; }
+      k.hinge.rotation.x = PRESS * k.p; k.hinge.position.y = (k.black ? TOP + 0.85 : TOP + 0.06) - (1 - k.rise) * 1.6; k.hinge.visible = k.rise > 0.01;
+      const on = (lit.has(st.base + k.i) && r > 0.5) || st.clicked === k.i ? 1 : 0;
+      k.l = ctx.reduce() ? on : k.l + (on - k.l) * Math.min(1, dt * (on ? 40 : 9));
+      const level = (k.black ? 0.12 + 1.9 * k.l : 0.35 * k.l) * glow * k.rise;
+      if (k.black) { // the light tints the milky rubber, then glows out of it
+        const tint = Math.min(1, (0.16 + 0.7 * k.l) * glow) * k.rise;
+        for (const [mat, e] of [[k.mats[2], 2.2], [k.mats[0], 1.4]]) { mat.color.copy(mat.userData.base).lerp(accent, tint); mat.emissive.copy(accent); mat.emissiveIntensity = e * level; }
+      }
       else { k.mats[0].emissive.copy(accent); k.mats[0].emissiveIntensity = level; }
-      const guide = lit.has(st.base + k.i) ? 14 : used.has(st.base + k.i) ? 1.6 : 0;
+      const guide = (lit.has(st.base + k.i) ? 14 : used.has(st.base + k.i) ? 1.6 : 0) * r;
       k.led.material.color.copy(guide ? accent.clone().multiplyScalar(guide * glow * lightUp) : OFF);
     }
-    const litCtl = { 808: S.part === '808', chords: S.part === 'chords', melody: S.part === 'melody', play: playing(), solo: !!S.solo };
+    const litCtl = { 808: S.part === '808', chords: S.part === 'chords', melody: S.part === 'melody', play: playing(), solo: !!S.solo, octdn: st.base < st.home, octup: st.base > st.home };
     CTL.forEach((c, j) => {
-      const rise = smooth((appear - 0.2 - j * 0.04) / 0.3);
+      const rise = smooth((appear - 0.2 - j * 0.03) / 0.3);
       if (ctx.reduce()) { c.p = c.down ? 1 : 0; } else { c.v += (900 * ((c.down ? 1 : 0) - c.p) - 22 * c.v) * dt; c.p += c.v * dt; }
       c.mesh.position.y = TOP + 0.47 - (1 - rise) * 1.2 - 0.2 * c.p; c.mesh.scale.y = Math.max(0.35, 1 - 0.42 * c.p);
       const level = (c.white && litCtl[c.id] ? 1 : litCtl[c.id] ? 0.6 : 0) * glow * rise;
       c.topMat.emissive.copy(level ? accent : OFF); c.topMat.emissiveIntensity = 2.2 * level; c.sideMat.emissive.copy(level ? accent : OFF); c.sideMat.emissiveIntensity = 4 * level;
     });
-    const si = SPEEDS.findIndex((s) => s[0] === S.speed);
-    knob.position.y = TOP - (1 - smooth((appear - 0.3) / 0.3)) * 1.4;
-    knob.rotation.y += ((SPEED_A[si] - Math.PI / 2) - knob.rotation.y) * Math.min(1, dt * 12);
-    speedLeds.forEach((l, i) => l.material.color.copy(i === si ? accent.clone().multiplyScalar(14 * glow * lightUp) : OFF));
+    KNOBS.forEach((k, j) => {
+      k.group.position.y = TOP - (1 - smooth((appear - 0.3 - j * 0.04) / 0.3)) * 1.4;
+      const a = -ARC(k.get()); k.group.rotation.y += (a - k.group.rotation.y) * Math.min(1, dt * 14);
+    });
+    if (!(st.drag && st.drag.id === 'pitch')) st.bend *= Math.max(0, 1 - dt * 10); // the pitch wheel springs back
+    WHEELS.forEach((wh) => {
+      wh.g.position.y = wh.y - (1 - smooth((appear - 0.35) / 0.3)) * 1.2;
+      const v = wh.id === 'pitch' ? st.bend * 0.45 : (st.mod - 0.5) * 0.9; wh.g.rotation.x += (v - wh.g.rotation.x) * Math.min(1, dt * 20);
+    });
+    for (let i = voices.length - 1; i >= 0; i--) { // the wheels bend and shake the notes you play
+      const v = voices[i], tn = v.o.context.currentTime; if (tn > v.end) { voices.splice(i, 1); continue; }
+      v.o.detune.setTargetAtTime(st.bend * 200, tn, 0.01); v.depth.gain.setTargetAtTime(st.mod * 45, tn, 0.02);
+    }
     if (now() != null && Math.abs(now() - st.cursor) > 0.001) st.cursor = now();
     drawScreen(t); drawReadout(t);
   }
 
   // ---- pointer and keys
-  function pointerDown(ray) {
+  function pointerDown(ray, e) {
     if (!st.open) return false;
     const hit = ray.intersectObjects(pick, false)[0]; if (!hit) return false;
     const u = hit.object.userData.kb;
-    if (u.type === 'key') { st.clicked = u.i; ctx.tone(st.base + u.i); }
+    if (u.type === 'key') { st.clicked = u.i; const v = ctx.tone(st.base + u.i, st.mod); if (v) { v.o.detune.value = st.bend * 200; voices.push(v); } }
     else if (u.type === 'ctl') { const c = CTL.find((x) => x.id === u.id); c.down = true; ctx.click(); control(u.id); }
-    else if (u.type === 'knob') { ctx.click(); control('knob'); }
-    else if (u.type === 'screen') { const d = data(); if (d) { const nowY = 1 - 6 / 248, y = 1 - hit.uv.y, pps = (nowY - 44 / 248) / (barLen(d) * 2); seek((now() ?? st.cursor) + (nowY - y) / pps); } }
+    else if (u.type === 'knob') { const k = KNOBS.find((x) => x.id === u.id); st.drag = { id: k.id, y: e.clientY, v: k.get(), moved: false }; }
+    else if (u.type === 'wheel') st.drag = { id: u.id, y: e.clientY, v: u.id === 'pitch' ? st.bend : st.mod, moved: false };
+    else if (u.type === 'screen') { const d = data(); if (d) { const nowY = 1 - 6 / SCR_PX[1], y = 1 - hit.uv.y, pps = (nowY - 44 / SCR_PX[1]) / (barLen(d) * ZOOMS[st.zoom]); seek((now() ?? st.cursor) + (nowY - y) / pps); } }
     return true;
   }
-  function pointerUp() { st.clicked = null; for (const c of CTL) c.down = false; }
+  function drag(e) { // knobs and wheels turn as you drag up and down
+    const g = st.drag; if (!g) return false;
+    const dy = g.y - e.clientY; if (Math.abs(dy) > 3) g.moved = true;
+    if (g.id === 'pitch') { st.bend = Math.max(-1, Math.min(1, g.v + dy / 90)); popUp('PITCH', (st.bend >= 0 ? '+' : '') + (st.bend * 2).toFixed(1)); }
+    else if (g.id === 'mod') { st.mod = clamp01(g.v + dy / 120); popUp('MOD', Math.round(st.mod * 100) + '%'); }
+    else turn(KNOBS.find((k) => k.id === g.id), g.v + dy / 160);
+    return true;
+  }
+  function pointerUp() {
+    const g = st.drag; st.drag = null; st.clicked = null; for (const c of CTL) c.down = false;
+    if (!g) return;
+    const k = KNOBS.find((x) => x.id === g.id); if (!k) return;
+    if (!g.moved && k.steps) turn(k, ((Math.round(k.get() * (k.steps - 1)) + 1) % k.steps) / (k.steps - 1)); // a click steps it round
+    k.done?.();
+  }
   function wheel(ray, e) {
-    if (!st.open || !ray.intersectObject(screen, false).length) return false;
-    if (!playing()) st.cursor = Math.max(0, st.cursor - e.deltaY * 0.004); return true;
+    if (!st.open) return false;
+    const u = ray.intersectObjects(pick, false)[0]?.object.userData.kb; if (!u) return false;
+    const dir = -Math.sign(e.deltaY);
+    if (u.type === 'knob') { const k = KNOBS.find((x) => x.id === u.id); turn(k, k.get() + dir * (k.steps ? 1 / (k.steps - 1) : 0.04)); k.done?.(); return true; }
+    if (u.type === 'wheel' && u.id === 'mod') { st.mod = clamp01(st.mod + dir * 0.05); popUp('MOD', Math.round(st.mod * 100) + '%'); return true; }
+    if (u.type === 'screen') { if (!playing()) st.cursor = Math.max(0, st.cursor - e.deltaY * 0.004); return true; }
+    return false;
   }
   function key(id) { // the device's keys, from the computer keyboard
     const i = PARTS.findIndex((p) => p[0] === S.part);
@@ -285,6 +458,10 @@ export function createKeyboard(ctx) {
     else if (id === 'back') close();
   }
   const seekBars = (n) => { const d = data(); if (d) seek(d.barOne + (barOf(d, now() ?? st.cursor) - 1 + n) * barLen(d)); };
-  const hovering = (ray) => st.open && ray.intersectObjects(pick, false).length > 0;
-  return { open, close, update, pointerDown, pointerUp, wheel, key, seekBars, hovering, restyle: drawPlate, get open_() { return st.open; } };
+  const hovering = (ray) => { // the cursor to show
+    if (!st.open) return 'default';
+    const u = ray.intersectObjects(pick, false)[0]?.object.userData.kb;
+    return !u ? 'default' : u.type === 'knob' || u.type === 'wheel' ? 'ns-resize' : 'pointer';
+  };
+  return { open, close, update, pointerDown, pointerUp, drag, wheel, key, seekBars, hovering, restyle: drawPlate };
 }

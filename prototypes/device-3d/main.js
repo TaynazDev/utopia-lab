@@ -950,22 +950,25 @@ function morph(sink, stretch, cam) {
   if (t && !t.anim && t.place === 'slot') { const pose = slotPose(1.7 - sink * 2.2); t.mesh.position.copy(pose.p); t.mesh.visible = stretch === 0; }
   const sx = 1 + (KB.W / DW - 1) * stretch, sz = 1 + (KB.D / DD - 1) * stretch;
   body.scale.set(sx, 1, sz);
-  for (const f of devFeet) { f.position.x = Math.sign(f.position.x) * 16.5 * (1 + (24.5 / 16.5 - 1) * stretch); f.position.z = Math.sign(f.position.z) * 13.5 * (1 + (9.5 / 13.5 - 1) * stretch); }
+  for (const f of devFeet) { f.position.x = Math.sign(f.position.x) * 16.5 * (1 + (KB.FX / 16.5 - 1) * stretch); f.position.z = Math.sign(f.position.z) * 13.5 * (1 + (KB.FZ / 13.5 - 1) * stretch); }
   plateMat.transparent = stretch > 0; plateMat.opacity = 1 - Math.min(1, stretch * 1.6); plateMesh.visible = stretch < 0.65;
   dev.visible = stretch < 1;
   deskGlow.scale.set(1 + ((KB.W + 16) / (DW + 16) - 1) * stretch, 1 + ((KB.D + 12) / (DD + 12) - 1) * stretch, 1);
   if (cam !== camBlend) { camBlend = cam; frameCamera(); }
 }
-function tone(p) { // a soft note when a key is clicked
-  if (!S.sounds) return;
+function tone(p, mod = 0) { // a soft note when a key is clicked; returns the voice, so the wheels can bend and shake it
+  if (!S.sounds) return null;
   const a = audio(), t = a.currentTime + 0.005, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
   o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (p - 69) / 12); f.type = 'lowpass'; f.frequency.value = 2400;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-  o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + 1);
+  const lfo = a.createOscillator(), depth = a.createGain(); lfo.frequency.value = 5.5; depth.gain.value = mod * 45; lfo.connect(depth).connect(o.detune);
+  const peak = Math.max(0.0002, 0.35 * player.volume);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+  o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + 1); lfo.start(t); lfo.stop(t + 1);
+  return { o, depth, end: t + 1 };
 }
 const kbd = createKeyboard({
   S, scene, dev, bodyMat, glowMat, TOP, FOOT, DH, player, tape: slottedTape, body: () => BODIES[S.body],
-  accent: () => S.accent, accentHi, reduce: () => reduceMotion.matches, morph, tone,
+  accent: () => S.accent, accentHi, reduce: () => reduceMotion.matches, morph, tone, saveOpts,
   click: () => { audio(); sound.key(); },
   play: (t, o) => startPlay(t, { ...o, view: null }), stop: () => { stopPlay(); refresh(); },
   closed: () => refresh(),
@@ -1112,7 +1115,7 @@ function liftPoint() { const v = new THREE.Vector3(); return ray.ray.intersectPl
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   audio(); cast(e);
-  if (S.keys) { if (kbd.pointerDown(ray)) renderer.domElement.setPointerCapture(e.pointerId); return; } // the keyboard is out
+  if (S.keys) { if (kbd.pointerDown(ray, e)) renderer.domElement.setPointerCapture(e.pointerId); return; } // the keyboard is out
   const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
   if (!hit) return;
   const k = hit.object.userData.key, t = hit.object.userData.tape;
@@ -1135,8 +1138,9 @@ addEventListener('pointermove', (e) => {
     while (dial.acc <= -DETENT) { dial.acc += DETENT; turnDial(-1); }
     return;
   }
+  if (S.keys && kbd.drag(e)) return; // turning a knob or a wheel
   cast(e);
-  if (S.keys) { renderer.domElement.style.cursor = kbd.hovering(ray) ? 'pointer' : 'default'; return; }
+  if (S.keys) { renderer.domElement.style.cursor = kbd.hovering(ray); return; }
   if (!held) {
     const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
     renderer.domElement.style.cursor = hit ? (hit.object.userData.tape ? 'grab' : 'pointer') : 'default';
