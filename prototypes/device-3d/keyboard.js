@@ -16,6 +16,31 @@ const RX_DUR = 2.6, PRESS = 0.035; // seconds the transmission takes; how far a 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
 const OFF = new THREE.Color('#141417');
 
+// A body like a laptop's: rounded corners seen from above, but a flat top with a crisp edge (a hairline chamfer, no roll-off).
+// Centred like RoundedBoxGeometry, so it drops in for it. Normals are smoothed round the corners and kept sharp at the edges.
+export function slab(w, h, d, r, bev = 0.07) {
+  const x = w / 2 - bev, z = d / 2 - bev, c = Math.min(r, x, z) - bev, s = new THREE.Shape();
+  s.moveTo(-x + c, -z); s.lineTo(x - c, -z); s.quadraticCurveTo(x, -z, x, -z + c); s.lineTo(x, z - c); s.quadraticCurveTo(x, z, x - c, z);
+  s.lineTo(-x + c, z); s.quadraticCurveTo(-x, z, -x, z - c); s.lineTo(-x, -z + c); s.quadraticCurveTo(-x, -z, -x + c, -z);
+  const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 20 });
+  g.translate(0, 0, -(h - 2 * bev) / 2); g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position, n = pos.count, fn = [], groups = new Map(), key = i => `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Vector3();
+  for (let i = 0; i < n; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); e.fromBufferAttribute(pos, i + 2);
+    const f = b.clone().sub(a).cross(e.clone().sub(a)).normalize(); fn.push(f, f, f);
+  }
+  for (let i = 0; i < n; i++) { const k = key(i); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+  const out = new Float32Array(n * 3), crease = Math.cos(Math.PI / 6), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    v.set(0, 0, 0);
+    for (const j of groups.get(key(i))) if (fn[j].dot(fn[i]) > crease) v.add(fn[j]);
+    v.normalize(); out.set([v.x, v.y, v.z], i * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
 export function canvasTex(w, h) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -51,7 +76,7 @@ export function createKeyboard(ctx) {
   // ---- the body: same material as the device, so it keeps its finish
   const plate = canvasTex(PL.w * PX, PL.d * PX); // one pixel grid with the plate, so the prints sit under their parts
   const plateMat = new THREE.MeshPhysicalMaterial({ map: plate.tex, clearcoat: 0.2, clearcoatRoughness: 0.6, transparent: true });
-  const body = new THREE.Mesh(new RoundedBoxGeometry(KB.W, DH, KB.D, 6, 1.4), ctx.bodyMat);
+  const body = new THREE.Mesh(slab(KB.W, DH, KB.D, 1.4), ctx.bodyMat);
   body.position.y = FOOT + DH / 2; body.castShadow = body.receiveShadow = true; kb.add(body);
   const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PL.w, PL.d), plateMat);
   plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.y = TOP + 0.002; plateMesh.receiveShadow = true; kb.add(plateMesh);

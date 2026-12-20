@@ -8,7 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PARTS, loadNotes, drawRoll, barOf, barStart, firstNote, sounding, noteName, usesFlats } from './notes.js';
-import { createKeyboard, KB } from './keyboard.js';
+import { createKeyboard, KB, slab } from './keyboard.js';
 import { createSampler, clock } from './sampler.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -374,7 +374,7 @@ const PW = 37.2, PD = 31.2, PX = 40; // printed top plate, px per unit
 const dev = new THREE.Group(); dev.position.set(7, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
 
 const bodyMat = new THREE.MeshPhysicalMaterial({ clearcoat: 0.25, clearcoatRoughness: 0.6 });
-const body = new THREE.Mesh(new RoundedBoxGeometry(DW, DH, DD, 6, 1.4), bodyMat);
+const body = new THREE.Mesh(slab(DW, DH, DD, 1.4), bodyMat);
 body.position.y = FOOT + DH / 2; body.castShadow = true; body.receiveShadow = true; dev.add(body);
 const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
 for (const [x, z] of [[-16.5, -13.5], [16.5, -13.5], [-16.5, 13.5], [16.5, 13.5]]) {

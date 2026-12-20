@@ -3,7 +3,7 @@
 // is in the window loops, and KEEP makes it a Vital sampler preset. Pull it off (or press BACK) to put it away.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { canvasTex, edgeGlow, rubberFace, ridges } from './keyboard.js';
+import { canvasTex, edgeGlow, rubberFace, ridges, slab } from './keyboard.js';
 import { loadNotes, noteName, usesFlats } from './notes.js';
 
 export const SP = { W: 40, D: 18 };
@@ -56,7 +56,7 @@ export function createSampler(ctx) {
   const pick = [], cache = new Map();
 
   // ---- the body: the device's own finish, thinner, on short feet
-  const body = new THREE.Mesh(new RoundedBoxGeometry(SP.W, H, SP.D, 6, 1.2), ctx.bodyMat);
+  const body = new THREE.Mesh(slab(SP.W, H, SP.D, 1.2), ctx.bodyMat);
   body.position.y = FOOT + H / 2; body.castShadow = body.receiveShadow = true; body.userData.sp = { type: 'body' }; sp.add(body); pick.push(body);
   const plate = canvasTex(PL.w * PX, PL.d * PX);
   const plateMat = new THREE.MeshPhysicalMaterial({ map: plate.tex, clearcoat: 0.2, clearcoatRoughness: 0.6 });
