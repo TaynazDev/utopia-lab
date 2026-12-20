@@ -102,11 +102,11 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.5;
 
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
-const LOOK = new THREE.Vector3(-5, 0, 2), VIEW_DIR = new THREE.Vector3(0, 0.9, 0.44).normalize();
+const LOOK = new THREE.Vector3(-4, 0, 0), VIEW_DIR = new THREE.Vector3(0, 0.9, 0.44).normalize();
 function fit() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dist = Math.max(54 / 2 / t, 74 / camera.aspect / 2 / t);
+  const dist = Math.max(64 / 2 / t, 74 / camera.aspect / 2 / t);
   camera.position.copy(LOOK).addScaledVector(VIEW_DIR, dist); camera.lookAt(LOOK); camera.updateProjectionMatrix();
   if (composer) { composer.setSize(w, h); bloom.resolution.set(w, h); }
 }
@@ -132,15 +132,15 @@ const desk = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshSta
 desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true; scene.add(desk);
 
 // ---------------------------------------------------------------- the device
-const DW = 40, DD = 34, DH = 3.6, FOOT = 0.7, TOP = FOOT + DH;
-const PW = 37.2, PD = 31.2, PX = 40; // printed top plate, px per unit
-const dev = new THREE.Group(); dev.position.set(7, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
+const DW = 38, DD = 44, DH = 3.6, FOOT = 0.7, TOP = FOOT + DH;
+const PW = 35.2, PD = 41.2, PX = 40; // printed top plate, px per unit
+const dev = new THREE.Group(); dev.position.set(6, 0, -1); dev.rotation.x = 0.05; scene.add(dev);
 
 const bodyMat = new THREE.MeshPhysicalMaterial({ clearcoat: 0.25, clearcoatRoughness: 0.6 });
 const body = new THREE.Mesh(new RoundedBoxGeometry(DW, DH, DD, 6, 1.4), bodyMat);
 body.position.y = FOOT + DH / 2; body.castShadow = true; body.receiveShadow = true; dev.add(body);
 const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
-for (const [x, z] of [[-16.5, -13.5], [16.5, -13.5], [-16.5, 13.5], [16.5, 13.5]]) {
+for (const [x, z] of [[-15.5, -18.5], [15.5, -18.5], [-15.5, 18.5], [15.5, 18.5]]) {
   const f = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); f.castShadow = true; dev.add(f);
 }
 
@@ -155,17 +155,17 @@ const frontMesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 1), new THREE.MeshPh
 frontMesh.position.set(0, FOOT + DH / 2, DD / 2 + 0.01); dev.add(frontMesh);
 
 // LCD: an unlit canvas behind a faint glass
-const LCD_W = 33, LCD_D = 11.2, LCD_Z = -0.8;
-const lcd = canvasTex(1320, 448);
+const LCD_W = 19.4, LCD_D = 21, LCD_X = -6.7, LCD_Z = -5.4;
+const lcd = canvasTex(776, 840);
 const lcdMesh = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshBasicMaterial({ map: lcd.tex, toneMapped: false }));
-lcdMesh.rotation.x = -Math.PI / 2; lcdMesh.position.set(0, TOP + 0.01, LCD_Z); dev.add(lcdMesh);
+lcdMesh.rotation.x = -Math.PI / 2; lcdMesh.position.set(LCD_X, TOP + 0.01, LCD_Z); dev.add(lcdMesh);
 const glass = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.07, clearcoat: 1 }));
-glass.rotation.x = -Math.PI / 2; glass.position.set(0, TOP + 0.05, LCD_Z); dev.add(glass);
+glass.rotation.x = -Math.PI / 2; glass.position.set(LCD_X, TOP + 0.05, LCD_Z); dev.add(glass);
 
 const led = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 12), new THREE.MeshBasicMaterial({ toneMapped: false }));
-led.position.set(17.4, TOP + 0.1, -13.4); dev.add(led);
+led.position.set(16.3, TOP + 0.1, -18.4); dev.add(led);
 
-const SLOT = { x: 5.0, z: -13.4, w: 13.4 };
+const SLOT = { x: 9.8, z: -18.4, w: 11 };
 
 // under-glow: an LED strip under the front lip, lighting the desk
 const glowMat = new THREE.MeshBasicMaterial({ toneMapped: false });
@@ -176,18 +176,20 @@ deskGlow.rotation.x = -Math.PI / 2; deskGlow.position.set(dev.position.x, 0.04, 
 
 // ---------------------------------------------------------------- keys
 const KEYS = [
-  { id: 'eject', kind: 'dark', x: 14.6, z: -13.4, w: 2.4, d: 1.6, icon: 'eject', label: '' },
-  { id: 'analyze', kind: 'white', x: -13.2, z: -9.6, w: 7.4, d: 2.2, icon: 'analyze', label: 'ANALYZE' },
-  { id: 'recipe', kind: 'white', x: -4.4, z: -9.6, w: 7.4, d: 2.2, icon: 'recipe', label: 'RECIPE' },
-  { id: 'reaper', kind: 'white', x: 4.4, z: -9.6, w: 7.4, d: 2.2, icon: 'reaper', label: 'REAPER' },
-  { id: 'fl', kind: 'white', x: 13.2, z: -9.6, w: 7.4, d: 2.2, icon: 'fl', label: 'FL STUDIO' },
-  { id: 'up', kind: 'dark', x: -13.2, z: 8.0, w: 2.6, d: 2.3, icon: 'up', label: 'UP', lx: -16.4, lz: 8.0 },
-  { id: 'down', kind: 'dark', x: -13.2, z: 11.2, w: 2.6, d: 2.3, icon: 'down', label: 'DOWN', lx: -16.4, lz: 11.2 },
-  { id: 'plus', kind: 'plus', x: 0, z: 9.2, r: 2.5, label: '' },
-  { id: 'ok', kind: 'white', shape: 'round', x: 14.4, z: 8.4, r: 1.65, text: 'OK', label: 'SELECT' },
-  { id: 'back', kind: 'dark', shape: 'round', x: 9.9, z: 10.8, r: 1.65, text: 'BACK', label: 'HOME' },
-  { id: 'play', kind: 'dark', shape: 'pill', x: -2.7, z: 13.9, w: 3.2, d: 1.1, label: 'PLAY', dot: true },
-  { id: 'music', kind: 'dark', shape: 'pill', x: 2.7, z: 13.9, w: 3.2, d: 1.1, label: 'MUSIC', dot: true },
+  // the four commands, stacked under the slot
+  { id: 'analyze', kind: 'white', x: 9.8, z: -14.4, w: 10, d: 2.6, icon: 'analyze', label: 'ANALYZE' },
+  { id: 'recipe', kind: 'white', x: 9.8, z: -9.9, w: 10, d: 2.6, icon: 'recipe', label: 'RECIPE' },
+  { id: 'reaper', kind: 'white', x: 9.8, z: -5.4, w: 10, d: 2.6, icon: 'reaper', label: 'REAPER' },
+  { id: 'fl', kind: 'white', x: 9.8, z: -0.9, w: 10, d: 2.6, icon: 'fl', label: 'FL STUDIO' },
+  { id: 'eject', kind: 'dark', x: 9.8, z: 3.5, w: 3.4, d: 1.5, icon: 'eject', label: '' },
+  // the Game Boy cluster under the screen
+  { id: 'up', kind: 'dark', x: -12.6, z: 9.4, w: 2.8, d: 2.5, icon: 'up', label: 'UP', lx: -15.6, lz: 9.4 },
+  { id: 'down', kind: 'dark', x: -12.6, z: 12.9, w: 2.8, d: 2.5, icon: 'down', label: 'DOWN', lx: -15.6, lz: 12.9 },
+  { id: 'plus', kind: 'plus', x: 0, z: 11.1, r: 2.7, label: '' },
+  { id: 'ok', kind: 'white', shape: 'round', x: 13.2, z: 10.0, r: 1.8, text: 'OK', label: 'SELECT' },
+  { id: 'back', kind: 'dark', shape: 'round', x: 8.6, z: 12.6, r: 1.8, text: 'BACK', label: 'HOME' },
+  { id: 'play', kind: 'dark', shape: 'pill', x: -3.0, z: 17.4, w: 3.4, d: 1.2, label: 'PLAY', dot: true },
+  { id: 'music', kind: 'dark', shape: 'pill', x: 3.0, z: 17.4, w: 3.4, d: 1.2, label: 'MUSIC', dot: true },
 ];
 const isRound = (k) => k.kind === 'plus' || k.shape === 'round';
 const ICONS = {
@@ -267,14 +269,14 @@ function drawPlate() {
     g.save(); g.fillStyle = b.well; g.beginPath(); g.roundRect(px, py, w * PX, d * PX, r * PX); g.fill();
     g.clip(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 16; g.shadowOffsetY = 6; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke(); g.restore();
   };
-  well(0, LCD_Z, LCD_W + 1, LCD_D + 1, 0.7);
+  well(LCD_X, LCD_Z, LCD_W + 1, LCD_D + 1, 0.7);
   for (const k of KEYS) isRound(k) ? well(k.x, k.z, k.r * 2 + 0.7, k.r * 2 + 0.7, k.r + 0.35) : well(k.x, k.z, k.w + 0.6, k.d + 0.6, k.shape === 'pill' ? (k.d + 0.6) / 2 : 0.6);
   // slot: a well with a black slit
   well(SLOT.x, SLOT.z, SLOT.w + 1.6, 2.2, 0.6);
   { const [px, py] = P(SLOT.x - SLOT.w / 2, SLOT.z - 0.28); g.fillStyle = '#030304'; g.beginPath(); g.roundRect(px, py, SLOT.w * PX, 0.56 * PX, 0.28 * PX); g.fill(); }
   // logo and printed labels
   g.fillStyle = b.logo; g.font = 'italic 500 46px "Cormorant Garamond"'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.letterSpacing = '0px';
-  g.fillText('utopia.lab', ...P(-17.6, -13.4));
+  g.fillText('utopia.lab', ...P(-16.4, -18.4));
   g.fillStyle = b.ink; g.font = '600 15px Cinzel'; g.letterSpacing = '4px'; g.textAlign = 'center';
   for (const k of KEYS) {
     if (!k.label) continue;
@@ -329,72 +331,84 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA' };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW' };
+  const L = 28, R = W - 28, MW = R - L;
+  const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
+    let line = '';
+    for (const w of String(str).split(' ')) {
+      if (line && g.measureText(line + ' ' + w).width > max) { g.fillText(line, x, y); y += lh; line = w; } else line = line ? line + ' ' + w : w;
+    }
+    if (line) { g.fillText(line, x, y); y += lh; }
+    return y;
+  };
   const right = [];
   if (job && S.view !== 'analyzing') right.push('reading ' + pc + '%');
-  right.push(slotted ? slotted.song.title + (slotted.song.meta.includes('BPM') ? ' · ' + slotted.song.meta : '') : 'no tape');
-  if (S.playing && S.view !== 'preview') right.push('▶ ' + S.playing.song.title);
   if (S.musicOn) right.push('♪');
-  g.font = '38px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', 28, 44);
-  g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), W - 28, 44);
-  g.fillStyle = '#25242f'; g.fillRect(28, 56, W - 56, 2);
-  g.textAlign = 'left';
+  g.font = '40px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', L, 48);
+  g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), R, 48); g.textAlign = 'left';
+  const tape = slotted ? slotted.song.title + (slotted.song.meta.includes('BPM') ? ' · ' + slotted.song.meta : '') : 'no tape';
+  g.font = '32px VT323'; g.fillStyle = dim;
+  g.fillText(S.playing && S.view !== 'preview' ? '▶ ' + S.playing.song.title : tape, L, 88);
+  g.fillStyle = '#25242f'; g.fillRect(L, 104, MW, 2);
   if (S.view === 'preview' && S.playing) {
     const t = S.playing.song, fmt = (x) => isFinite(x) ? Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0') : '-:--';
-    g.font = '54px VT323'; g.fillStyle = hi; g.fillText('▶ ' + t.title, 28, 112);
-    g.textAlign = 'right'; g.font = '38px VT323'; g.fillStyle = dim; g.fillText(fmt(player.currentTime) + ' / ' + fmt(player.duration), W - 28, 112); g.textAlign = 'left';
+    g.font = '56px VT323'; g.fillStyle = hi; const y = wrap('▶ ' + t.title, L, 170, 56);
+    g.font = '40px VT323'; g.fillStyle = dim; g.fillText(fmt(player.currentTime) + ' / ' + fmt(player.duration), L, y + 4);
     if (analyser) analyser.getByteFrequencyData(levels);
-    const cols = 40, cw = (W - 56) / cols;
+    const cols = 20, cw = MW / cols, rows = 14;
     for (let c = 0; c < cols; c++) {
-      const v = levels[Math.floor(c * levels.length / cols)] / 255, h = Math.max(1, Math.round(v * 10));
-      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(28 + c * cw, 380 - r * 24 - 18, cw - 5, 18); }
+      const v = levels[Math.floor(c * levels.length / cols)] / 255, h = Math.max(1, Math.round(v * rows));
+      for (let r = 0; r < rows; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(L + c * cw, 690 - r * 26 - 20, cw - 6, 20); }
     }
-    g.font = '30px VT323'; g.fillStyle = dim; g.fillText('PLAY stops · drag the tape onto the device to load it', 28, H - 24);
+    g.font = '30px VT323'; g.fillStyle = dim; g.fillText('PLAY stops', L, H - 62); g.fillText('drag the tape onto the device to load it', L, H - 26);
   } else if (S.view === 'home') {
-    MENU.forEach(([name, desc], i) => {
-      const y = 108 + i * 48, on = i === S.cursor;
-      g.font = '44px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, 28, y);
-      g.font = '38px VT323'; g.fillStyle = dim; g.fillText(desc, 320, y);
+    MENU.forEach(([name], i) => {
+      const y = 172 + i * 60, on = i === S.cursor;
+      g.font = '50px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
     });
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 150, MW, 2);
+    g.font = '38px VT323'; g.fillStyle = dim; wrap(MENU[S.cursor][1], L, H - 100, 40);
   } else if (S.view === 'command') {
     const opts = S.opts[S.cmd];
     OPTIONS[S.cmd].forEach((o, i) => {
-      const y = 116 + i * 52, on = i === S.optCursor;
-      g.font = '44px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + o.label + (o.run ? '  ›' : ''), 28, y);
-      if (!o.run) { g.textAlign = 'right'; g.fillStyle = opts[o.k] ? acc : dim; g.fillText(opts[o.k] ? 'ON' : 'OFF', 860, y); g.textAlign = 'left'; }
+      const y = 180 + i * 64, on = i === S.optCursor;
+      g.font = '46px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + o.label + (o.run ? '  ›' : ''), L, y);
+      if (!o.run) { g.textAlign = 'right'; g.fillStyle = opts[o.k] ? acc : dim; g.fillText(opts[o.k] ? 'ON' : 'OFF', R, y); g.textAlign = 'left'; }
     });
-    g.font = '32px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', 28, H - 24);
+    g.font = '32px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 26);
   } else if (S.view === 'analyzing' && job) {
     const stepIx = Math.min(STEPS.length - 1, Math.floor(job.t / TICKS_PER_STEP)), step = STEPS[stepIx];
-    const f = reduceMotion.matches ? 3 : S.beat;
-    for (let c = 0; c < 20; c++) {
+    const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
+    for (let c = 0; c < cols; c++) {
       const h = clamp(Math.round(5 + 3 * Math.sin(f * 0.55 + c * 0.8) + 1.8 * Math.sin(f * 0.21 + c * 2.3)), 1, 10);
-      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(28 + c * 18, 270 - r * 18 - 14, 14, 14); }
+      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(L + c * cw, 316 - r * 18 - 14, cw - 6, 14); }
     }
     const song = tapes.find((t) => t.song.id === job.id)?.song;
-    g.font = '54px VT323'; g.fillStyle = hi; g.fillText(song ? song.title : '', 420, 112);
-    g.font = '38px VT323'; g.fillStyle = acc; g.fillText(step.lines[Math.floor(job.t / 5) % step.lines.length], 420, 156);
-    g.fillStyle = '#23222d'; g.beginPath(); g.roundRect(420, 178, W - 448, 12, 6); g.fill();
-    g.fillStyle = S.accent; g.beginPath(); g.roundRect(420, 178, Math.max(12, (W - 448) * pct), 12, 6); g.fill();
-    g.font = '32px VT323'; g.fillStyle = dim; g.fillText(pc + '% · about ' + Math.max(1, Math.round(13 * (1 - pct))) + ' min left', 420, 232);
-    let x = 28;
+    g.font = '54px VT323'; g.fillStyle = hi; let y = wrap(song ? song.title : '', L, 376, 52);
+    g.font = '38px VT323'; g.fillStyle = acc; y = wrap(step.lines[Math.floor(job.t / 5) % step.lines.length], L, y, 38);
+    g.fillStyle = '#23222d'; g.beginPath(); g.roundRect(L, y, MW, 12, 6); g.fill();
+    g.fillStyle = S.accent; g.beginPath(); g.roundRect(L, y, Math.max(12, MW * pct), 12, 6); g.fill();
+    g.font = '32px VT323'; g.fillStyle = dim; g.fillText(pc + '% · about ' + Math.max(1, Math.round(13 * (1 - pct))) + ' min left', L, y + 52);
+    let x = L, cy = y + 78;
     g.font = '28px VT323';
     STEPS.forEach((st, i) => {
       const w = g.measureText(st.name).width + 22, done = i < stepIx, now = i === stepIx;
-      g.beginPath(); g.roundRect(x, 310, w, 34, 6);
+      if (x + w > R) { x = L; cy += 44; }
+      g.beginPath(); g.roundRect(x, cy, w, 34, 6);
       if (done) { g.fillStyle = S.accent; g.fill(); g.fillStyle = '#120a26'; }
       else { g.strokeStyle = now && (S.beat % 4 < 2 || reduceMotion.matches) ? S.accent : '#3a3850'; g.lineWidth = 2; g.stroke(); g.fillStyle = now ? hi : dim; }
-      g.fillText(st.name, x + 11, 336); x += w + 10;
+      g.fillText(st.name, x + 11, cy + 26); x += w + 10;
     });
-    g.font = '20px Menlo, monospace'; g.fillStyle = dim; g.fillText('$ utopia analyze "' + (song ? song.title : '') + '"   ›  ' + step.cmd, 28, H - 24);
+    g.font = '18px Menlo, monospace'; g.fillStyle = dim;
+    g.fillText('$ utopia analyze "' + (song ? song.title : '') + '"', L, H - 50); g.fillText('› ' + step.cmd, L, H - 24);
   } else {
     let p = S.panel || { title: '', text: '', cmd: '', hint: '' };
     if (S.view === 'done') { const d = tapes.find((t) => t.song.id === S.doneId)?.song; p = { title: (d ? d.title : '') + ' is ready', text: S.opts.analyze.notify ? 'Your Mac pinged you.' : '', cmd: '', hint: 'OK slots it in' }; }
     if (S.view === 'analyzing' && !job) p = { title: 'Nothing analysing', text: 'Press + or drop a song on the window.', cmd: '', hint: '' };
-    g.font = '64px VT323'; g.fillStyle = hi; g.fillText(p.title, 28, 160);
-    g.font = '42px VT323'; g.fillStyle = text; g.fillText(p.text, 28, 222);
-    g.font = '24px Menlo, monospace'; g.fillStyle = acc; g.fillText(p.cmd, 28, 276);
-    g.font = '34px VT323'; g.fillStyle = dim; g.fillText(p.hint, 28, 350);
+    g.font = '62px VT323'; g.fillStyle = hi; let y = wrap(p.title, L, 200, 60);
+    g.font = '42px VT323'; g.fillStyle = text; y = wrap(p.text, L, y + 16, 44);
+    g.font = '22px Menlo, monospace'; g.fillStyle = acc; wrap(p.cmd, L, y + 20, 30);
+    g.font = '34px VT323'; g.fillStyle = dim; g.fillText(p.hint, L, H - 26);
   }
   if (S.dancer) {
     const st = SPRITES.seq[clamp(S.beat - S.dancer.start, 0, SPRITES.seq.length - 1)];
@@ -642,7 +656,7 @@ let danceTimer = 0;
 function later() {
   clearTimeout(danceTimer);
   const r = { often: [8, 25], normal: [40, 240] }[S.eggs]; if (!r) return;
-  danceTimer = setTimeout(() => { S.dancer = { start: S.beat, x: 640 + Math.random() * 560 }; }, (r[0] + Math.random() * (r[1] - r[0])) * 1000);
+  danceTimer = setTimeout(() => { S.dancer = { start: S.beat, x: 40 + Math.random() * 560 }; }, (r[0] + Math.random() * (r[1] - r[0])) * 1000);
 }
 
 // ---------------------------------------------------------------- pointer: keys, tapes, swinging
@@ -788,7 +802,7 @@ const seed = [
   [{ id: 3, title: 'late night idea', meta: 'ready to open', status: 'ready' }, 'stack'],
   [{ id: 4, title: 'type beat (ref)', meta: 'ready to open', status: 'ready' }, 'desk'],
 ];
-for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-9, 23, 0.35) : stackPose(0, song.id));
+for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-24, 25, 0.35) : stackPose(0, song.id));
 restack();
 for (const a of anims) { a.dur = 0.001; }
 refresh(); later();

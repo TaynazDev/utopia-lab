@@ -13,7 +13,7 @@ Then open http://localhost:8791. It works offline, because three.js and the font
 
 ## Try
 
-- The layout works like a Game Boy: the slot on top, the four command keys under it, the screen, then ▲▼ on the left, **+** in the middle, OK and BACK on the right, and PLAY and MUSIC below.
+- The device stands tall like a Game Boy: a portrait screen on the left, and the slot on the right with the four command keys stacked under it. Below them are ▲▼ on the left, **+** in the middle, OK and BACK on the right, and PLAY and MUSIC at the bottom.
 - Press the keys. They squash like rubber. White keys light up with an LED strip around their base, and PLAY and MUSIC have a small LED next to them.
 - Drag a tape: it swings from where you grabbed it. Drop it on the device to slot it in, near the pile to put it back, or anywhere on the desk to leave it there. Tapes dropped on each other pile up, and a throw never lands on the device.
 - Click a tape to pick it (it gets an outline), then press **PLAY** to hear it. Click it again to load it, or to eject it if it's in the slot.
