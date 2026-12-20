@@ -14,7 +14,7 @@ const RO = { x: 14.2, z: -4.5, w: 7.8, d: 4.0 }, RO_PX = [468, 240];
 const JOG = { x: 14.2, z: 0.95, r: 2.5, turn: 4 }; // one turn moves the cut by 4 of its own lengths
 const FADER = { x0: -12.6, x1: 4.6, z: 5.2 };
 const WIN = 0.2, LANE = [12, 52], WAVE = [76, 338], FRAME = [64, 360]; // the window's share of the screen; rows of the screen, in pixels
-const AWAY = 46, NEAR = 2.4, BREAK = 2.6; // where it waits, off the desk; where the magnets take over; how far a pull breaks them
+const AWAY = 46, NEAR = 2.4, BREAK = 2.6, CATCH = 1.6; // where it waits, off the desk; where the magnets take over; how far a pull breaks them; how close a held one gets caught
 const SOURCES = [['808', '808'], ['synths', 'SYNTHS'], ['full', 'FULL']];
 const PRESET = { 808: '808', synths: 'synth', full: 'hit' }; // what the preset is called (sampling.SOURCES)
 const OFF = new THREE.Color('#141417');
@@ -70,8 +70,10 @@ export function createSampler(ctx) {
   const linkLed = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false }));
   linkLed.position.set(4.4, TOP + 0.06, -5.9); sp.add(linkLed);
   // the seam: a line of light runs along it when the magnets catch
-  const seam = new THREE.Mesh(new THREE.BoxGeometry(SP.W - 3, 0.05, 0.12), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false, transparent: true }));
-  seam.position.set(0, TOP + 0.02, -SP.D / 2 - 0.01); sp.add(seam);
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(SP.W - 3, 0.1, 0.3), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false }));
+  seam.position.set(0, TOP + 0.03, -SP.D / 2 - 0.01); sp.add(seam);
+  const seamGlow = new THREE.Mesh(new THREE.PlaneGeometry(SP.W + 2, 3.6), new THREE.MeshBasicMaterial({ map: ctx.halo, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  seamGlow.rotation.x = -Math.PI / 2; seamGlow.position.set(0, TOP + 0.12, -SP.D / 2); seamGlow.renderOrder = 2; sp.add(seamGlow);
 
   // ---- the screens: the song in the middle, the numbers top right
   const scr = canvasTex(...SCR_PX), ro = canvasTex(...RO_PX);
@@ -257,9 +259,9 @@ export function createSampler(ctx) {
     if (st.phase === 'in' || st.phase === 'back') { // slid in by hand, slowing down as it gets close
       const u = clamp01(st.t / (reduce ? 0.12 : st.phase === 'in' ? 0.6 : 0.25)), e = easeOut(u);
       st.off = st.from + (NEAR - st.from) * e; st.x = st.fromX * (1 - e);
-      if (u >= 1) { st.phase = 'pull'; st.t = 0; }
+      if (u >= 1) { st.phase = 'pull'; st.t = 0; st.from = st.off; st.fromX = st.x; }
     } else if (st.phase === 'pull') { // then the magnets take it, faster and faster
-      const u = clamp01(st.t / (reduce ? 0.02 : 0.085)); st.off = NEAR * (1 - u * u);
+      const u = clamp01(st.t / (reduce ? 0.02 : 0.085)); st.off = st.from * (1 - u * u); st.x = st.fromX * (1 - u * u);
       if (u >= 1) snap();
     } else if (st.phase === 'on') { // a little squash into the device, and back
       if (reduce) { st.off = 0; st.v = 0; } else spring(st, 'off', 0, 1400, 30, dt, -0.05);
@@ -275,7 +277,8 @@ export function createSampler(ctx) {
 
     const accent = new THREE.Color(ctx.accent()), glow = S.glow;
     st.pulse += dt; // the seam lights up from the middle out, then fades
-    const pu = st.pulse; seam.visible = pu < 1.2; seam.scale.x = Math.max(0.001, smooth(pu / 0.18)); seam.material.color.copy(accent).multiplyScalar(14 * glow * Math.exp(-pu * 3.2));
+    const pu = st.pulse, lvl = Math.exp(-pu * 1.6); seam.visible = seamGlow.visible = pu < 2.6; seam.scale.x = seamGlow.scale.x = Math.max(0.001, smooth(pu / 0.18));
+    seam.material.color.copy(accent).multiplyScalar(22 * glow * lvl); seamGlow.material.color.copy(accent).multiplyScalar(0.8 * glow * lvl);
     linkLed.material.color.copy(st.phase === 'on' || st.phase === 'grab' ? accent.clone().multiplyScalar(10 * glow) : OFF);
     frameMat.color.copy(st.buffer ? accent.clone().multiplyScalar((st.playing ? 5.5 : 3.2) * glow) : OFF);
     deskGlow.material.color.copy(accent); deskGlow.material.opacity = S.underglow ? 0.22 : 0;
@@ -384,7 +387,13 @@ export function createSampler(ctx) {
       if (st.phase === 'grab') { // the magnets hold on, until you pull hard enough
         st.off = Math.max(0, pull) * 0.16; st.x = 0;
         if (pull > BREAK) { st.phase = 'free'; ctx.unsnap(); }
-      } else if (st.phase === 'free') { st.off = Math.max(0.3, d.off + pull); st.x = d.sx + side; }
+      } else if (st.phase === 'free') {
+        st.off = Math.max(0.3, d.off + pull); st.x = d.sx + side;
+        if (st.off < CATCH && Math.abs(st.x) < 3) { // brought back close while still held: the magnets take it
+          st.phase = 'pull'; st.t = 0; st.from = st.off; st.fromX = st.x;
+          Object.assign(d, { z: v3.z, x: v3.x, off: 0, sx: 0 }); // keep holding: pulling again has to break the magnets again
+        }
+      } else if (st.phase === 'on') st.phase = 'grab';
     }
     return true;
   }
