@@ -18,6 +18,7 @@ Then open http://localhost:8791. It works offline, because three.js and the font
 - While a song is being analysed, the readouts roll and then lock in one by one, and a ring around **+** fills up.
 - Press the keys. They squash like rubber. White keys light up with an LED strip around their base, and PLAY and MUSIC have a small LED next to them.
 - Drag a tape: it swings from where you grabbed it. Drop it on the device to slot it in, near the pile to put it back, or anywhere on the desk to leave it there. Tapes dropped on each other pile up, and a throw never lands on the device.
+- The eject key spits the tape out, and it lands somewhere random on the desk. **TIDY** puts every desk tape back on the pile, one at a time.
 - Click a tape to pick it (it gets an outline), then press **PLAY** to hear it. Click it again to load it, or to eject it if it's in the slot.
 - Throw or drop a tape into the mesh basket to delete it. A popup asks first, and **Keep it** puts it back on the pile.
 - Press **+**, or drop a song file on the window, to start a fake analysis that takes 24 seconds.

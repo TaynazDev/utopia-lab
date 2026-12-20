@@ -45,6 +45,11 @@ const BODIES = {
   light: { albedo: '#d3d4d7', side: '#c9cacd', rough: 0.55, metal: 0.05, ink: '#3c3d42', well: '#b2b3b8', logo: '#1e1e22', engrave: '#9c9da2' },
   silver: { albedo: '#cfd2d5', side: '#c6c9cc', rough: 0.34, metal: 1.0, ink: '#2f3135', well: '#9fa2a7', logo: '#1c1d20', engrave: '#8c8f94', brushed: true },
   'space grey': { albedo: '#606267', side: '#5a5c61', rough: 0.45, metal: 0.9, ink: '#dcdde0', well: '#3c3e42', logo: '#f2f2f4', engrave: '#45474b', grain: true },
+  midnight: { albedo: '#2a2346', side: '#251f3f', rough: 0.58, metal: 0.12, ink: '#b9b0dc', well: '#18142b', logo: '#efeaff', engrave: '#4a4170' },
+  cherry: { albedo: '#a3262c', side: '#981f26', rough: 0.5, metal: 0.08, ink: '#ffd9d6', well: '#6d1419', logo: '#fff2ef', engrave: '#c4474c' },
+  sage: { albedo: '#8fa68e', side: '#879e86', rough: 0.6, metal: 0.04, ink: '#27322a', well: '#6c8270', logo: '#1d261f', engrave: '#a9bda8' },
+  cream: { albedo: '#e8dfcc', side: '#ded4bf', rough: 0.6, metal: 0.03, ink: '#4a4135', well: '#c9bea6', logo: '#2b251c', engrave: '#b8ad95' },
+  cobalt: { albedo: '#2546a8', side: '#203f9b', rough: 0.4, metal: 0.55, ink: '#d6e0ff', well: '#162c6e', logo: '#f1f4ff', engrave: '#4b68c4', grain: true },
 };
 
 // ---------------------------------------------------------------- helpers
@@ -194,6 +199,7 @@ deskGlow.rotation.x = -Math.PI / 2; deskGlow.position.set(dev.position.x, 0.04, 
 // ---------------------------------------------------------------- keys
 const KEYS = [
   { id: 'eject', kind: 'dark', x: 2.0, z: -13.4, w: 2.4, d: 1.6, icon: 'eject', label: '' },
+  { id: 'tidy', kind: 'dark', x: -3.6, z: -13.4, w: 4.2, d: 1.5, text: 'TIDY', label: '' },
   // the four commands, stacked under the slot
   { id: 'analyze', kind: 'white', x: 9.6, z: -10.0, w: 10.4, d: 2.1, icon: 'analyze', label: 'ANALYZE' },
   { id: 'recipe', kind: 'white', x: 9.6, z: -6.5, w: 10.4, d: 2.1, icon: 'recipe', label: 'RECIPE' },
@@ -563,8 +569,20 @@ function loadTape(t) {
 }
 function ejectTape() {
   const t = tapes.find((o) => o.place === 'slot'); if (!t) return;
-  sound.key(); t.place = 'stack';
-  animate(t, slotPose(TH + 1.5), 0.2, 0, easeOut, () => restack());
+  sound.key(); t.place = 'held'; // in the air until it lands
+  if (S.playing === t) stopPlay();
+  let spot;
+  for (let i = 0; i < 30; i++) { // anywhere on the desk, but not the pile, the basket or the device
+    spot = clearSpot(-40 + Math.random() * 74, -12 + Math.random() * 38);
+    if (!(spot.x < -20 && spot.z < 6) && spot.x > -42 && spot.x < 36 && spot.z > -14 && spot.z < 27) break;
+  }
+  const pop = slotPose(TH + 3.5);
+  animate(t, pop, 0.1, 0, easeOut, () => {
+    const pose = deskPose(spot.x, spot.z, Math.random() * Math.PI * 2);
+    pose.p.y = deskHeight(t, spot.x, spot.z);
+    const dist = Math.hypot(spot.x - t.mesh.position.x, spot.z - t.mesh.position.z);
+    animate(t, pose, 0.35 + dist * 0.012, 6 + dist * 0.12, (x) => x, () => { t.place = 'desk'; thud(0.35); });
+  });
   drawLCD();
 }
 function tidy() {
@@ -677,6 +695,7 @@ function press(id) {
   } else if (id === 'back') { s.view = 'home'; s.cmd = null; }
   else if (id === 'plus') { startNew(newName()); return; }
   else if (id === 'eject') { ejectTape(); return; }
+  else if (id === 'tidy') { tidy(); return; }
   else if (id === 'music') s.musicOn = !s.musicOn;
   else if (id === 'art') { s.art = !s.art; if (s.art) { s.view = 'home'; s.cmd = null; } }
   else if (id === 'ask') {
@@ -853,7 +872,7 @@ chips(document.getElementById('eggs'), ['often', 'normal', 'off'], () => S.eggs,
 const sw = document.getElementById('swatches');
 function swatches() {
   sw.innerHTML = '';
-  for (const c of ['#6a3cff', '#8b5cff', '#c86bfa']) { const b = document.createElement('button'); b.className = 'sw' + (S.accent === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Light colour ' + c); b.onclick = () => { S.accent = c; outlineMat.color.set(c); swatches(); refresh(); tapes.forEach(paintTape); }; sw.appendChild(b); }
+  for (const c of ['#8b5cff', '#6a3cff', '#c86bfa', '#ff4fa3', '#ff3b3b', '#ff8a1f', '#ffd23f', '#3ddc84', '#22d3ee', '#3b82ff', '#f4f1ff']) { const b = document.createElement('button'); b.className = 'sw' + (S.accent === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', 'Light colour ' + c); b.onclick = () => { S.accent = c; outlineMat.color.set(c); swatches(); refresh(); tapes.forEach(paintTape); }; sw.appendChild(b); }
 }
 swatches();
 const gl = document.getElementById('glow'); gl.value = S.glow;
