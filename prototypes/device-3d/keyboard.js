@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { PARTS, SPEEDS, sounding, barOf, barLen, firstNote, noteName, usesFlats, midiFile } from './notes.js';
 
 export const KB = { W: 54, D: 24 };
+const PL = { w: KB.W - 2.6, d: KB.D - 2.6 }, PX = 40; // the printed plate, and its pixels per unit
 const NK = 37, BED_X0 = -11.5, BED_W = 36, WW = BED_W / 22, KZ0 = -1.6, WD = 10.6, BD = 6.4, BW = WW * 0.56;
 const SCR = { x: BED_X0 + BED_W / 2, z: -6.5, w: BED_W, d: 6.2 }, RO = { x: -19.8, z: -6.6, w: 12, d: 5.4 };
 const BLACK = new Set([1, 3, 6, 8, 10]);
@@ -37,11 +38,11 @@ export function createKeyboard(ctx) {
   const pick = [];
 
   // ---- the body: same material as the device, so it keeps its finish
-  const plate = canvasTex(KB.W * 40, KB.D * 40);
+  const plate = canvasTex(PL.w * PX, PL.d * PX); // one pixel grid with the plate, so the prints sit under their parts
   const plateMat = new THREE.MeshPhysicalMaterial({ map: plate.tex, clearcoat: 0.2, clearcoatRoughness: 0.6, transparent: true });
   const body = new THREE.Mesh(new RoundedBoxGeometry(KB.W, DH, KB.D, 6, 1.4), ctx.bodyMat);
   body.position.y = FOOT + DH / 2; body.castShadow = body.receiveShadow = true; kb.add(body);
-  const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(KB.W - 2.6, KB.D - 2.6), plateMat);
+  const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(PL.w, PL.d), plateMat);
   plateMesh.rotation.x = -Math.PI / 2; plateMesh.position.y = TOP + 0.002; plateMesh.receiveShadow = true; kb.add(plateMesh);
   const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
   for (const [x, z] of [[-24.5, -9.5], [24.5, -9.5], [-24.5, 9.5], [24.5, 9.5]]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, FOOT, 24), footMat); f.position.set(x, FOOT / 2, z); kb.add(f); }
@@ -83,7 +84,7 @@ export function createKeyboard(ctx) {
     { id: '808', x: -24.2, z: -0.4, w: 3.6, d: 2.2, text: '808', white: true }, { id: 'chords', x: -19.8, z: -0.4, w: 3.6, d: 2.2, text: 'CHORDS', white: true },
     { id: 'melody', x: -15.4, z: -0.4, w: 3.6, d: 2.2, text: 'MELODY', white: true },
     { id: 'play', x: -24.2, z: 3.4, w: 3.6, d: 2.2, text: 'PLAY', white: true }, { id: 'solo', x: -19.8, z: 3.4, w: 3.6, d: 2.2, text: 'SOLO' },
-    { id: 'midi', x: -15.4, z: 3.4, w: 3.6, d: 2.2, text: 'MIDI' }, { id: 'back', x: -16.2, z: 8.6, r: 1.5, text: 'BACK' },
+    { id: 'midi', x: -15.4, z: 3.4, w: 3.6, d: 2.2, text: 'MIDI' }, { id: 'back', x: -16.2, z: 7.9, r: 1.5, text: 'BACK' },
   ];
   for (const c of CTL) {
     const round = !!c.r, W = round ? c.r * 2 : c.w, D = round ? c.r * 2 : c.d, t = canvasTex(Math.round(W * 64), Math.round(D * 64)), g = t.g;
@@ -101,19 +102,19 @@ export function createKeyboard(ctx) {
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
   }
   // the speed knob, with an LED for each speed
-  const KNOB = { x: -23.2, z: 8.6, r: 1.7 };
+  const KNOB = { x: -23.2, z: 7.9, r: 1.5 };
   const knob = new THREE.Group(); knob.position.set(KNOB.x, TOP, KNOB.z); kb.add(knob);
   const knobMesh = new THREE.Mesh(new THREE.CylinderGeometry(KNOB.r, KNOB.r * 1.06, 1.3, 48), new THREE.MeshPhysicalMaterial({ color: '#232428', roughness: 0.5, metalness: 0.3, clearcoat: 0.4 }));
   knobMesh.position.y = 0.65; knobMesh.castShadow = true; knobMesh.userData.kb = { type: 'knob' }; knob.add(knobMesh); pick.push(knobMesh);
   const notch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, KNOB.r * 0.8), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
   notch.position.set(0, 1.32, -KNOB.r * 0.5); knob.add(notch);
   const SPEED_A = [150, 90, 30].map((a) => (a * Math.PI) / 180);
-  const speedLeds = SPEED_A.map((a) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false })); l.position.set(KNOB.x + Math.cos(a) * 2.5, TOP + 0.08, KNOB.z - Math.sin(a) * 2.5); kb.add(l); return l; });
+  const speedLeds = SPEED_A.map((a) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: OFF, toneMapped: false })); l.position.set(KNOB.x + Math.cos(a) * (KNOB.r + 0.75), TOP + 0.08, KNOB.z - Math.sin(a) * (KNOB.r + 0.75)); kb.add(l); return l; });
 
   // ---- the printed top plate
   function drawPlate() {
-    const b = ctx.body(), g = plate.g, W = plate.c.width, H = plate.c.height, PX = 40;
-    const P = (x, z) => [(x + (KB.W - 2.6) / 2) * PX, (z + (KB.D - 2.6) / 2) * PX];
+    const b = ctx.body(), g = plate.g, W = plate.c.width, H = plate.c.height;
+    const P = (x, z) => [(x + PL.w / 2) * PX, (z + PL.d / 2) * PX];
     g.fillStyle = b.albedo; g.fillRect(0, 0, W, H);
     if (b.brushed) for (let y = 0; y < H; y++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${(Math.random() * 0.07).toFixed(3)})`; g.fillRect(0, y, W, 1); }
     if (b.grain) for (let i = 0; i < W * H / 25; i++) { g.fillStyle = `rgba(255,255,255,${(Math.random() * 0.05).toFixed(3)})`; g.fillRect(Math.random() * W, Math.random() * H, 1.4, 1.4); }
@@ -128,9 +129,9 @@ export function createKeyboard(ctx) {
     well(KNOB.x, KNOB.z, KNOB.r * 2 + 0.8, KNOB.r * 2 + 0.8, KNOB.r + 0.4);
     g.fillStyle = b.logo; g.font = 'italic 500 46px "Cormorant Garamond"'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.letterSpacing = '0px';
     g.textAlign = 'right'; g.fillText('utopia.lab', ...P(25.4, 10.0)); // on the front lip, under the keys
-    g.fillStyle = b.ink; g.font = '600 15px Cinzel'; g.letterSpacing = '4px'; g.textAlign = 'center';
-    g.fillText('SPEED', ...P(KNOB.x, KNOB.z + KNOB.r + 1.1)); g.fillText('EXPORT', ...P(-15.4, 3.4 + 1.1 + 0.85));
-    ['½', '¾', '1×'].forEach((s, i) => { const a = SPEED_A[i]; g.fillText(s, ...P(KNOB.x + Math.cos(a) * 3.4, KNOB.z - Math.sin(a) * 3.4)); });
+    g.fillStyle = b.ink; g.font = '600 17px Cinzel'; g.letterSpacing = '4px'; g.textAlign = 'center';
+    g.fillText('SPEED', ...P(KNOB.x, KNOB.z + KNOB.r + 0.95)); g.fillText('EXPORT', ...P(-15.4, 3.4 + 1.1 + 0.85));
+    ['½', '¾', '1×'].forEach((s, i) => { const a = SPEED_A[i]; g.fillText(s, ...P(KNOB.x + Math.cos(a) * (KNOB.r + 1.45), KNOB.z - Math.sin(a) * (KNOB.r + 1.45))); });
     plate.tex.needsUpdate = true;
     for (const k of keys) if (!k.black) { k.mats[0].color.set(b.albedo); k.mats[0].metalness = b.metal * 0.8; k.mats[0].roughness = Math.max(0.32, b.rough); }
   }
