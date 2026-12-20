@@ -257,7 +257,7 @@ function canvasTex(w, h, srgb = true) {
 // ---------------------------------------------------------------- sound (placeholder until real samples arrive)
 let ac = null, noiseBuf = null;
 function audio() {
-  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const n = ac.sampleRate * 0.3 | 0; noiseBuf = ac.createBuffer(1, n, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); setTimeout(loadFiles); const n = ac.sampleRate * 0.3 | 0; noiseBuf = ac.createBuffer(1, n, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
   if (ac.state === 'suspended') ac.resume();
   return ac;
 }
@@ -278,12 +278,21 @@ function thud(level, delay = 0, low = false) {
   c.connect(cf).connect(cg).connect(a.destination); c.start(t); c.stop(t + 0.03);
 }
 let verb = null;
-function reverb() { // a big room, made once: two seconds and a half of fading noise, a little darker at the top
+// your own recordings, if they're there: audio/snap.wav and audio/unsnap.wav (audio/ stays out of git)
+const files = {};
+function playFile(name) {
+  const b = files[name]; if (!b) return false;
+  const a = audio(), src = a.createBufferSource(); src.buffer = b; src.connect(a.destination); src.start(); return true;
+}
+function loadFiles() {
+  for (const name of ['snap', 'unsnap']) fetch('audio/' + name + '.wav').then((r) => (r.ok ? r.arrayBuffer() : null)).then((raw) => raw && audio().decodeAudioData(raw)).then((b) => { if (b) files[name] = b; }).catch(() => {});
+}
+function reverb() { // a small room, made once: half a second of fading noise, a little darker at the top
   if (verb) return verb;
-  const a = audio(), sr = a.sampleRate, len = Math.floor(sr * 2.6), ir = a.createBuffer(2, len, sr);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.4) * Math.min(1, i / (sr * 0.01)); }
+  const a = audio(), sr = a.sampleRate, len = Math.floor(sr * 0.5), ir = a.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4) * Math.min(1, i / (sr * 0.004)); }
   const conv = a.createConvolver(), tone = a.createBiquadFilter(), wet = a.createGain();
-  conv.buffer = ir; tone.type = 'lowpass'; tone.frequency.value = 6000; wet.gain.value = 2.8;
+  conv.buffer = ir; tone.type = 'lowpass'; tone.frequency.value = 7000; wet.gain.value = 0.6;
   conv.connect(tone).connect(wet).connect(a.destination);
   return (verb = conv);
 }
@@ -297,15 +306,15 @@ function burst(type, freq, level, len, delay = 0, send = 0, q = null) { // a sho
 const sound = {
   key: () => thud(0.45), big: () => thud(0.9, 0, true),
   load: () => { thud(0.7); thud(1, 0.085, true); },
-  snap: () => { // magnets catching, all noise and no tone: a click, a snap, a thunk, and a big room after it
-    if (!S.sounds) return;
-    burst('highpass', 5200, 1.1, 0.005, 0, 0.9); // the click of the two edges meeting
-    burst('bandpass', 2700, 1.6, 0.02, 0.002, 1.0, 1.1); // the snap
-    burst('bandpass', 900, 1.4, 0.035, 0.004, 0.8, 1.6); // the plastic around it
-    burst('lowpass', 320, 3.2, 0.07, 0.005, 0.7, 2.5); // the thunk: the bodies knocking together
-    burst('bandpass', 140, 3.4, 0.09, 0.006, 0.6, 3); // and their weight
+  snap: () => { // magnets catching: a tight, dry click-clack with a short thunk under it. A recording in audio/snap.wav wins.
+    if (!S.sounds || playFile('snap')) return;
+    burst('highpass', 6000, 1.2, 0.003, 0, 0.3); // the edges meeting
+    burst('bandpass', 3200, 1.7, 0.012, 0.001, 0.35, 1.3); // the snap
+    burst('lowpass', 380, 3.0, 0.04, 0.002, 0.25, 2.2); // the thunk
+    burst('bandpass', 2200, 0.9, 0.008, 0.024, 0.3, 1.5); // the magnet seating a moment later: the clack
+    burst('lowpass', 260, 1.6, 0.03, 0.025, 0.2, 2);
   },
-  unsnap: () => { if (!S.sounds) return; burst('highpass', 3000, 0.6, 0.008, 0, 0.7); burst('bandpass', 1100, 0.5, 0.05, 0.01, 0.6); burst('lowpass', 300, 1.2, 0.05, 0.012, 0.5, 2); },
+  unsnap: () => { if (!S.sounds || playFile('unsnap')) return; burst('highpass', 3000, 0.7, 0.006, 0, 0.25); burst('bandpass', 1400, 0.6, 0.03, 0.008, 0.2); burst('lowpass', 320, 1.2, 0.035, 0.01, 0.15, 2); },
   tick: () => { if (S.sounds) burst('highpass', 4200, 0.1, 0.004); },
 };
 
