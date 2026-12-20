@@ -22,6 +22,8 @@ html, body { margin: 0; height: 100%; background: #141317; overflow: hidden; }
 .panel h2:first-child { margin-top: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
 .panel button.chip { border: 1px solid #3d3b47; background: #24232a; color: #d9d6e6; border-radius: 8px; padding: 6px 9px; cursor: pointer; font: inherit; }
+.panel label.glow { display: flex; align-items: center; gap: 10px; color: #d9d6e6; width: 100%; }
+.panel label.glow input { flex: 1; accent-color: #8b5cff; }
 .panel button.chip.on { border-color: #8b5cff; color: #fff; }
 .sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .sw.on { border-color: #fff; }
@@ -52,6 +54,7 @@ html, body { margin: 0; height: 100%; background: #141317; overflow: hidden; }
   <div class="row" id="swatches"></div>
   <h2>Keys</h2>
   <div class="row"><button class="chip" id="glowDark">Dark keys glow</button><button class="chip" id="underglow">Under-glow</button></div>
+  <div class="row"><label class="glow">Glow <input type="range" id="glow" min="0.3" max="1.8" step="0.05" aria-label="Glow strength"></label></div>
   <h2>Easter eggs</h2>
   <div class="row" id="eggs"></div>
   <p class="hint">Click a tape to pick it, then PLAY to hear it. Click it again, or drag it onto the device, to load it. Throw it in the basket to delete it.</p>
