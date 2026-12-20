@@ -156,8 +156,8 @@ const frontMesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 1), new THREE.MeshPh
 frontMesh.position.set(0, FOOT + DH / 2, DD / 2 + 0.01); dev.add(frontMesh);
 
 // LCD: an unlit canvas behind a faint glass
-const LCD_W = 12.6, LCD_D = 14, LCD_X = -11.5, LCD_Z = -4.2;
-const lcd = canvasTex(756, 840);
+const LCD_W = 17, LCD_D = 17, LCD_X = -9.3, LCD_Z = -3.4;
+const lcd = canvasTex(840, 840);
 const lcdMesh = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshBasicMaterial({ map: lcd.tex, toneMapped: false }));
 lcdMesh.rotation.x = -Math.PI / 2; lcdMesh.position.set(LCD_X, TOP + 0.01, LCD_Z); dev.add(lcdMesh);
 const glass = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.07, clearcoat: 1 }));
@@ -166,11 +166,11 @@ glass.rotation.x = -Math.PI / 2; glass.position.set(LCD_X, TOP + 0.05, LCD_Z); d
 const led = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 12), new THREE.MeshBasicMaterial({ toneMapped: false }));
 led.position.set(17.4, TOP + 0.1, -13.4); dev.add(led);
 
-const SLOT = { x: 10.2, z: -13.4, w: 11 };
+const SLOT = { x: 9.6, z: -13.4, w: 11 };
 
 // the readout column from the mockup: BPM, KEY, LUFS on their own little screen
-const RO = { x: -0.4, z: -5.6, w: 6.4, d: 10.4 };
-const ro = canvasTex(384, 624);
+const RO = { x: 14.4, z: 10.2, w: 6.4, d: 9.0 };
+const ro = canvasTex(384, 540);
 const roMesh = new THREE.Mesh(new THREE.PlaneGeometry(RO.w, RO.d), new THREE.MeshBasicMaterial({ map: ro.tex, toneMapped: false }));
 roMesh.rotation.x = -Math.PI / 2; roMesh.position.set(RO.x, TOP + 0.01, RO.z); dev.add(roMesh);
 // the progress ring around +, lit as an analysis runs
@@ -193,23 +193,24 @@ deskGlow.rotation.x = -Math.PI / 2; deskGlow.position.set(dev.position.x, 0.04, 
 
 // ---------------------------------------------------------------- keys
 const KEYS = [
-  { id: 'eject', kind: 'dark', x: 2.4, z: -13.4, w: 2.4, d: 1.6, icon: 'eject', label: '' },
+  { id: 'eject', kind: 'dark', x: 2.0, z: -13.4, w: 2.4, d: 1.6, icon: 'eject', label: '' },
   // the four commands, stacked under the slot
-  { id: 'analyze', kind: 'white', x: 10.2, z: -10.0, w: 9.4, d: 2.1, icon: 'analyze', label: 'ANALYZE' },
-  { id: 'recipe', kind: 'white', x: 10.2, z: -6.5, w: 9.4, d: 2.1, icon: 'recipe', label: 'RECIPE' },
-  { id: 'reaper', kind: 'white', x: 10.2, z: -3.0, w: 9.4, d: 2.1, icon: 'reaper', label: 'REAPER' },
-  { id: 'fl', kind: 'white', x: 10.2, z: 0.5, w: 9.4, d: 2.1, icon: 'fl', label: 'FL STUDIO' },
-  // between the screen and the commands: art mode and Ask Claude, under the readouts
-  { id: 'art', kind: 'white', x: -2.4, z: 2.3, w: 3.0, d: 1.7, text: 'ART', label: '' },
-  { id: 'ask', kind: 'white', x: 1.6, z: 2.3, w: 3.0, d: 1.7, text: 'ASK', label: 'CLAUDE' },
-  // the Game Boy cluster under the screen
-  { id: 'up', kind: 'dark', x: -13.4, z: 7.4, w: 2.6, d: 2.3, icon: 'up', label: 'UP', lx: -16.6, lz: 7.4 },
-  { id: 'down', kind: 'dark', x: -13.4, z: 10.6, w: 2.6, d: 2.3, icon: 'down', label: 'DOWN', lx: -16.6, lz: 10.6 },
+  { id: 'analyze', kind: 'white', x: 9.6, z: -10.0, w: 10.4, d: 2.1, icon: 'analyze', label: 'ANALYZE' },
+  { id: 'recipe', kind: 'white', x: 9.6, z: -6.5, w: 10.4, d: 2.1, icon: 'recipe', label: 'RECIPE' },
+  { id: 'reaper', kind: 'white', x: 9.6, z: -3.0, w: 10.4, d: 2.1, icon: 'reaper', label: 'REAPER' },
+  { id: 'fl', kind: 'white', x: 9.6, z: 0.5, w: 10.4, d: 2.1, icon: 'fl', label: 'FL STUDIO' },
+  // bottom left: the arrows, with BACK and OK beside them like B and A
+  { id: 'up', kind: 'dark', x: -15.2, z: 7.6, w: 2.6, d: 2.3, icon: 'up', label: '' },
+  { id: 'down', kind: 'dark', x: -15.2, z: 10.8, w: 2.6, d: 2.3, icon: 'down', label: '' },
+  { id: 'back', kind: 'dark', shape: 'round', x: -10.8, z: 10.4, r: 1.65, text: 'BACK', label: 'HOME' },
+  { id: 'ok', kind: 'white', shape: 'round', x: -6.6, z: 8.0, r: 1.65, text: 'OK', label: 'SELECT' },
+  // bottom middle
   { id: 'plus', kind: 'plus', x: 0, z: 8.6, r: 2.5, label: '' },
-  { id: 'ok', kind: 'white', shape: 'round', x: 14.4, z: 7.8, r: 1.65, text: 'OK', label: 'SELECT' },
-  { id: 'back', kind: 'dark', shape: 'round', x: 9.9, z: 10.2, r: 1.65, text: 'BACK', label: 'HOME' },
   { id: 'play', kind: 'dark', shape: 'pill', x: -2.7, z: 13.7, w: 3.2, d: 1.1, label: 'PLAY', dot: true },
   { id: 'music', kind: 'dark', shape: 'pill', x: 2.7, z: 13.7, w: 3.2, d: 1.1, label: 'MUSIC', dot: true },
+  // bottom right, beside the readouts
+  { id: 'art', kind: 'white', x: 7.6, z: 7.4, w: 3.0, d: 1.7, text: 'ART', label: '' },
+  { id: 'ask', kind: 'white', x: 7.6, z: 10.6, w: 3.0, d: 1.7, text: 'ASK', label: 'CLAUDE' },
 ];
 const isRound = (k) => k.kind === 'plus' || k.shape === 'round';
 const ICONS = {
@@ -361,10 +362,10 @@ function drawReadouts() {
     ['LUFS', live && step < 7 ? '-' + spin(14) + '.' + spin(10) : song?.lufs || '--', live && step < 7],
   ];
   rows.forEach(([name, val, rolling], i) => {
-    const y = i * (H / 3);
+    const y = i * (H / 3), rh = H / 3;
     if (i) { g.fillStyle = '#25242f'; g.fillRect(24, y, W - 48, 2); }
-    g.font = '40px VT323'; g.fillStyle = '#8a86a3'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(name, 26, y + 56);
-    g.font = '108px VT323'; g.fillStyle = rolling ? '#5d5a72' : val === '--' ? '#3a3850' : acc; g.textAlign = 'right'; g.fillText(val, W - 26, y + 178);
+    g.font = '40px VT323'; g.fillStyle = '#8a86a3'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(name, 26, y + rh * 0.3);
+    g.font = '100px VT323'; g.fillStyle = rolling ? '#5d5a72' : val === '--' ? '#3a3850' : acc; g.textAlign = 'right'; g.fillText(val, W - 26, y + rh * 0.88);
   });
   g.textAlign = 'left'; ro.tex.needsUpdate = true;
   setRing(job ? Math.min(1, job.t / (STEPS.length * TICKS_PER_STEP)) : 0);
@@ -405,12 +406,12 @@ function drawLCD() {
   const right = [];
   if (job && S.view !== 'analyzing') right.push('reading ' + pc + '%');
   if (S.musicOn) right.push('♪');
-  g.font = '40px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', L, 48);
+  g.font = '50px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', L, 52);
   g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), R, 48); g.textAlign = 'left';
   const tape = slotted ? slotted.song.title + (slotted.song.meta.includes('BPM') ? ' · ' + slotted.song.meta : '') : 'no tape';
-  g.font = '32px VT323'; g.fillStyle = dim;
-  g.fillText(S.playing && S.view !== 'preview' ? '▶ ' + S.playing.song.title : tape, L, 88);
-  g.fillStyle = '#25242f'; g.fillRect(L, 104, MW, 2);
+  g.font = '40px VT323'; g.fillStyle = dim;
+  g.fillText(S.playing && S.view !== 'preview' ? '▶ ' + S.playing.song.title : tape, L, 96);
+  g.fillStyle = '#25242f'; g.fillRect(L, 114, MW, 2);
   if (S.art && S.view === 'home') {
     drawArt(g, W, H, 104);
   } else if (S.view === 'preview' && S.playing) {
@@ -426,19 +427,19 @@ function drawLCD() {
     g.font = '30px VT323'; g.fillStyle = dim; g.fillText('PLAY stops', L, H - 62); g.fillText('drag the tape onto the device to load it', L, H - 26);
   } else if (S.view === 'home') {
     MENU.forEach(([name], i) => {
-      const y = 160 + i * 50, on = i === S.cursor;
-      g.font = '44px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
+      const y = 176 + i * 54, on = i === S.cursor;
+      g.font = '56px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
     });
-    g.fillStyle = '#25242f'; g.fillRect(L, H - 150, MW, 2);
-    g.font = '38px VT323'; g.fillStyle = dim; wrap(MENU[S.cursor][1], L, H - 100, 40);
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
+    g.font = '46px VT323'; g.fillStyle = dim; wrap(MENU[S.cursor][1], L, H - 60, 44);
   } else if (S.view === 'command') {
     const opts = S.opts[S.cmd];
     OPTIONS[S.cmd].forEach((o, i) => {
-      const y = 180 + i * 64, on = i === S.optCursor;
-      g.font = '46px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + o.label + (o.run ? '  ›' : ''), L, y);
+      const y = 196 + i * 72, on = i === S.optCursor;
+      g.font = '56px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + o.label + (o.run ? '  ›' : ''), L, y);
       if (!o.run) { g.textAlign = 'right'; g.fillStyle = opts[o.k] ? acc : dim; g.fillText(opts[o.k] ? 'ON' : 'OFF', R, y); g.textAlign = 'left'; }
     });
-    g.font = '32px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 26);
+    g.font = '40px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 26);
   } else if (S.view === 'analyzing' && job) {
     const stepIx = Math.min(STEPS.length - 1, Math.floor(job.t / TICKS_PER_STEP)), step = STEPS[stepIx];
     const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
@@ -726,7 +727,7 @@ let danceTimer = 0;
 function later() {
   clearTimeout(danceTimer);
   const r = { often: [8, 25], normal: [40, 240] }[S.eggs]; if (!r) return;
-  danceTimer = setTimeout(() => { S.dancer = { start: S.beat, x: 40 + Math.random() * 540 }; }, (r[0] + Math.random() * (r[1] - r[0])) * 1000);
+  danceTimer = setTimeout(() => { S.dancer = { start: S.beat, x: 40 + Math.random() * 620 }; }, (r[0] + Math.random() * (r[1] - r[0])) * 1000);
 }
 
 // ---------------------------------------------------------------- pointer: keys, tapes, swinging
