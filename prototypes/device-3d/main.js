@@ -14,7 +14,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const S = {
   accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true,
   musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, setCursor: 0, panel: null, doneId: null,
-  opts: { analyze: { gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
+  opts: { analyze: { genre: null, sub: null, styles: [], model: 'htdemucs', passes: 4, stems: true, fresh: false, gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
   job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
 };
 const MENU = [
@@ -49,11 +49,99 @@ const OPT_ROWS = [
   { k: 'sounds', label: 'sounds', help: 'the thunks and clicks' },
 ];
 const OPTIONS = {
-  analyze: [{ k: 'pick', label: 'pick a track', run: true }, { k: 'gpu', label: 'use the Mac’s GPU' }, { k: 'notify', label: 'ping me when done' }],
+  analyze: [
+    { k: 'pick', label: 'pick a track', run: true }, { k: 'genre', label: 'genre', link: true }, { k: 'sub', label: 'sub-genre', link: true },
+    { k: 'styles', label: 'styles', link: true }, { k: 'model', label: 'stem model', cycle: ['htdemucs', 'htdemucs_ft', 'bs-roformer-sw'] },
+    { k: 'passes', label: 'passes', cycle: [1, 2, 4, 6, 8] }, { k: 'stems', label: 'split stems' }, { k: 'fresh', label: 'split again' },
+    { k: 'gpu', label: 'use the Mac’s GPU' }, { k: 'notify', label: 'ping me when done' },
+  ],
   recipe: [{ k: 'run', label: 'make the recipe', run: true }, { k: 'steps', label: 'one step at a time' }],
   reaper: [{ k: 'run', label: 'build the REAPER project', run: true }, { k: 'open', label: 'open REAPER when done' }, { k: 'vital', label: 'Vital on the tracks' }],
   fl: [{ k: 'run', label: 'make the FL Studio folder', run: true }, { k: 'open', label: 'open the folder when done' }],
 };
+// the CLI's genres (utopia genres); its names match after dropping case, spaces and punctuation
+const GENRES = [
+  { name: 'Hip-hop/Rap', flag: 'hiphop', subs: [['Trap', '130–170'], ['Drill', '135–150'], ['Rage', '140–170'], ['Phonk', '120–160'], ['Boom bap', '80–100'], ['Lo-fi', '60–95'], ['Jersey club', '130–150']] },
+  { name: 'Electronic', flag: 'electronic', subs: [['House', '115–130'], ['Techno', '120–150'], ['Dubstep', '135–150'], ['Drum & bass', '160–185'], ['UK garage', '125–140']] },
+];
+const STYLES = ['distorted', 'dark', 'melodic', 'bouncy', 'atmospheric', 'lo-fi', 'hard'];
+const plain = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+function analyzeFlags() {
+  const o = S.opts.analyze, f = [], G = GENRES.find((x) => x.name === o.genre);
+  if (G) f.push('--genre ' + G.flag);
+  if (o.sub) f.push('--sub-genre ' + plain(o.sub));
+  if (o.styles.length) f.push('--style ' + o.styles.join(','));
+  if (o.model !== 'htdemucs') f.push('--model ' + o.model);
+  if (o.passes !== 4) f.push('--passes ' + o.passes);
+  if (!o.stems) f.push('--no-stems');
+  if (o.fresh) f.push('--fresh');
+  if (!o.gpu) f.push('--device cpu');
+  return f.join(' ');
+}
+function cmdValue(o) {
+  const v = S.opts[S.cmd], a = S.opts.analyze;
+  if (o.run) return '›';
+  if (o.k === 'genre') return (a.genre || 'none') + ' ›';
+  if (o.k === 'sub') return (a.sub || 'any') + ' ›';
+  if (o.k === 'styles') return (a.styles.length ? a.styles[0] + (a.styles.length > 1 ? ' +' + (a.styles.length - 1) : '') : 'none') + ' ›';
+  if (o.cycle) return String(v[o.k]);
+  return v[o.k] ? 'ON' : 'OFF';
+}
+function cmdLine() {
+  if (S.cmd === 'analyze') return '$ utopia analyze song.mp3 ' + analyzeFlags();
+  const t = tapes.find((o) => o.place === 'slot');
+  return '$ utopia ' + S.cmd + ' "' + (t ? t.song.title : 'TRACK') + '"' + (S.opts[S.cmd].open ? ' --open' : '');
+}
+
+// ---------------------------------------------------------------- on-screen lists: library, genre, sub-genre, styles
+function listBack() { const from = S.list?.from; S.list = null; if (from === 'analyze') { S.view = 'command'; S.cmd = 'analyze'; } else { S.view = 'home'; S.cmd = null; } }
+function openGenres(from) {
+  const o = S.opts.analyze, ix = GENRES.findIndex((G) => G.name === o.genre);
+  S.view = 'list'; S.list = {
+    title: 'GENRE', from, cursor: ix < 0 ? GENRES.length : ix, hint: 'the genre tunes the analysis',
+    rows: () => [...GENRES.map((G) => ({ label: G.name, chosen: G.name === o.genre })), { label: 'none', chosen: !o.genre }],
+    ok: (i) => { const G = GENRES[i], name = G ? G.name : null; if (name !== o.genre) { o.genre = name; o.sub = null; } if (G) openSubs(from); else listBack(); },
+  };
+}
+function openSubs(from) {
+  const o = S.opts.analyze, G = GENRES.find((x) => x.name === o.genre);
+  if (!G) return openGenres(from);
+  const ix = G.subs.findIndex((x) => x[0] === o.sub);
+  S.view = 'list'; S.list = {
+    title: G.name.toUpperCase(), from, cursor: ix < 0 ? G.subs.length : ix, hint: 'the BPM it usually sits at',
+    rows: () => [...G.subs.map(([n, bpm]) => ({ label: n, right: bpm + ' BPM', chosen: n === o.sub })), { label: 'any', chosen: !o.sub }],
+    ok: (i) => { o.sub = G.subs[i] ? G.subs[i][0] : null; openStyles(from); },
+  };
+}
+function openStyles(from) {
+  const o = S.opts.analyze;
+  S.view = 'list'; S.list = {
+    title: 'STYLES', from, cursor: 0, hint: 'pick as many as fit',
+    rows: () => [...STYLES.map((n) => ({ label: n, right: o.styles.includes(n) ? 'ON' : 'OFF', off: !o.styles.includes(n) })), { label: 'done', right: '›' }],
+    ok: (i) => { const n = STYLES[i]; if (!n) return listBack(); o.styles = o.styles.includes(n) ? o.styles.filter((x) => x !== n) : STYLES.filter((x) => x === n || o.styles.includes(x)); },
+  };
+}
+function quietSelect(t) { S.selected = t || null; for (const o of tapes) o.outline.visible = o === t; }
+function shortMeta(s) {
+  if (s.status !== 'ready') return metaOf(s).replace('waiting its turn', 'waiting');
+  const bpm = (s.meta.match(/(\d+) BPM/) || [])[1]; return bpm ? bpm + ' BPM' : '';
+}
+function openLibrary() {
+  const all = () => tapes.filter((t) => t.place !== 'bin').sort((a, b) => a.song.id - b.song.id);
+  S.view = 'list'; S.list = {
+    title: 'LIBRARY', from: 'home', cursor: Math.max(0, all().findIndex((t) => t.place === 'slot')), hint: 'OK loads it · PLAY hears it', empty: 'no tapes yet · press +',
+    rows: () => all().map((t) => ({ label: t.song.title, right: t.place === 'slot' ? 'in slot' : shortMeta(t.song), tint: TINTS[(t.song.id - 1) % 4], chosen: t.place === 'slot', tape: t })),
+    move: (r) => quietSelect(r?.tape),
+    ok: (i, r) => {
+      const t = r.tape;
+      if (t.song.status === 'ready') { if (t.place !== 'slot') loadTape(t); listBack(); }
+      else if (S.job && S.job.id === t.song.id) { S.list = null; S.view = 'analyzing'; }
+      else { S.list = null; S.view = 'panel'; S.panel = { title: t.song.title, text: 'Waiting its turn: it starts when the one before it is done.', cmd: '', hint: 'BACK home' }; }
+    },
+  };
+  S.list.move(S.list.rows()[S.list.cursor]);
+}
+
 const STEPS = [
   { name: 'STEMS', cmd: 'stems · demucs htdemucs_ft, 4 stems', lines: ['pulling the drums out of the mix…', 'asking the vocals to step aside…', 'separating the 808 from its friends…'] },
   { name: 'TEMPO', cmd: 'tempo · beat grid, bar one, key', lines: ['counting to four, very carefully…', 'tapping a foot under the desk…'] },
@@ -395,9 +483,9 @@ function paintKeys() {
   led.material.color.copy(bright); ringMat.color.copy(bright);
   glowMat.color.copy(S.underglow ? bright : offLed); deskGlow.material.color.copy(accent); deskGlow.material.opacity = S.underglow ? 0.3 : 0; if (deskGlow.material.map !== haloTex) { deskGlow.material.map = haloTex; deskGlow.material.needsUpdate = true; }
   const lit = {
-    analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing', recipe: S.cmd === 'recipe' && S.view !== 'home',
+    analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: S.cmd === 'recipe' && S.view !== 'home',
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: S.view === 'done' || S.view === 'command' || S.view === 'options', music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
+    ok: S.view === 'done' || S.view === 'command' || S.view === 'options' || S.view === 'list', music: S.musicOn, play: !!S.playing, art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -470,7 +558,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS' };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -479,6 +567,32 @@ function drawLCD() {
     }
     if (line) { g.fillText(line, x, y); y += lh; }
     return y;
+  };
+  const fitText = (str, max) => { str = String(str); if (g.measureText(str).width <= max) return str; while (str && g.measureText(str + '…').width > max) str = str.slice(0, -1); return str + '…'; };
+  // a scrolling list: ▸ on the chosen row, values on the right, a tape glyph for library rows
+  const drawRows = (rows, cursor, y0, lh, size, vis) => {
+    const n = rows.length, start = clamp(cursor - Math.floor(vis / 2), 0, Math.max(0, n - vis));
+    g.font = size + 'px VT323';
+    for (let j = 0; j < Math.min(vis, n); j++) {
+      const i = start + j, r = rows[i], y = y0 + j * lh, on = i === cursor;
+      g.fillStyle = hi; if (on) g.fillText('▸', L, y);
+      let x = L + size * 0.85;
+      if (r.tint) {
+        const h = size * 0.5, w = h * 1.55, ty = y - h - size * 0.08;
+        g.fillStyle = '#1d1d21'; g.beginPath(); g.roundRect(x, ty, w, h, 4); g.fill();
+        g.fillStyle = r.tint; g.fillRect(x + 3, ty + 3, w - 6, h * 0.42);
+        g.fillStyle = '#d6d0c2'; for (const cx of [0.33, 0.67]) { g.beginPath(); g.arc(x + w * cx, ty + h * 0.72, h * 0.13, 0, 7); g.fill(); }
+        x += w + 14;
+      }
+      let rw = 0;
+      if (r.right) { g.textAlign = 'right'; g.fillStyle = r.off ? dim : on ? hi : acc; g.fillText(r.right, R - 8, y); rw = g.measureText(r.right).width + 24; g.textAlign = 'left'; }
+      g.fillStyle = on ? hi : r.chosen ? acc : text; g.fillText(fitText(r.label, R - 8 - rw - x), x, y);
+    }
+    if (n > vis) { // scrollbar
+      const top = y0 - lh * 0.75, th = vis * lh;
+      g.fillStyle = '#1c1b25'; g.fillRect(W - 14, top, 4, th);
+      g.fillStyle = dim; g.fillRect(W - 14, top + th * start / n, 4, th * vis / n);
+    }
   };
   const right = [];
   if (job && S.view !== 'analyzing') right.push('reading ' + pc + '%');
@@ -532,13 +646,16 @@ function drawLCD() {
     g.font = '22px Menlo, monospace'; g.fillStyle = acc;
     g.fillText(row.k === 'light' || row.k === 'tone' ? '$ utopia accent ' + (CLI_ACCENTS[S.accent] || S.accent) : '', L, H - 24);
   } else if (S.view === 'command') {
-    const opts = S.opts[S.cmd];
-    OPTIONS[S.cmd].forEach((o, i) => {
-      const y = 196 + i * 72, on = i === S.optCursor;
-      g.font = '56px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + o.label + (o.run ? '  ›' : ''), L, y);
-      if (!o.run) { g.textAlign = 'right'; g.fillStyle = opts[o.k] ? acc : dim; g.fillText(opts[o.k] ? 'ON' : 'OFF', R, y); g.textAlign = 'left'; }
-    });
-    g.font = '40px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 26);
+    drawRows(OPTIONS[S.cmd].map((o) => { const v = cmdValue(o); return { label: o.label, right: v, off: v === 'OFF' }; }), S.optCursor, 182, 58, 50, 8);
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
+    g.font = '21px Menlo, monospace'; g.fillStyle = acc; wrap(cmdLine(), L, H - 132, 28);
+    g.font = '34px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 22);
+  } else if (S.view === 'list' && S.list) {
+    const rows = S.list.rows(); S.list.cursor = clamp(S.list.cursor, 0, Math.max(0, rows.length - 1));
+    if (rows.length) drawRows(rows, S.list.cursor, 180, 62, 52, 9);
+    else { g.font = '46px VT323'; g.fillStyle = dim; g.fillText(S.list.empty || '', L, 200); }
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
+    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(S.list.hint || '', L, H - 60);
   } else if (S.view === 'analyzing' && job) {
     const stepIx = Math.min(STEPS.length - 1, Math.floor(job.t / TICKS_PER_STEP)), step = STEPS[stepIx];
     const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
@@ -563,7 +680,7 @@ function drawLCD() {
       g.fillText(st.name, x + 11, cy + 26); x += w + 10;
     });
     g.font = '18px Menlo, monospace'; g.fillStyle = dim;
-    g.fillText('$ utopia analyze "' + (song ? song.title : '') + '"', L, H - 50); g.fillText('› ' + step.cmd, L, H - 24);
+    g.fillText(fitText('$ utopia analyze "' + (song ? song.title : '') + '" ' + (song?.flags || ''), MW), L, H - 50); g.fillText('› ' + step.cmd, L, H - 24);
   } else {
     let p = S.panel || { title: '', text: '', cmd: '', hint: '' };
     if (S.view === 'done') { const d = tapes.find((t) => t.song.id === S.doneId)?.song; p = { title: (d ? d.title : '') + ' is ready', text: S.opts.analyze.notify ? 'Your Mac pinged you.' : '', cmd: '', hint: 'OK slots it in' }; }
@@ -768,7 +885,7 @@ function playToggle() {
 // ---------------------------------------------------------------- app logic, same as the 2D prototype
 function startNew(name, url = null) {
   const id = S.nextId++;
-  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing', url };
+  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing', url, flags: analyzeFlags() };
   const t = makeTape(song, 'stack', { p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) });
   restack();
   if (!S.job) { S.job = { id, t: 0 }; S.view = 'analyzing'; }
@@ -786,7 +903,8 @@ function press(id) {
     if (s.view === 'home') s.cursor = (s.cursor + d + MENU.length) % MENU.length;
     if (s.view === 'command') { const n = OPTIONS[s.cmd].length; s.optCursor = (s.optCursor + d + n) % n; }
     if (s.view === 'options') s.setCursor = (s.setCursor + d + OPT_ROWS.length) % OPT_ROWS.length;
-  } else if (id === 'back') { s.view = 'home'; s.cmd = null; }
+    if (s.view === 'list' && s.list) { const rows = s.list.rows(), n = rows.length; if (n) { s.list.cursor = (s.list.cursor + d + n) % n; s.list.move?.(rows[s.list.cursor]); } }
+  } else if (id === 'back') { if (s.view === 'list' && s.list) listBack(); else { s.view = 'home'; s.cmd = null; s.list = null; } }
   else if (id === 'plus') { startNew(newName()); return; }
   else if (id === 'eject') { ejectTape(); return; }
   else if (id === 'tidy') { tidy(); return; }
@@ -800,13 +918,21 @@ function press(id) {
   }
   else if (id === 'play') { playToggle(); return; }
   else if (id === 'ok') {
-    if (s.view === 'home' && MENU[s.cursor][0] === 'options') { s.view = 'options'; s.setCursor = 0; }
+    const item = s.view === 'home' ? MENU[s.cursor][0] : null;
+    if (item === 'options') { s.view = 'options'; s.setCursor = 0; }
+    else if (item === 'library') openLibrary();
+    else if (item === 'genres') openGenres('home');
+    else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
     else if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[0] === 'guide' ? 'Click a tape to pick it, PLAY to hear it. Click it again or drag it onto the device to load it. Throw it in the basket to delete it.' : m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
     else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
     else if (s.view === 'command') {
-      const row = OPTIONS[s.cmd][s.optCursor];
-      if (!row.run) s.opts[s.cmd][row.k] = !s.opts[s.cmd][row.k];
+      const row = OPTIONS[s.cmd][s.optCursor], v = s.opts[s.cmd];
+      if (row.k === 'genre') openGenres('analyze');
+      else if (row.k === 'sub') openSubs('analyze');
+      else if (row.k === 'styles') openStyles('analyze');
+      else if (row.cycle) v[row.k] = row.cycle[(row.cycle.indexOf(v[row.k]) + 1) % row.cycle.length];
+      else if (!row.run) v[row.k] = !v[row.k];
       else if (s.cmd === 'analyze') { startNew(newName()); return; }
       else {
         const t = tapes.find((o) => o.place === 'slot');
