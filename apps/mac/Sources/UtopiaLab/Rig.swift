@@ -38,17 +38,12 @@ enum Rig {
     }
 
     /// A box with rounded corners seen from above and a soft edge, lying flat and centred.
-    static func rounded(_ w: Float, _ h: Float, _ d: Float, radius: Float, chamfer: Float = 0.1, hole: (x: Float, z: Float, r: Float)? = nil) -> MeshResource {
+    static func rounded(_ w: Float, _ h: Float, _ d: Float, radius: Float, chamfer: Float = 0.1, openTop: Bool = false) -> MeshResource {
         let r = min(radius, w / 2 - 0.001, d / 2 - 0.001)
-        var path = Path(roundedRect: CGRect(x: -CGFloat(w) / 2, y: -CGFloat(d) / 2, width: CGFloat(w), height: CGFloat(d)), cornerRadius: CGFloat(max(0.01, r)))
-        if let hole {  // a round hole right through (the path's y is the shape's -z), drawn the other way round so it cuts
-            let cg = CGMutablePath(), c = CGPoint(x: CGFloat(hole.x), y: -CGFloat(hole.z)), hr = CGFloat(hole.r)
-            cg.addPath(path.cgPath)
-            cg.addArc(center: c, radius: hr, startAngle: 0, endAngle: .pi * 2, clockwise: true)
-            path = Path(cg)
-        }
+        let path = Path(roundedRect: CGRect(x: -CGFloat(w) / 2, y: -CGFloat(d) / 2, width: CGFloat(w), height: CGFloat(d)), cornerRadius: CGFloat(max(0.01, r)))
         var o = MeshResource.ShapeExtrusionOptions()
         let ch = min(chamfer, h / 3); o.extrusionMethod = .linear(depth: h - 2 * ch); o.chamferRadius = ch; o.boundaryResolution = .uniformSegmentsPerSpan(segmentCount: 8)
+        if openTop { o.materialAssignment = .init(front: 1, back: 1, extrusion: 0, frontChamfer: 0, backChamfer: 0) }   // the flat faces take material 1 (see-through): something else lies on top
         guard let mesh = try? MeshResource(extruding: path, extrusionOptions: o) else { return .generateBox(width: w, height: h, depth: d, cornerRadius: min(r, h / 2)) }
         var contents = mesh.contents
         let c = mesh.bounds.center, turn = simd_quatf(angle: -.pi / 2, axis: [1, 0, 0])

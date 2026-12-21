@@ -24,9 +24,8 @@ enum Layout {
     static var slots: Int { Int((cup.z - cup.r - 1.2 - (-tray.d / 2 + 1.4)) / 1.3) + 1 }
     static let cup = (x: Float(-26.5), z: Float(10.5), r: Float(3.0), h: Float(3.5))
     // the desk, in full screen (the room's space)
-    static let bin = (x: Float(-47), z: Float(9), r: Float(3.6), h: Float(6.5))
+    static let bin = (x: Float(-26), z: Float(13), r: Float(3.6), h: Float(6.5))
     static let stack = (x: Float(-27), z: Float(-6))
-    static let trayAway: SIMD3<Float> = [-7, 0, 0]   // where the tray floats in full screen, from its place on the device
     static let LIFT: Float = 8
 }
 
@@ -187,10 +186,10 @@ final class DeviceScene {
     private let cup = Entity(), can = ModelEntity(), basket = Entity()
 
     private func buildTray() {
-        let T = Layout.tray, C = Layout.cup, h = Layout.DH - 0.01, w = T.w, cx = T.x
+        let T = Layout.tray, h = Layout.DH - 0.01, w = T.w, cx = T.x
         // the tray: one block in the device's finish, tucked in under its side, with a slot per tape and a round
         // hole at the front the bin sits in, like a cupholder
-        trayBody.model = ModelComponent(mesh: Rig.rounded(w, h, T.d, radius: 1.0, chamfer: 0.12, hole: (C.x - cx, C.z - T.z, C.r + 0.03)), materials: [pbr("#2a2b2f", rough: 0.42, metal: 0.6)])
+        trayBody.model = ModelComponent(mesh: Rig.rounded(w, h, T.d, radius: 1.0, chamfer: 0.12, openTop: true), materials: [pbr("#2a2b2f", rough: 0.42, metal: 0.6), Self.unseen])
         trayBody.position = [cx, Layout.FOOT + h / 2, T.z]
         Rig.hittable(trayBody, "tray:body", w: w, h: h, d: T.d)
         tray.addChild(trayBody)
@@ -199,6 +198,9 @@ final class DeviceScene {
         tray.addChild(trayTop)
         dev.addChild(tray)
     }
+
+    /// A material that draws nothing: the tray body's top and bottom faces, so the cupholder hole looks right through.
+    static var unseen: UnlitMaterial { var u = UnlitMaterial(color: .clear); u.blending = .transparent(opacity: .init(floatLiteral: 0)); return u }
 
     private func buildBin() {
         // one bin, two looks: a solid can in the cupholder, and an open mesh bin on the desk. Both are 1 wide and
@@ -240,10 +242,10 @@ final class DeviceScene {
     private func applyMode() {
         let f = fullT
         desk.isEnabled = false
-        // full screen: the tray clicks off (a little hop) and floats away to the left, tapes and all
-        let off = smooth((f - 0.1) / 0.5)
-        tray.position = Layout.trayAway * off + [0, 1.2 * sin(.pi * off), 0]
-        tray.isEnabled = big == nil
+        // full screen: the tapes come out into a stack, then the empty tray slides into the device and is gone
+        let slide = smooth((f - 0.35) / 0.5)
+        tray.position = [slide * (Layout.tray.w + 1.5), 0, 0]
+        tray.isEnabled = slide < 0.999 && big == nil
         let bp = binPose(f)
         cup.position = bp.pos; cup.scale = [bp.r, bp.h, bp.r]
         can.components.set(OpacityComponent(opacity: 1 - bp.desk))
@@ -323,7 +325,7 @@ final class DeviceScene {
             lastBody = m.bodyName
             let b = BODY[m.bodyName] ?? BODY["graphite"]!
             bodyEntity.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
-            trayBody.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
+            trayBody.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal), Self.unseen]
             can.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
             // inside the cupholder: the body's colour, falling into shadow the deeper it goes
             var inside = pbr("#ffffff", rough: 0.8, metal: 0); inside.faceCulling = .none
@@ -454,8 +456,8 @@ final class DeviceScene {
 
     // ---------------------------------------------------------------- the camera
     private struct View3 { var look: SIMD3<Float>; var v: Float; var h: Float }
-    private let windowView = View3(look: [0.5, 0, -0.5], v: 44, h: 68)
-    private let deskView = View3(look: [-12, 0, 1], v: 54, h: 86)
+    private let windowView = View3(look: [0.5, 0, -0.5], v: 40, h: 58)
+    private let deskView = View3(look: [-5, 0, 2], v: 54, h: 74)
     private var shownCam: SIMD4<Float> = .zero
 
     func frame(aspect: Float) { self.aspect = aspect; shownCam = .zero; frameCamera() }
@@ -483,7 +485,7 @@ final class DeviceScene {
     private var tapeOrder: [String] = []
     private var lastSlot: String?
     var selected: String? { didSet { if oldValue != selected { for id in [oldValue, selected].compactMap({ $0 }) { paintTape(id) } } } }
-    private var home: Place { .rack }   // the tapes always stand in the tray: it carries them when it floats off
+    private var home: Place { full ? .stack : .rack }   // the tray in a window, a stack beside the device in full screen
 
     private func tapesFollow(_ m: AppModel) {
         let songs = Array(m.songs.prefix(Layout.slots)), ids = songs.map(\.id)
@@ -512,7 +514,7 @@ final class DeviceScene {
         }
         let slotted = m.slotted?.id
         if slotted != lastSlot {
-            if let was = lastSlot, tapes[was]?.place == .slot { tapes[was]?.place = home }
+            if let was = lastSlot, tapes[was]?.place == .slot { tapes[was]?.place = full ? .desk : home; if full { tapes[was]?.desk = randomDeskPose() } }
             if let now = slotted, tapes[now] != nil, tapes[now]?.place != .held { tapes[now]?.place = .slot }
             lastSlot = slotted; changed = true
         }
@@ -602,7 +604,7 @@ final class DeviceScene {
     /// The eject key: out of the slot, back into the tray (window) or somewhere on the desk (full screen).
     func ejected(_ id: String?) {
         guard let id, tapes[id]?.place == .slot else { return }
-        tapes[id]?.place = .rack
+        if full { tapes[id]?.place = .desk; tapes[id]?.desk = randomDeskPose() } else { tapes[id]?.place = .rack }
         lastSlot = nil
         relayout(stagger: false)
     }
@@ -786,7 +788,7 @@ final class DeviceScene {
             tapes[h.id]?.place = .slot; m.audio.tap(); m.slot(s); selected = h.id; ui?.say("\(s.title) is in"); lastSlot = s.id
             relayout(stagger: false); return
         }
-        if true { tapes[h.id]?.place = home; relayout(stagger: false); return }
+        if !full || (lift.x < -20 && lift.z < 6) { tapes[h.id]?.place = home; relayout(stagger: false); return }
         // left on the desk, where it was dropped
         let spot = clearSpot(floor.x, floor.z) ?? [floor.x, floor.z]
         let under = tapes.values.filter { $0.place == .desk && $0.e !== t.e && hypot($0.desk.translation.x - spot.x, $0.desk.translation.z - spot.y) < 7.5 }
@@ -818,6 +820,7 @@ struct DeviceView: View {
     @State private var size = CGSize(width: 1000, height: 660)
     @State private var origin = CGPoint.zero
     @State private var down = false
+    @State private var fullBG = false   // see-through in a window; full screen needs something behind it
 
     var body: some View {
         GeometryReader { geo in
@@ -842,11 +845,12 @@ struct DeviceView: View {
             .onAppear { origin = geo.frame(in: .global).origin }
             .onChange(of: geo.frame(in: .global).origin) { origin = geo.frame(in: .global).origin }
         }
+        .background(fullBG ? Color(nsColor: uiColor("#141317")) : .clear)
         .task {
             scene.onKey = { id in press(id) }
             ui.openBig = { [scene] id in scene.open(id) }
             ui.closeBig = { [scene] in scene.close() }
-            if NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { scene.setFull(true) }
+            if NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { scene.setFull(true); fullBG = true }
             if UserDefaults.standard.bool(forKey: "desk") { scene.setFull(true) }
             if let seq = UserDefaults.standard.string(forKey: "keys") {  // for checking: -keys down,down,ok presses keys at start
                 try? await Task.sleep(for: .seconds(2.5))
@@ -855,8 +859,8 @@ struct DeviceView: View {
                     switch bits[0] {
                     case "left": key(123)
                     case "right": key(124)
-                    case "full": scene.setFull(true)
-                    case "window": scene.setFull(false)
+                    case "full": scene.setFull(true); fullBG = true
+                    case "window": scene.setFull(false); fullBG = false
                     case "wait": try? await Task.sleep(for: .seconds(f.first ?? 1))
                     case "egg": scene.summonImp()
                     case "tap" where f.count == 2:  // tap@0.5@0.4: click there, as a fraction of the window
@@ -887,8 +891,10 @@ struct DeviceView: View {
             } as Any)
         }
         .onDisappear { for mo in monitors { NSEvent.removeMonitor(mo) }; monitors = [] }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in fullBG = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in scene.setFull(true) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in scene.setFull(false) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in fullBG = false }
         .dropDestination(for: URL.self) { urls, _ in if let u = urls.first { ui.add(u) }; return true }
         .onChange(of: m.screen) { if m.screen == .home && ui.view != .home { ui.view = .home; ui.list = nil; ui.page = nil } }
     }
