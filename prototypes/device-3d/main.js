@@ -308,7 +308,7 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const easeIn = (t) => t * t * t;
 // ---------------------------------------------------------------- options: the light colour, stepping values, saving
 const toneOf = () => S.tones[LIGHTS[S.light].name] || 0;
-let impColour = null; // the imp's colour, while he's on the device
+let impColour = null, impBodyWas = null; // the imp's colours, while he's on the device, and the body he swapped out
 function accentNow() {
   if (impColour) return impColour;
   const L = LIGHTS[S.light], t = toneOf();
@@ -327,7 +327,7 @@ function optValue(row) {
 }
 function optStep(row, dir) { // one click of the dial, or OK (dir 0 = OK)
   const cycle = (list, v) => list[(list.indexOf(v) + (dir || 1) + list.length) % list.length];
-  if (row.k === 'body') { S.body = cycle(Object.keys(BODIES), S.body); drawPlate(); }
+  if (row.k === 'body') { S.body = cycle(Object.keys(BODIES), S.body); impBodyWas = null; drawPlate(); } // your pick beats the imp's
   else if (row.k === 'light') S.light = (S.light + (dir || 1) + LIGHTS.length) % LIGHTS.length;
   else if (row.k === 'tone') { const n = LIGHTS[S.light].name; S.tones[n] = dir ? clamp(Math.round((toneOf() + dir * row.step) * 10) / 10, -1, 1) : 0; }
   else if (row.k === 'glow') S.glow = dir ? clamp(Math.round((S.glow + dir * row.step) * 10) / 10, 0.3, 1.8) : 1;
@@ -337,7 +337,7 @@ function optStep(row, dir) { // one click of the dial, or OK (dir 0 = OK)
 }
 const optFrac = (row) => row.k === 'tone' ? (toneOf() + 1) / 2 : row.k === 'glow' ? (S.glow - 0.3) / 1.5 : null;
 const SAVED = ['body', 'light', 'tones', 'glow', 'glowDark', 'underglow', 'eggs', 'sounds', 'saveDir', 'askSave'];
-function saveOpts() { try { localStorage.setItem('utopia-device', JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, S[k]])))); } catch {} }
+function saveOpts() { try { const o = Object.fromEntries(SAVED.map((k) => [k, S[k]])); if (impBodyWas) o.body = impBodyWas; localStorage.setItem('utopia-device', JSON.stringify(o)); } catch {} } // never the imp's body
 function loadOpts() {
   try {
     const o = JSON.parse(localStorage.getItem('utopia-device') || '{}');
@@ -1273,7 +1273,13 @@ const rcp = createRebuild({
 const imp = createImp({
   dev, TOP, DW, DD, S, audio, reduce: () => reduceMotion.matches,
   busy: () => !!(S.keys || S.mixer || S.overview || S.mixview || S.sounds3d || S.rebuild || S.sampler),
-  colour: (c) => { impColour = c; applyAccent(); refresh(); },
+  colour: (c) => { // his trick repaints the whole device: the light and the body; null puts yours back
+    impColour = c;
+    if (c) { if (!impBodyWas) impBodyWas = S.body; const others = Object.keys(BODIES).filter((b) => b !== S.body && b !== impBodyWas); S.body = others[Math.floor(Math.random() * others.length)]; }
+    else if (impBodyWas) { S.body = impBodyWas; impBodyWas = null; }
+    drawPlate(); applyAccent(); refresh();
+  },
+  scene, inBin: (p) => inBin(p) && p.y < BIN.h + 2, poof: () => { burst('bandpass', 900, 0.8, 0.05, 0, 0.4, 0.8); burst('lowpass', 300, 0.9, 0.12, 0.01, 0.3); },
   music: () => { S.musicOn = !S.musicOn; refresh(); },
   cursor: () => { if (S.view === 'home') { S.cursor = Math.floor(Math.random() * MENU.length); refresh(); } },
   hop: () => thud(0.18),
