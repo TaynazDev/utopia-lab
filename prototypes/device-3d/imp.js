@@ -48,6 +48,35 @@ export function createImp(ctx) {
     m = { mode: 'fall', x: rand(-EDGE, EDGE), y: TOP + 26, z: FRONT, vx: 0, vy: 0, vz: 0, dir: Math.random() < 0.5 ? -1 : 1, th: 0, om: 0, frame: 0, ft: 0 };
     root.visible = true; act = performance.now() + rand(2200, 3800);
   }
+  // the bin: drop him in (or throw him in) and he goes poof in a puff of smoke
+  const smokeTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  let puffs = [];
+  function poof(at) {
+    ctx.poof();
+    for (let i = 0; i < 22; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: new THREE.Color().setHSL(0.72, 0.08, 0.72 + Math.random() * 0.2), transparent: true, depthWrite: false, opacity: 0 }));
+      const a = Math.random() * Math.PI * 2, out = 2 + Math.random() * 5;
+      sp.position.copy(at).add(new THREE.Vector3(Math.cos(a) * 0.4, Math.random() * 1.2, Math.sin(a) * 0.4));
+      ctx.scene.add(sp);
+      puffs.push({ sp, v: new THREE.Vector3(Math.cos(a) * out, 3 + Math.random() * 6, Math.sin(a) * out), s0: 1 + Math.random() * 1.2, t: 0, life: 0.9 + Math.random() * 0.8, spin: (Math.random() - 0.5) * 3 });
+    }
+    leave();
+  }
+  function puffsUpdate(dt) {
+    puffs = puffs.filter((p) => {
+      p.t += dt; const k = p.t / p.life;
+      if (k >= 1) { ctx.scene.remove(p.sp); p.sp.material.dispose(); return false; }
+      p.v.multiplyScalar(Math.pow(0.15, dt)); p.v.y += 1.5 * dt; p.sp.position.addScaledVector(p.v, dt);
+      const s = p.s0 * (1 + 3.5 * Math.sqrt(k)); p.sp.scale.set(s, s, s); p.sp.material.rotation += p.spin * dt;
+      p.sp.material.opacity = (k < 0.12 ? k / 0.12 : 1 - (k - 0.12) / 0.88) * 0.75;
+      return true;
+    });
+  }
+  const world = new THREE.Vector3();
   function leave() { // gone: off the edge of the world
     m = null; held = null; root.visible = false;
     if (colourWas) { colourWas = false; ctx.colour(null); }
@@ -76,6 +105,7 @@ export function createImp(ctx) {
   function update(dt) {
     dt = Math.min(dt, 0.05);
     const now = performance.now();
+    puffsUpdate(dt);
     if (!m) { if (now > spawn && !ctx.busy()) arrive(); else if (now > spawn) spawn = now + 5000; return; }
     if (ctx.busy() && !held) return leave(); // a big view opening scares him off
     const reduce = ctx.reduce();
@@ -98,6 +128,7 @@ export function createImp(ctx) {
       if (Math.hypot(m.x, m.z) > 90 || m.y > 70 || m.y < -30) return leave();
     }
     root.position.set(m.x, m.y, m.z);
+    if (!held && m.mode !== 'walk') { dev.localToWorld(world.set(m.x, m.y + H / 2, m.z)); if (ctx.inBin(world)) return poof(world.clone()); }
     body.rotation.z = THREE.MathUtils.degToRad(-m.th);
     body.scale.x = m.mode === 'walk' && m.dir < 0 && !held ? -1 : 1;
     frames.forEach((f, i) => { f.visible = i === m.frame; });
@@ -132,6 +163,6 @@ export function createImp(ctx) {
   return {
     update, pointerDown, drag, pointerUp, hovering, later, held: () => !!held, here: () => !!m,
     info: () => (m ? { mode: m.mode, x: +m.x.toFixed(2), y: +m.y.toFixed(2), z: +m.z.toFixed(2), frame: m.frame } : null),
-    summon: () => { if (!m) arrive(); }, prank: (i) => m && mischief(i), // for testing
+    summon: () => { if (!m) arrive(); }, puffs: () => puffs.length, place: (x, y, z) => m && Object.assign(m, { x, y, z, mode: 'fall', vx: 0, vy: 0, vz: 0 }), prank: (i) => m && mischief(i), // for testing
   };
 }
