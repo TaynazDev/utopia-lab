@@ -5,7 +5,7 @@
     .venv/bin/python prototypes/device-3d/tools/notes_json.py ~/Music/utopia.lab/ETHANOL
         writes audio/ETHANOL.notes.json: audio/ is gitignored, so your own music stays on your Mac
 
-Also puts the 808 (bass) and chords-and-melody (other) stems in audio/<track>/ for SOLO and the sampler:
+Also puts the song's stems (drums, bass, other, vocals) in audio/<track>/ for SOLO, the sampler and the STEMS mixer:
 links to your results folder, or written fresh for the example. The sampler's dots are the clean hits
 `utopia sample` suggests, from the engine's own sampling.candidates.
 Times are in seconds from the start of the audio, so the piano roll follows the song.
@@ -79,13 +79,14 @@ def from_results(folder: Path) -> tuple[str, dict]:
     title = folder.name
     stems = HERE / "audio" / title
     stems.mkdir(parents=True, exist_ok=True)
-    for stem in ("bass", "other"):
+    for stem in MIX:
         src, link = folder / "stems" / f"{stem}.wav", stems / f"{stem}.wav"
         if src.exists() and not link.exists():
             link.symlink_to(src)
+    have = [stem for stem in MIX if (stems / f"{stem}.wav").exists()]
     song = next((HERE / "audio" / f"{title}{ext}" for ext in (".mp3", ".wav", ".flac", ".m4a") if (HERE / "audio" / f"{title}{ext}").is_file()), None)
     hits = sample_hits(report, {"808": folder / "stems" / "bass.wav", "synths": folder / "stems" / "other.wav", "full": song})
-    return title, {"title": title, "stems": STEMS(title), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
+    return title, {"title": title, "stems": STEMS(title), "mix": MIXER(title, have), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
                    "parts": parts, "hits": hits}
 
 
@@ -107,6 +108,14 @@ def sample_hits(report: dict, sources: dict) -> dict:
     return out
 
 
+MIX = ("drums", "bass", "other", "vocals")
+
+
+def MIXER(title: str, have) -> dict:
+    """The STEMS mixer's four strips, in order; a stem the song doesn't have is left out."""
+    return {stem: f"audio/{title}/{stem}.wav" for stem in MIX if stem in have}
+
+
 def STEMS(title: str) -> dict:
     return {"808": f"audio/{title}/bass.wav", "chords": f"audio/{title}/other.wav", "melody": f"audio/{title}/other.wav"}
 
@@ -121,7 +130,7 @@ def example() -> dict:
     track = ex.make()
     stems = HERE / "audio" / "example_track"
     stems.mkdir(parents=True, exist_ok=True)
-    for stem in ("bass", "other"):
+    for stem in track.parts:
         sf.write(stems / f"{stem}.wav", track.parts[stem].T, track.sr, subtype="PCM_16")
     beat, home = 60.0 / track.bpm, PITCH_CLASSES[track.tonic]
     bar = 4 * beat
@@ -150,7 +159,7 @@ def example() -> dict:
     for s, e, p, _ in bass:
         held[p] = held.get(p, 0) + e - s
     return {
-        "title": "example track", "stems": STEMS("example_track"), "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
+        "title": "example track", "stems": STEMS("example_track"), "mix": MIXER("example_track", track.parts), "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
         "parts": {
             "808": {"notes": rounded(bass), "tips": [
                 "It comes in on bar 3 and follows the root of each chord.",
