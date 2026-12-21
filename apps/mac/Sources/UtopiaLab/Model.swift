@@ -150,6 +150,7 @@ final class AppModel {
         if let last = UserDefaults.standard.string(forKey: "slotted"), let s = songs.first(where: { $0.folder.path == last }) { slot(s) }
         Task { await loadLibrary() }
         updateMusic()
+        giveExampleTape()
         if let screen = UserDefaults.standard.string(forKey: "screen").flatMap(Screen.init(rawValue:)) { self.screen = screen }
         if let name = UserDefaults.standard.string(forKey: "slot"), let s = songs.first(where: { $0.title == name }) { slot(s) }
         if SelfTest.folder != nil { Task { @MainActor in await SelfTest.run(self) } }
@@ -161,8 +162,17 @@ final class AppModel {
     private func saveOptions() { if testing { return }; if let d = try? JSONEncoder().encode(options) { UserDefaults.standard.set(d, forKey: "options") } }
 
     var accentHex: String {
+        if let c = impAccent { return c }
         let l = LIGHTS[options.light], t = options.tone
         return t < 0 ? mixHex(l.mid, l.dark.1, -t) : mixHex(l.mid, l.light.1, t)
+    }
+    /// The imp's colours, while he's on the device: never saved, and yours come back when he goes.
+    var impAccent: String?
+    var impBody: String?
+    var bodyName: String { impBody ?? options.body }
+    func impColours(_ c: String?) {
+        impAccent = c
+        if c != nil { impBody = BODY.keys.filter { $0 != options.body && $0 != impBody }.randomElement() } else { impBody = nil }
     }
     var accent: Color { let (r, g, b) = hex(accentHex); return Color(red: r, green: g, blue: b) }
     var toneName: String {
@@ -368,6 +378,15 @@ final class AppModel {
         command("EXAMPLE", ["example", file.path]) { [weak self] r in if r.code == 0 { self?.exampleTrack = file } }
     }
     var exampleTrack: URL?
+    /// The free tape: on first launch the CLI makes its example track (an original, made in code) and analyzes it,
+    /// so there's a tape to try everything on before you add your own. Once only; trash it and it stays gone.
+    func giveExampleTape() {
+        guard !testing, !UserDefaults.standard.bool(forKey: "gaveExample"), !songs.contains(where: { $0.title.lowercased().hasPrefix("example") }) else { return }
+        UserDefaults.standard.set(true, forKey: "gaveExample")
+        let file = AppModel.defaultRoot.appendingPathComponent("example_track.wav")
+        try? FileManager.default.createDirectory(at: AppModel.defaultRoot, withIntermediateDirectories: true)
+        command("EXAMPLE", ["example", file.path]) { [weak self] r in if r.code == 0 { self?.exampleTrack = file; self?.analyze(file) } }
+    }
     func makeSkill() {
         command("SKILL", ["skill"]) { [weak self] r in
             if r.code == 0 {

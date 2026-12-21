@@ -31,6 +31,21 @@ final class DeviceUI {
 
     init(_ m: AppModel) { self.m = m }
 
+    /// The 3D device turns into a big view (NOTES, STEMS…). Nil, or false back, where there's no 3D device:
+    /// then the LCD shows it as a list instead.
+    @ObservationIgnored var openBig: ((String) -> Bool)?
+    @ObservationIgnored var closeBig: (() -> Void)?
+    private func big(_ id: String, _ s: Screen) -> Bool {
+        guard openBig?(id) == true else { return false }
+        view = .home; list = nil; page = nil; m.screen = s; changed()
+        return true
+    }
+    /// The row under the cursor turns with ◀ ▶ (or the + dial).
+    var onDial: Bool {
+        guard view == .list, let l = list else { return false }
+        let r = l.rows(); return r.indices.contains(l.cursor) && r[l.cursor].dial != nil
+    }
+
     private func changed() { redraw &+= 1 }
     func say(_ s: String) {
         flash = s; changed()
@@ -131,6 +146,7 @@ final class DeviceUI {
 
     func openOverview() {
         withSong { d in
+            if big("overview", .overview) { return }
             show("OVERVIEW", hint: "OK plays a section or a chord") { [unowned self] in
                 var rows = [Row(label: "\(d.bpm.map { String(Int($0.rounded())) } ?? "--") BPM · \(d.key ?? "--")", right: d.camelot),
                             Row(label: "relative: \(d.relative ?? "--")", right: d.length.map(clock)),
@@ -185,6 +201,7 @@ final class DeviceUI {
 
     func openNotes(part: String = "808", bar: Int = 1, cursor: Int = 0) {
         withSong { d in
+            if big("notes", .notes) { return }
             var part = d.parts[part] != nil ? part : (PARTS.first { d.parts[$0.0] != nil }?.0 ?? "808")
             var bar = bar, solo = false
             show("NOTES", hint: "◀ ▶ change the value", cursor: cursor) { [unowned self] in
@@ -210,6 +227,7 @@ final class DeviceUI {
 
     func openStems() {
         withSong { d in
+            if big("stems", .stems) { return }
             show("STEMS", hint: "◀ ▶ fader · OK mutes") { [unowned self] in
                 var rows = Audio.stemOrder.filter { d.stems[$0] != nil }.map { s in
                     Row(label: (m.audio.muted.contains(s) ? "× " : "") + (Audio.stemNames[s] ?? s), right: String(repeating: "▮", count: Int(((m.audio.volume[s] ?? 0.8) * 10).rounded())) + " \(Int((m.audio.volume[s] ?? 0.8) * 100))",
@@ -231,6 +249,7 @@ final class DeviceUI {
 
     func openMix() {
         withSong { d in
+            if big("mix", .mix) { return }
             let bands = ["sub", "bass", "low mids", "mids", "upper mids", "highs"]
             let bar = { (v: Double) in String(repeating: "▮", count: Int((v * 20).rounded())) }
             var t = "LUFS \(d.mix["lufs"]?.text ?? "--")   TRUE PEAK \(d.mix["true_peak_db"]?.text ?? "--") dB   RANGE \(d.mix["loudness_range_lu"]?.text ?? "--") LU\n\nWHERE THE ENERGY IS\n"
@@ -243,6 +262,7 @@ final class DeviceUI {
 
     func openSounds() {
         withSong { d in
+            if big("sounds", .sounds) { return }
             show("SOUNDS", hint: "the 808 and synths, knob by knob") { [unowned self] in
                 var rows: [Row] = []
                 for which in ["808", "synths"] {
@@ -265,6 +285,7 @@ final class DeviceUI {
     func openRecipe(cursor: Int? = nil) {
         withSong { d in
             if d.steps.isEmpty { read("RECIPE", "This song has no recipe yet. Analyze it again to make one."); return }
+            if big("recipe", .recipe) { return }
             let ticks = m.ticks(d.title)
             let start = cursor ?? d.steps.indices.first { !d.steps[$0].ref && !ticks.contains($0) } ?? 0
             show("RECIPE", hint: "\(ticks.count) of \(d.steps.filter { !$0.ref }.count) done · OK reads it", cursor: start) { [unowned self] in
