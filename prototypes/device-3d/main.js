@@ -7,7 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { PARTS, loadNotes, drawRoll, barOf, barStart, firstNote, sounding, noteName, usesFlats } from './notes.js';
+import { PARTS, loadNotes, drawRoll, barOf, barStart, barLen, firstNote, sounding, noteName, usesFlats } from './notes.js';
 import { createKeyboard, KB, slab, copyFinish, topPlate } from './keyboard.js';
 import { createMixer } from './mixer.js';
 import { createOverview } from './overview.js';
@@ -130,7 +130,7 @@ function openFolders() {
 }
 
 // ---------------------------------------------------------------- on-screen lists: library, genre, sub-genre, styles
-function listBack() { const from = S.list?.from; S.list = null; if (from === 'save' && S.saveFor) S.view = 'save'; else if (from === 'analyze') { S.view = 'command'; S.cmd = 'analyze'; } else { S.view = 'home'; S.cmd = null; } }
+function listBack() { if (S.list?.back) { const b = S.list.back; S.list = null; return b(); } const from = S.list?.from; S.list = null; if (from === 'save' && S.saveFor) S.view = 'save'; else if (from === 'analyze') { S.view = 'command'; S.cmd = 'analyze'; } else { S.view = 'home'; S.cmd = null; } }
 function openGenres(from) {
   const o = S.opts.analyze, ix = GENRES.findIndex((G) => G.name === o.genre);
   S.view = 'list'; S.list = {
@@ -205,6 +205,53 @@ function openExample() {
   const t = tapes.find((o) => o.song.title === 'example track');
   if (t && t.place !== 'bin') quietSelect(t);
   openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\nDrag it onto the device to load it.\n\n`$ utopia example`', null);
+}
+// LEARN: a lesson per part. Hear it in the song, on its own, then as just the notes the breakdown wrote,
+// and compare by ear: where they differ is where to listen harder. Then read how to make it.
+const LESSONS = [['808', 'the 808', /808/i], ['chords', 'the chords', /chord/i], ['melody', 'the melody', /melody/i]];
+let noteVoices = [];
+function stopNotes() { for (const v of noteVoices) try { v.o.stop(); } catch {} noteVoices = []; if (S.learnPlay) S.learnPlay = null; }
+function playNotes(d, part, from, bars = 8) { // the part's own notes, on a soft synth, from its first note for a few bars
+  const a = audio(), end = from + bars * barLen(d), t0 = a.currentTime + 0.05;
+  for (const [st, en, p] of d.parts[part].notes) {
+    if (st < from - 0.01 || st >= end) continue;
+    const t = t0 + st - from, len = Math.max(0.08, Math.min(en, end) - st), o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+    o.type = part === '808' ? 'sine' : 'triangle'; o.frequency.value = 440 * Math.pow(2, (p - 69) / 12); f.type = 'lowpass'; f.frequency.value = 2400;
+    const peak = (part === '808' ? 0.5 : part === 'chords' ? 0.12 : 0.22) * player.volume;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + 0.012); g.gain.setValueAtTime(Math.max(0.0002, peak * 0.8), t + len); g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.12);
+    o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + len + 0.15); noteVoices.push({ o });
+  }
+  const done = noteVoices.at(-1); if (done) done.o.onended = () => { if (S.learnPlay?.how === 'notes') { S.learnPlay = null; refresh(); } };
+}
+function openLearn(cursor = 0) {
+  const t = slottedTape();
+  if (!t || t.song.status !== 'ready') { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'Slot a tape first: its lessons come from that song.', cmd: '', hint: 'BACK home' }; return; }
+  const d = t.song.notesData;
+  if (d === undefined) { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'reading the notes…', cmd: '', hint: '' }; loadNotes(t.song).then(() => { if (S.view === 'panel') { openLearn(cursor); refresh(); } }); return; }
+  const parts = d ? LESSONS.filter(([k]) => d.parts[k]?.notes.length) : [];
+  S.view = 'list'; S.list = {
+    title: 'LEARN', from: 'home', cursor, hint: 'OK opens the lesson', empty: 'This tape has no notes to learn from yet.',
+    rows: () => parts.map(([k, name]) => ({ label: name, right: d.parts[k].notes.length + ' notes' })),
+    ok: (i) => openLesson(t, d, parts[i], i),
+  };
+}
+function openLesson(t, d, [part, name, match], back) {
+  const from = Math.max(0, firstNote(d, part) - 0.3), stem = d.stems?.[part], step = (d.steps || []).find((x) => match.test(x.title));
+  const playing = (how) => S.learnPlay?.part === part && S.learnPlay.how === how;
+  const go = (how) => {
+    const was = playing(how); stopPlay(); if (was) return;
+    if (how === 'notes') { playNotes(d, part, firstNote(d, part)); S.learnPlay = { part, how }; S.playing = null; return; }
+    if (startPlay(t, { src: how === 'stem' ? stem : null, at: from, view: null })) S.learnPlay = { part, how };
+  };
+  const rows = [
+    { label: 'in the song', how: 'song' }, stem && { label: part === '808' ? 'on its own' : 'synths alone', how: 'stem' }, { label: 'just the notes', how: 'notes' },
+    step && { label: 'how to make it', page: true },
+  ].filter(Boolean);
+  S.view = 'list'; S.list = {
+    title: name.replace('the ', '').toUpperCase(), from: 'learn', back: () => { stopPlay(); openLearn(back); }, cursor: 0, hint: 'hear all three, then compare',
+    rows: () => rows.map((r) => ({ label: r.label, right: r.page ? '›' : playing(r.how) ? '■ stop' : '▶' })),
+    ok: (i) => { const r = rows[i]; if (r.page) { stopPlay(); openPage(step.title, step.body, () => openLesson(t, d, [part, name, match], back)); } else go(r.how); },
+  };
 }
 function quietSelect(t) { S.selected = t || null; for (const o of tapes) o.outline.visible = o === t; }
 function shortMeta(s) {
@@ -1089,7 +1136,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && confirmEl.classLi
 
 const player = new Audio(); let analyser = null; const levels = new Uint8Array(32);
 player.onended = () => { stopPlay(); refresh(); };
-function stopPlay() { player.pause(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
+function stopPlay() { player.pause(); stopNotes(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
 
 // ---------------------------------------------------------------- NOTES: small on the LCD, then the device turns into a keyboard
 const slottedTape = () => tapes.find((o) => o.place === 'slot');
@@ -1311,6 +1358,7 @@ function press(id) {
     else if (item === 'mix') openMix();
     else if (item === 'sounds') openSounds();
     else if (item === 'recipe') openRecipe();
+    else if (item === 'learn') openLearn();
     else if (item === 'guide') openGuide();
     else if (item === 'tutorials') openTutorials();
     else if (item === 'rebuilds') openRebuilds();
