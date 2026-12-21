@@ -17,10 +17,15 @@ It finds `utopia` in `.venv/bin`, `~/.local/bin`, Homebrew, or the path set in O
 - `Audio.swift`: the stems in sync (mixer, speed, solo, export), a part's notes on the Mac's built-in synth,
   the CLI's own home music and sounds.
 - `Data.swift`: the library on disk and a song's results.
-- The device (`Device3D.swift`, `DeviceUI.swift`, `LCD.swift`): the window is the 3D device on the desk, in
-  RealityKit, laid out like the three.js prototype. Its keys click and light, the LCD runs the whole home menu,
-  the command keys show their options, the readouts show BPM / KEY / LUFS, tapes sit in a pile and slot in.
-  The shapes are simple for now; Blender models replace them. The arrow keys, return and delete work too.
+- The device (`Device3D.swift`, `DeviceUI.swift`, `LCD.swift`): the window is the 3D device floating over the
+  desktop (no box), in RealityKit, laid out like the three.js prototype. A tray on its left holds the tapes
+  standing in slots, with the bin in a cupholder at the front. In full screen the tapes come out into a stack,
+  the tray slides away and the bin turns into a mesh bin. Its keys click and light, the LCD runs the whole home
+  menu, and the readouts show BPM / KEY / LUFS. Drag the device to move the window. The arrow keys, return and
+  delete work too.
+- The big views (`Rig.swift`, `BigKit.swift`, and one file each): picking one morphs the device into a piece of
+  hardware for it. NOTES `Keys3D`, STEMS `Mixer3D`, OVERVIEW `Arranger3D`, MIX `Meter3D`, SOUNDS `Synths3D`,
+  RECIPE `Console3D`. `Imp.swift` holds the imp, who recolours the device, and the dancer.
 - The plain screens (`Screens.swift`, `SongScreens.swift`) stay for testing: View › Plain Window.
 
 ## Checking it

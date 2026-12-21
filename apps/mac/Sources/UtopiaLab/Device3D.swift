@@ -456,7 +456,7 @@ final class DeviceScene {
 
     // ---------------------------------------------------------------- the camera
     private struct View3 { var look: SIMD3<Float>; var v: Float; var h: Float }
-    private let windowView = View3(look: [0.5, 0, -0.5], v: 40, h: 58)
+    private let windowView = View3(look: [0.5, 0, -0.5], v: 35, h: 58)
     private let deskView = View3(look: [-5, 0, 2], v: 54, h: 74)
     private var shownCam: SIMD4<Float> = .zero
 
@@ -504,6 +504,8 @@ final class DeviceScene {
                 if let mat = Rig.decal(Draw.tapeSpine(s.title, tint: tint)) {  // the edge you read in the tray
                     let spine = ModelEntity(mesh: .generatePlane(width: Layout.TW - 0.5, height: Layout.TT - 0.25), materials: [mat])
                     spine.position.z = -Layout.TH / 2 - 0.01; spine.orientation = simd_quatf(angle: .pi, axis: [1, 0, 0]); shell.addChild(spine)
+                    let front = spine.clone(recursive: false)   // the same label on the front edge: the side you read in the stack
+                    front.position.z = Layout.TH / 2 + 0.01; front.orientation = simd_quatf(); shell.addChild(front)
                 }
                 // new tapes come in on the pile, or straight into the tray
                 shell.transform = pose(home, index: 0)
@@ -850,6 +852,12 @@ struct DeviceView: View {
             scene.onKey = { id in press(id) }
             ui.openBig = { [scene] id in scene.open(id) }
             ui.closeBig = { [scene] in scene.close() }
+            // the window keeps the device's shape (wide and short), whatever size it was left at
+            if let w = NSApp.windows.first(where: { $0.isVisible }), !w.styleMask.contains(.fullScreen) {
+                var f = w.frame; let h = (f.width * 540 / 1100).rounded()
+                f.origin.y += f.height - h; f.size.height = h; w.setFrame(f, display: true)
+                w.contentAspectRatio = NSSize(width: 1100, height: 540)
+            }
             if NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { scene.setFull(true); fullBG = true }
             if UserDefaults.standard.bool(forKey: "desk") { scene.setFull(true) }
             if let seq = UserDefaults.standard.string(forKey: "keys") {  // for checking: -keys down,down,ok presses keys at start
