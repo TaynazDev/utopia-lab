@@ -14,6 +14,7 @@ import { createOverview } from './overview.js';
 import { createMixView } from './mixdown.js';
 import { createSounds } from './sounds.js';
 import { createRebuild } from './rebuild.js';
+import { createImp } from './imp.js';
 import { createSampler, clock } from './sampler.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -53,7 +54,7 @@ const OPT_ROWS = [
   { k: 'glow', label: 'glow', range: [0.3, 1.8], step: 0.1, help: 'turn + · OK resets' },
   { k: 'glowDark', label: 'dark keys glow', help: 'OK switches it' },
   { k: 'underglow', label: 'under-glow', help: 'OK switches it' },
-  { k: 'eggs', label: 'easter eggs', help: 'how often the little dancer shows up' },
+  { k: 'eggs', label: 'easter eggs', help: 'how often the dancer and the imp show up' },
   { k: 'sounds', label: 'sounds', help: 'the thunks and clicks' },
   { k: 'askSave', label: 'ask where to save', help: 'show the folder before saving' },
 ];
@@ -306,7 +307,9 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const easeIn = (t) => t * t * t;
 // ---------------------------------------------------------------- options: the light colour, stepping values, saving
 const toneOf = () => S.tones[LIGHTS[S.light].name] || 0;
+let impColour = null; // the imp's colour, while he's on the device
 function accentNow() {
+  if (impColour) return impColour;
   const L = LIGHTS[S.light], t = toneOf();
   return t < 0 ? mix(L.mid, L.dark[1], -t) : mix(L.mid, L.light[1], t);
 }
@@ -327,7 +330,7 @@ function optStep(row, dir) { // one click of the dial, or OK (dir 0 = OK)
   else if (row.k === 'light') S.light = (S.light + (dir || 1) + LIGHTS.length) % LIGHTS.length;
   else if (row.k === 'tone') { const n = LIGHTS[S.light].name; S.tones[n] = dir ? clamp(Math.round((toneOf() + dir * row.step) * 10) / 10, -1, 1) : 0; }
   else if (row.k === 'glow') S.glow = dir ? clamp(Math.round((S.glow + dir * row.step) * 10) / 10, 0.3, 1.8) : 1;
-  else if (row.k === 'eggs') { S.eggs = cycle(EGGS, S.eggs); later(); }
+  else if (row.k === 'eggs') { S.eggs = cycle(EGGS, S.eggs); later(); imp.later(); }
   else S[row.k] = !S[row.k];
   applyAccent(); saveOpts();
 }
@@ -1266,6 +1269,14 @@ const rcp = createRebuild({
   accent: () => S.accent, accentHi, reduce: () => reduceMotion.matches, morph,
   click: () => { audio(); sound.key(); }, closed: () => refresh(),
 });
+const imp = createImp({
+  dev, TOP, DW, DD, S, audio, reduce: () => reduceMotion.matches,
+  busy: () => !!(S.keys || S.mixer || S.overview || S.mixview || S.sounds3d || S.rebuild || S.sampler),
+  colour: (c) => { impColour = c; applyAccent(); refresh(); },
+  music: () => { S.musicOn = !S.musicOn; refresh(); },
+  cursor: () => { if (S.view === 'home') { S.cursor = Math.floor(Math.random() * MENU.length); refresh(); } },
+  hop: () => thud(0.18),
+});
 function openRecipe() {
   const t = slottedTape();
   if (!t) { S.view = 'panel'; S.panel = { title: 'utopia recipe', text: 'Slot a tape first: its recipe comes up one step at a time.', cmd: '', hint: 'BACK home' }; return; }
@@ -1490,6 +1501,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (S.sounds3d) { snd.pointerDown(ray); return; } // and the synth modules
   if (S.rebuild) { rcp.pointerDown(ray); return; } // and the checklist
   if (smp.active() && smp.pointerDown(ray, e)) { renderer.domElement.setPointerCapture(e.pointerId); refresh(); return; }
+  if (imp.pointerDown(ray)) { renderer.domElement.setPointerCapture(e.pointerId); return; } // the imp, if he's about
   const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
   if (!hit) return;
   const k = hit.object.userData.key, t = hit.object.userData.tape;
@@ -1520,8 +1532,10 @@ addEventListener('pointermove', (e) => {
   if (S.rebuild) { cast(e); renderer.domElement.style.cursor = rcp.hovering(ray); return; }
   if (smp.dragging()) { if (!smp.jogTurn(e)) { cast(e); smp.drag(ray); } renderer.domElement.style.cursor = smp.hovering(ray) || 'default'; return; }
   cast(e);
+  if (imp.held()) { imp.drag(liftPoint()); renderer.domElement.style.cursor = 'grabbing'; return; }
   if (S.keys) { renderer.domElement.style.cursor = kbd.hovering(ray); return; }
   if (!held) {
+    const impOver = imp.hovering(ray); if (impOver) { renderer.domElement.style.cursor = impOver; return; }
     const over = smp.hovering(ray); if (over) { renderer.domElement.style.cursor = over; return; }
     const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
     renderer.domElement.style.cursor = hit ? (hit.object.userData.tape ? 'grab' : 'pointer') : 'default';
@@ -1541,6 +1555,7 @@ addEventListener('pointermove', (e) => {
 addEventListener('pointerup', (e) => {
   for (const k of KEYS) k.down = false;
   kbd.pointerUp(); smp.pointerUp(); mxr.pointerUp(); ovw.pointerUp(); mvw.pointerUp(); snd.pointerUp(); rcp.pointerUp();
+  if (imp.pointerUp()) return;
   if (dial) { dial = null; plusKey.spinTo = Math.round(plusKey.spin / (Math.PI / 2)) * (Math.PI / 2); return; } // a + looks the same every quarter turn
   if (!held) return;
   const h = held; held = null; renderer.domElement.style.cursor = 'default';
@@ -1673,7 +1688,7 @@ function frame() {
   }
   led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
   if ((S.playing && (S.view === 'preview' || S.view === 'notes')) || (S.art && S.view === 'home') || S.view === 'sample') drawLCD();
-  kbd.update(dt); smp.update(dt); mxr.update(dt); ovw.update(dt); mvw.update(dt); snd.update(dt); rcp.update(dt); homeMusic.tick();
+  kbd.update(dt); smp.update(dt); mxr.update(dt); ovw.update(dt); mvw.update(dt); snd.update(dt); rcp.update(dt); imp.update(dt); homeMusic.tick();
   if (S.sampler) paintKeys(); // PLAY and OK follow the sampler
   composer.render();
   requestAnimationFrame(frame);

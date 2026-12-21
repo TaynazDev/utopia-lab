@@ -40,6 +40,7 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 - **guide**, **tutorials** (home menu): the CLI's guide, chapter by chapter, and your own tutorials, each a list on the screen. OK opens one as a page: ▲▼ scroll it, BACK goes back to the list, on the one you were reading.
 - **rebuilds** (home menu): every song you've read, with REAPER and FL beside the ones that have a rebuild. OK says what's in it and where it is.
 - **skill**, **example** (home menu): how to add the utopia.lab skill to Claude, and where the example track is (its tape lights up).
+- **easter eggs**: now and then a little pixel dancer does a short dance on the screen. And sometimes **the imp** drops onto the device: a pixel guy made of blocks who walks along the front edge. Every few seconds he hops and gets up to something: he changes your light colour, flips the music, moves the menu cursor or just squeals. Grab him and throw him off to get rid of him, and your colour comes back. Let go gently and he drops and carries on. He runs off when a big view opens. **options → easter eggs** sets how often they turn up (often, normal, off).
 - **options** (last item on the home menu): body finish, light colour and its tone, glow strength, glowing dark keys, the under-glow strip, easter eggs and sounds. ▲▼ pick a row, OK changes it. On **tone** and **glow**, drag around the big **+** (or scroll over it) to turn it like a dial: the ring around it shows where it is. Violet runs from ultraviolet to orchid, the CLI's own colours, and the screen shows the matching `utopia accent` command. Your choices are kept for next time.
 
 ## What's in here
@@ -54,6 +55,7 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 | `overview.js` | the OVERVIEW arranger the device morphs into | GPL-3.0-or-later |
 | `mixdown.js` | the MIX meter the device morphs into | GPL-3.0-or-later |
 | `sounds.js` | the SOUNDS synth modules the device morphs into | GPL-3.0-or-later |
+| `imp.js` | the imp easter egg | GPL-3.0-or-later |
 | `rebuild.js` | the REBUILD recipe checklist the device morphs into | GPL-3.0-or-later |
 | `notes/guide.json` | the guide's chapters and the skill's install steps, from the engine's handbook | GPL-3.0-or-later |
 | `notes/example_track.json` | the example track's notes and tips, from the engine's own generator | GPL-3.0-or-later |
