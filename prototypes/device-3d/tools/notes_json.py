@@ -88,7 +88,7 @@ def from_results(folder: Path) -> tuple[str, dict]:
     hits = sample_hits(report, {"808": folder / "stems" / "bass.wav", "synths": folder / "stems" / "other.wav", "full": song})
     return title, {"title": title, "stems": STEMS(title), "mix": MIXER(title, have), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
                    "parts": parts, "hits": hits, "overview": overview_of(report),
-                   "steps": recipe_steps(folder / "recipe.md"), "master": report.get("mix") or None, "sounds": {**(report.get("sound") or {}), "presets": report.get("vital") or {}}}
+                   "steps": recipe_steps(folder / "recipe.md"), "rebuilds": {"reaper": next((p.name for p in sorted(folder.glob("*.RPP"))), None), "fl": "FL Studio" if (folder / "FL Studio").is_dir() else None}, "master": report.get("mix") or None, "sounds": {**(report.get("sound") or {}), "presets": report.get("vital") or {}}}
 
 
 def recipe_steps(path: Path) -> list[dict]:

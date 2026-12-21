@@ -35,6 +35,9 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 - **sounds** (home menu, with a tape in the slot): the device turns into two synth modules side by side, **808** and **SYNTHS**. Each has six knobs that turn to what the breakdown measured, with a ring of lights showing how far: DRIVE, WIDTH, PITCH (drop), DROP (time), GLIDE and TAIL for the 808; TONE, WIDTH, UNISON, DETUNE, LENGTH and PLUCK for the synths. The reading is printed under each knob. They show readings and don't change them: nudge one and it springs back. A screen per module has the how-to tips (NEXT TIP, ▲▼, or click it) and the Vital presets made for it, and **AUDITION** plays that part's stem from its first note. Keys: ← → pick a module, Enter or space auditions it, BACK or Escape turns it back into the device.
 - **recipe** (home menu, with a tape in the slot): the device turns into the REBUILD console, the recipe one step at a time. A column of rubber keys on the left, one per step (with the glossary last), and a big screen with that step: what, why, how and how to check it. ▲▼ (or the wheel, or clicking the screen) scroll it. **DONE** ticks the step off: its light comes on, a light fills in on the PROGRESS row, and it moves on to the next step you haven't done. Ticks are kept per song, so it opens where you left off. Keys: ← → change step, Enter ticks it, BACK or Escape turns it back into the device.
 - **sample** (home menu): the sampler is its own little device. It slides up to the front of the main one, the magnets pull it the last bit and it snaps on with a click, and a line of light runs along the seam. It's the same sampler as `utopia sample`: pick **808**, **SYNTHS** or **FULL**, and the song scrolls under a lit window. Whatever is in the window loops, and it starts on the first clean hit, like the CLI. Move through the song by dragging the screen, spinning the jog wheel or scrolling, and set the length with the **LENGTH** fader or **−** and **+** (pinch on the screen works too). The notes the breakdown found run along the top, and dots under the song mark clean hits worth sampling. The readout shows START, NOTE and LENGTH. **KEEP** saves it as a Vital preset, through the save page. While it's on, the main screen shows the whole song with your cut boxed, and the exact `utopia sample` command. The computer keyboard works too: ← → nudge 10 ms (100 with shift), ↑ ↓ change the length, space plays, Enter keeps. To put it away, grab the sampler and pull it off (a small tug and the magnets hold on), or press BACK or Escape. Bring it back close while you're still holding it and the magnets take it again. You can slot a different tape while it's on, and it follows. Desk tapes in its way get pushed aside.
+- **guide**, **tutorials** (home menu): the CLI's guide, chapter by chapter, and your own tutorials, each a list on the screen. OK opens one as a page: ▲▼ scroll it, BACK goes back to the list, on the one you were reading.
+- **rebuilds** (home menu): every song you've read, with REAPER and FL beside the ones that have a rebuild. OK says what's in it and where it is.
+- **skill**, **example** (home menu): how to add the utopia.lab skill to Claude, and where the example track is (its tape lights up).
 - **options** (last item on the home menu): body finish, light colour and its tone, glow strength, glowing dark keys, the under-glow strip, easter eggs and sounds. ▲▼ pick a row, OK changes it. On **tone** and **glow**, drag around the big **+** (or scroll over it) to turn it like a dial: the ring around it shows where it is. Violet runs from ultraviolet to orchid, the CLI's own colours, and the screen shows the matching `utopia accent` command. Your choices are kept for next time.
 
 ## What's in here
@@ -50,6 +53,7 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 | `mixdown.js` | the MIX meter the device morphs into | GPL-3.0-or-later |
 | `sounds.js` | the SOUNDS synth modules the device morphs into | GPL-3.0-or-later |
 | `rebuild.js` | the REBUILD recipe checklist the device morphs into | GPL-3.0-or-later |
+| `notes/guide.json` | the guide's chapters and the skill's install steps, from the engine's handbook | GPL-3.0-or-later |
 | `notes/example_track.json` | the example track's notes and tips, from the engine's own generator | GPL-3.0-or-later |
 | `tools/serve.py` | the server, with byte ranges so audio can start partway | GPL-3.0-or-later |
 | `tools/notes_json.py` | makes the note files NOTES, OVERVIEW, MIX, SOUNDS, REBUILD (the recipe cut into steps), the sampler and the STEMS mixer read | GPL-3.0-or-later |
@@ -65,6 +69,12 @@ NOTES reads a note file for each tape. Make them with:
 ```sh
 .venv/bin/python prototypes/device-3d/tools/notes_json.py --example                  # the example track, plus its stems for SOLO
 .venv/bin/python prototypes/device-3d/tools/notes_json.py ~/Music/utopia.lab/ETHANOL  # any song you've analysed
+```
+
+The guide's chapters and your tutorials come from the engine too:
+
+```sh
+.venv/bin/python prototypes/device-3d/tools/library_json.py  # notes/guide.json, and audio/tutorials.json (yours, so it stays out of git)
 ```
 
 A song's notes, tips and stem links go in `audio/`, so your own music never leaves your Mac. The tips come from the song's `recipe.md`, and the sampler's clean hits come from the engine's own `utopia sample` suggestions. For the FULL hits, copy the song into `audio/` first.
