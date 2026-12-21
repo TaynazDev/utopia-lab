@@ -87,7 +87,18 @@ def from_results(folder: Path) -> tuple[str, dict]:
     song = next((HERE / "audio" / f"{title}{ext}" for ext in (".mp3", ".wav", ".flac", ".m4a") if (HERE / "audio" / f"{title}{ext}").is_file()), None)
     hits = sample_hits(report, {"808": folder / "stems" / "bass.wav", "synths": folder / "stems" / "other.wav", "full": song})
     return title, {"title": title, "stems": STEMS(title), "mix": MIXER(title, have), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
-                   "parts": parts, "hits": hits}
+                   "parts": parts, "hits": hits, "overview": overview_of(report)}
+
+
+def overview_of(report: dict) -> dict:
+    """What OVERVIEW shows: the sections and which parts play in each, the first four chords, the big facts."""
+    key, chords = report.get("key", {}), report.get("chords", {})
+    return {
+        "length": report.get("source", {}).get("duration"), "key": key.get("name"), "camelot": key.get("camelot"), "relative": key.get("relative"),
+        "genre": (report.get("genre") or {}).get("label"), "lufs": (report.get("mix") or {}).get("lufs"),
+        "sections": report.get("arrangement") or [],
+        "progression": [{"bar": c["bar"], "name": c["name"], "roman": c.get("roman", "")} for c in (chords.get("progression") or [])[:4]],
+    }
 
 
 def sample_hits(report: dict, sources: dict) -> dict:
@@ -155,11 +166,23 @@ def example() -> dict:
     hits = sample_hits(report, {"808": Audio(track.parts["bass"].astype("float32"), track.sr),
                                 "synths": Audio(track.parts["other"].astype("float32"), track.sr),
                                 "full": Audio(track.mix.astype("float32"), track.sr)})
+    from utopialab import music, recipe
+    from utopialab.tempo import Grid
+
+    pc = PITCH_CLASSES[track.tonic]
+    grid = Grid(bpm=track.bpm, period=60.0 / track.bpm, origin=track.bar_one, alternatives=[], fit=1.0, bar_confidence=1.0)
+    length = track.mix.shape[1] / track.sr
+    overview = {
+        "length": round(length, 3), "key": music.key_name(pc, track.mode), "camelot": music.camelot(pc, track.mode),
+        "relative": music.key_name(*music.relative_key(pc, track.mode)), "genre": None, "lufs": None,
+        "sections": recipe.sections({n: Audio(a.astype("float32"), track.sr) for n, a in track.parts.items()}, grid, length),
+        "progression": [{"bar": i + 1, "name": n, "roman": ""} for i, n in enumerate(names)],
+    }
     held = {}
     for s, e, p, _ in bass:
         held[p] = held.get(p, 0) + e - s
     return {
-        "title": "example track", "stems": STEMS("example_track"), "mix": MIXER("example_track", track.parts), "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
+        "title": "example track", "stems": STEMS("example_track"), "mix": MIXER("example_track", track.parts), "overview": overview, "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
         "parts": {
             "808": {"notes": rounded(bass), "tips": [
                 "It comes in on bar 3 and follows the root of each chord.",
