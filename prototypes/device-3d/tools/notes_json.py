@@ -87,7 +87,8 @@ def from_results(folder: Path) -> tuple[str, dict]:
     song = next((HERE / "audio" / f"{title}{ext}" for ext in (".mp3", ".wav", ".flac", ".m4a") if (HERE / "audio" / f"{title}{ext}").is_file()), None)
     hits = sample_hits(report, {"808": folder / "stems" / "bass.wav", "synths": folder / "stems" / "other.wav", "full": song})
     return title, {"title": title, "stems": STEMS(title), "mix": MIXER(title, have), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
-                   "parts": parts, "hits": hits, "overview": overview_of(report)}
+                   "parts": parts, "hits": hits, "overview": overview_of(report),
+                   "master": report.get("mix") or None}
 
 
 def overview_of(report: dict) -> dict:
@@ -166,7 +167,7 @@ def example() -> dict:
     hits = sample_hits(report, {"808": Audio(track.parts["bass"].astype("float32"), track.sr),
                                 "synths": Audio(track.parts["other"].astype("float32"), track.sr),
                                 "full": Audio(track.mix.astype("float32"), track.sr)})
-    from utopialab import music, recipe
+    from utopialab import mix as mixing, music, recipe
     from utopialab.tempo import Grid
 
     pc = PITCH_CLASSES[track.tonic]
@@ -182,7 +183,7 @@ def example() -> dict:
     for s, e, p, _ in bass:
         held[p] = held.get(p, 0) + e - s
     return {
-        "title": "example track", "stems": STEMS("example_track"), "mix": MIXER("example_track", track.parts), "overview": overview, "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
+        "title": "example track", "stems": STEMS("example_track"), "mix": MIXER("example_track", track.parts), "overview": overview, "master": mixing.measure(track.mix, track.sr), "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
         "parts": {
             "808": {"notes": rounded(bass), "tips": [
                 "It comes in on bar 3 and follows the root of each chord.",
