@@ -280,10 +280,9 @@ enum Draw {
         return p.image
     }
 
-    /// The tray's top: a slot for every tape, all the way down to the cupholder. w runs from just inside the
-    /// tray's left edge to just over the device's edge.
+    /// The tray's top: a slot for every tape, all the way down to the cupholder.
     static func trayTop(_ b: Body, w: CGFloat, d: CGFloat) -> CGImage {
-        let p = Paint(Int(w * PX), Int(d * PX)), vis = w - CGFloat(Layout.over)
+        let p = Paint(Int(w * PX), Int(d * PX)), vis = w
         p.fill(CGRect(x: 0, y: 0, width: CGFloat(p.w), height: CGFloat(p.h)), nsColor(b.albedo))
         for k in 0..<Layout.slots {
             let y = (CGFloat(-Layout.tray.d / 2 + 1.4 + Float(k) * 1.3) + d / 2) * PX
@@ -296,7 +295,7 @@ enum Draw {
     static func trayHole(w: CGFloat, d: CGFloat) -> CGImage {
         let p = Paint(Int(w * PX / 4), Int(d * PX / 4)), s = PX / 4
         p.fill(CGRect(x: 0, y: 0, width: CGFloat(p.w), height: CGFloat(p.h)), .white)
-        let c = CGPoint(x: (CGFloat(Layout.cup.x - (Layout.tray.x - Layout.tray.w / 2)) - 0.1) * s, y: (CGFloat(Layout.cup.z - Layout.tray.z) + d / 2) * s), r = CGFloat(Layout.cup.r + 0.03) * s
+        let c = CGPoint(x: (CGFloat(Layout.cup.x - Layout.tray.x) + w / 2) * s, y: (CGFloat(Layout.cup.z - Layout.tray.z) + d / 2) * s), r = CGFloat(Layout.cup.r + 0.03) * s
         p.fill(CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), .black, radius: r)
         return p.image
     }
