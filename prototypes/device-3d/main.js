@@ -357,6 +357,58 @@ function canvasTex(w, h, srgb = true) {
 
 // ---------------------------------------------------------------- sound (placeholder until real samples arrive)
 let ac = null, noiseBuf = null;
+// ---------------------------------------------------------------- the home screen's music: the CLI's own (homeloop.py)
+// The bells once round, then the pad slowing down, then slow rounds of the pad picked at random (never the same
+// twice running), and now and then a far-off screech. It plays on the home menu and fades out the moment you open
+// anything else, like the CLI stopping when a command runs; back home the pad fades in again. tools/home_music.py
+// copies the engine's sound files into audio/home/.
+const homeMusic = (() => {
+  const VOL = 0.45, SCREECH_EVERY = [30, 60], MAX = 30 * 60; // afplay's volume in the CLI; its safety net
+  let buf = null, loading = null, out = null, srcs = [], last = null, nextAt = 0, nextScreech = 0, since = 0, heard = 0, introDone = false, on = false;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const load = () => loading || (loading = fetch('audio/home/home.json').then((r) => (r.ok ? r.json() : null)).then(async (m) => {
+    if (!m) return;
+    const a = audio(), get = (f) => fetch('audio/home/' + f).then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b));
+    const [intro, slowing] = await Promise.all([get(m.intro), get(m.slowing)]);
+    const b = { intro, slowing, loops: [], screeches: [] };
+    Promise.all(m.loops.map(get)).then((l) => { b.loops = l; }).catch(() => {});
+    Promise.all(m.screeches.map(get)).then((x) => { b.screeches = x; }).catch(() => {});
+    buf = b;
+  }).catch(() => {}));
+  function play(b, when) {
+    const s = audio().createBufferSource(); s.buffer = b; s.connect(out); s.start(when); srcs.push(s);
+    s.onended = () => { srcs = srcs.filter((x) => x !== s); };
+  }
+  function start() {
+    const a = audio(), now = a.currentTime; on = true; since = now;
+    out = a.createGain(); out.connect(a.destination);
+    if (!introDone) { out.gain.value = VOL; introDone = true; play(buf.intro, now + 0.05); last = buf.intro; nextAt = now + 0.05 + buf.intro.duration; }
+    else { out.gain.setValueAtTime(0.0001, now); out.gain.exponentialRampToValueAtTime(VOL, now + 3); last = null; nextAt = now + 0.05; } // back home: the pad swells in
+    nextScreech = nextAt + rand(...SCREECH_EVERY);
+  }
+  function stop() {
+    on = false; heard += audio().currentTime - since;
+    const g = out, old = srcs, now = audio().currentTime; srcs = []; out = null;
+    g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(0.0001, now + 0.6);
+    setTimeout(() => { for (const s of old) try { s.stop(); } catch {} g.disconnect(); }, 700);
+  }
+  function tick() {
+    const big = S.keys || S.mixer || S.overview || S.mixview || S.sounds3d || S.rebuild || S.sampler;
+    const want = S.musicOn && S.view === 'home' && !S.playing && !big && !document.hidden && navigator.userActivation?.hasBeenActive !== false && heard < MAX;
+    if (want && !on) { if (buf) start(); else load(); }
+    else if (!want && on) stop();
+    if (!on) return;
+    const now = audio().currentTime;
+    if (now - since + heard > MAX) return stop();
+    if (now >= nextAt - 0.5) { // the next piece, lined up to start right as this one ends
+      const pool = last === buf.intro ? [buf.slowing] : buf.loops.length ? buf.loops : [buf.slowing];
+      const next = pool.length > 1 ? (pool.filter((x) => x !== last)[Math.floor(Math.random() * (pool.length - 1))]) : pool[0];
+      play(next, Math.max(nextAt, now + 0.02)); last = next; nextAt = Math.max(nextAt, now + 0.02) + next.duration;
+    }
+    if (buf.screeches.length && now >= nextScreech) { play(buf.screeches[Math.floor(Math.random() * buf.screeches.length)], now + 0.05); nextScreech = now + rand(...SCREECH_EVERY); }
+  }
+  return { tick, info: () => ({ on, loaded: !!buf, loops: buf?.loops.length, last: last === buf?.intro ? 'intro' : last === buf?.slowing ? 'slowing' : buf?.loops.indexOf(last), nextAt }) };
+})();
 function audio() {
   if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); setTimeout(loadFiles); const n = ac.sampleRate * 0.3 | 0; noiseBuf = ac.createBuffer(1, n, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
   if (ac.state === 'suspended') ac.resume();
@@ -1621,7 +1673,7 @@ function frame() {
   }
   led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
   if ((S.playing && (S.view === 'preview' || S.view === 'notes')) || (S.art && S.view === 'home') || S.view === 'sample') drawLCD();
-  kbd.update(dt); smp.update(dt); mxr.update(dt); ovw.update(dt); mvw.update(dt); snd.update(dt); rcp.update(dt);
+  kbd.update(dt); smp.update(dt); mxr.update(dt); ovw.update(dt); mvw.update(dt); snd.update(dt); rcp.update(dt); homeMusic.tick();
   if (S.sampler) paintKeys(); // PLAY and OK follow the sampler
   composer.render();
   requestAnimationFrame(frame);
