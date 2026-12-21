@@ -77,7 +77,7 @@ enum Draw {
     static let bg = nsColor("#0d0e12"), text = nsColor("#aaa6c4"), hi = NSColor.white, dim = nsColor("#8a86a3"), rule = nsColor("#25242f")
 
     // ---------------------------------------------------------------- the LCD
-    static func lcd(_ ui: DeviceUI, _ m: AppModel) -> CGImage {
+    static func lcd(_ ui: DeviceUI, _ m: AppModel, dancer: (pose: [String], x: CGFloat, lift: Int)? = nil) -> CGImage {
         let p = Paint(840, 840), W: CGFloat = 840, H: CGFloat = 840, L: CGFloat = 28, R = W - 28, MW = R - L
         let acc = nsColor(mixHex(m.accentHex, "#ffffff", 0.45))
         p.fill(CGRect(x: 0, y: 0, width: W, height: H), bg)
@@ -111,6 +111,13 @@ enum Draw {
             analyzing(p, m, acc: acc, L: L, R: R, MW: MW, H: H)
         }
         if ui.view == .home, let f = ui.flash { p.fill(CGRect(x: 0, y: H - 112, width: W, height: 112), bg); p.text(p.fit(f, Fonts.vt(40), MW), L, H - 50, Fonts.vt(40), acc) }
+        if let d = dancer {  // the easter egg: a little pixel dancer along the bottom, with a soft glow round him
+            let px: CGFloat = 9, oy = H - 112 - CGFloat(d.lift) * px - 100
+            for pass in 0..<2 { for (y, row) in d.pose.enumerated() { for (x, ch) in row.enumerated() where ch == "#" {
+                let e: CGFloat = pass == 0 ? 2 : 0
+                p.fill(CGRect(x: d.x + CGFloat(x) * px - e, y: oy + CGFloat(y) * px - e, width: px + e * 2, height: px + e * 2), pass == 0 ? NSColor(srgbRed: 0.88, green: 0.84, blue: 1, alpha: 0.75) : nsColor("#050507"))
+            } } }
+        }
         return p.image
     }
 
@@ -262,6 +269,30 @@ enum Draw {
             let f = Fonts.cinzel(k.text.count > 2 ? 36 : 50)
             p.text(k.text, W / 2, H / 2 + 14, f, ink, .center, kern: 4)
         }
+        return p.image
+    }
+
+    /// A tape's top edge, the part you read when it stands in the tray.
+    static func tapeSpine(_ title: String, tint: String) -> CGImage {
+        let p = Paint(950, 76), W: CGFloat = 950
+        p.fill(CGRect(x: 0, y: 4, width: W, height: 68), nsColor(tint), radius: 10)
+        p.text(p.fit(title, Fonts.hand(60), W - 60), 30, 58, Fonts.hand(60), nsColor("#24212b"))
+        return p.image
+    }
+
+    /// The tray's top: the slot every tape stands in.
+    static func trayTop(_ b: Body, w: CGFloat, d: CGFloat) -> CGImage {
+        let p = Paint(Int(w * PX), Int(d * PX))
+        p.fill(CGRect(x: 0, y: 0, width: CGFloat(p.w), height: CGFloat(p.h)), nsColor(b.albedo))
+        for k in 0..<10 {
+            let z = -Layout.tray.d / 2 + 1.4 + Float(k) * 1.3  // the same places as the tapes, from the tray's middle
+            let y = (CGFloat(z) + d / 2) * PX
+            p.fill(CGRect(x: 0.9 * PX, y: y - 0.42 * PX, width: (w - 1.8) * PX, height: 0.84 * PX), nsColor("#060607"), radius: 0.3 * PX)
+        }
+        // the cupholder: a round hole the bin sits in, flush with the top
+        let c = CGPoint(x: (CGFloat(Layout.cup.x - Layout.tray.x) + w / 2) * PX, y: (CGFloat(Layout.cup.z - Layout.tray.z) + d / 2) * PX), r = CGFloat(Layout.cup.r + 0.15) * PX
+        p.ctx.setFillColor(nsColor("#060607").cgColor); p.ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+        p.text("TAPES", w * PX / 2, 13.9 * PX + 0.3 * PX, Fonts.cinzel(15), nsColor(b.ink), .center, kern: 4)
         return p.image
     }
 

@@ -61,9 +61,11 @@ final class Audio {
             guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { continue }
             let n = AVAudioPlayerNode(); engine.attach(n); engine.connect(n, to: sub, format: f.processingFormat)
             nodes[name] = n; stems[name] = f
+            watch(name, n)
             if volume[name] == nil { volume[name] = 0.8 }
         }
         loaded = folder
+        watchMix()
         applyGains()
     }
 
@@ -72,9 +74,15 @@ final class Audio {
     private func applyGains() {
         for (name, n) in nodes {
             let audible = soloed.isEmpty ? !muted.contains(name) : soloed.contains(name)
-            n.volume = audible ? (volume[name] ?? 0.8) : 0
+            n.volume = audible ? Audio.gain(volume[name] ?? 0.8) : 0
         }
+        sub.outputVolume = Audio.gain(master)
     }
+    /// A fader's place (0...1) as a gain: 0.8 is 0 dB, the top is +3.9 dB, like a real fader's throw.
+    static func gain(_ v: Float) -> Float { v <= 0.001 ? 0 : powf(v / 0.8, 2) }
+    static func dbText(_ v: Float) -> String { v <= 0.001 ? "−∞ dB" : (v >= 0.8 ? "+" : "") + String(format: "%.1f", 40 * log10f(v / 0.8)).replacingOccurrences(of: "-", with: "−") + " dB" }
+    /// The master fader, after every stem.
+    var master: Float = 0.8 { didSet { applyGains() } }
 
     /// Plays the stems from a time (seconds), all starting on the same sample.
     func play(from t: Double, only: Set<String>? = nil) {
@@ -92,14 +100,20 @@ final class Audio {
             }
             n.play(at: when)
         }
-        from = t; playing = true
+        from = t; playing = true; self.only = only
     }
+    /// The stems playing now (nil: all of them).
+    private(set) var only: Set<String>?
+    /// Move the playhead: plays on from there if playing.
+    func seek(_ t: Double) { let t = max(0, min(t, length)); if playing { play(from: t, only: only) } else { from = t } }
 
     func stop() {
+        if playing { from = min(position, length) }  // stopping is a pause: PLAY goes on from here
         generation += 1
         for n in nodes.values { n.stop() }
         stopNotes()
         playing = false
+        meters.reset()
     }
 
     /// Where the stems are, in song seconds.
@@ -117,7 +131,7 @@ final class Audio {
         for (name, f) in stems {
             let audible = soloed.isEmpty ? !muted.contains(name) : soloed.contains(name)
             let p = AVAudioPlayerNode(); e.attach(p); e.connect(p, to: e.mainMixerNode, format: f.processingFormat)
-            players.append((p, f, audible ? (volume[name] ?? 0.8) : 0))
+            players.append((p, f, audible ? Audio.gain(volume[name] ?? 0.8) * Audio.gain(master) : 0))
         }
         try e.enableManualRenderingMode(.offline, format: fmt, maximumFrameCount: 4096)
         try e.start()
@@ -177,6 +191,117 @@ final class Audio {
     }
 
     var notesPosition: Double { seq.map { $0.currentPositionInSeconds } ?? 0 }
+
+
+    // ---------------------------------------------------------------- how loud it is right now: meters for the mixer and MIX
+    /// What each stem sends, and the whole mix split into six bands, measured as it plays.
+    @ObservationIgnored let meters = Meters()
+    private func watch(_ name: String, _ n: AVAudioNode) {
+        n.removeTap(onBus: 0)
+        let m = meters
+        n.installTap(onBus: 0, bufferSize: 1024, format: nil) { buf, _ in m.measure(name, buf) }
+    }
+    private var watchingMix = false
+    private func watchMix() {
+        guard !watchingMix else { return }
+        watchingMix = true
+        let m = meters
+        sub.installTap(onBus: 0, bufferSize: 2048, format: nil) { buf, _ in m.bands(buf) }
+    }
+
+    // ---------------------------------------------------------------- a tape you've picked, before it's slotted
+    @ObservationIgnored private var previewers: [AVAudioPlayer] = []
+    @ObservationIgnored private var previewPath: String?
+    /// The folder playing as a preview, if any.
+    var previewing: String? { previewers.contains { $0.isPlaying } ? previewPath : nil }
+    /// Plays a song's stems together from the start (nil stops it).
+    func preview(_ folder: URL?) {
+        for p in previewers { p.stop() }
+        previewers = []; previewPath = nil
+        guard let folder else { return }
+        let ps = Audio.stemOrder.compactMap { try? AVAudioPlayer(contentsOf: folder.appendingPathComponent("stems/\($0).wav")) }
+        guard let t0 = ps.first?.deviceCurrentTime else { return }
+        for p in ps { p.prepareToPlay(); p.play(atTime: t0 + 0.12) }
+        previewers = ps; previewPath = folder.path
+    }
+
+    // ---------------------------------------------------------------- the keyboard's keys
+    @ObservationIgnored private let keysSynth = AVAudioUnitSampler()
+    @ObservationIgnored private var keysProgram: UInt8 = 255
+    /// A key on the NOTES keyboard: the part's own sound from the Mac's General MIDI set.
+    func noteOn(_ p: Int, part: String) {
+        running()
+        if keysSynth.engine == nil { engine.attach(keysSynth); engine.connect(keysSynth, to: engine.mainMixerNode, format: nil) }
+        let program: UInt8 = part == "808" ? 38 : part == "chords" ? 89 : 80
+        if program != keysProgram {
+            keysProgram = program
+            let dls = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
+            try? keysSynth.loadSoundBankInstrument(at: dls, program: program, bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB), bankLSB: 0)
+        }
+        keysSynth.startNote(UInt8(max(0, min(127, p))), withVelocity: 96, onChannel: 0)
+    }
+    func noteOff(_ p: Int) { keysSynth.stopNote(UInt8(max(0, min(127, p))), onChannel: 0) }
+    /// The pitch wheel (−1...1, two semitones each way) and the mod wheel (0...1).
+    func bend(_ v: Float) { if keysSynth.engine != nil { keysSynth.sendPitchBend(UInt16(max(0, min(16383, 8192 + v * 8191))), onChannel: 0) } }
+    func mod(_ v: Float) { if keysSynth.engine != nil { keysSynth.sendController(1, withValue: UInt8(max(0, min(127, v * 127))), onChannel: 0) } }
+
+    // ---------------------------------------------------------------- little sounds made in code: the imp, thuds
+    private func oneShot(_ seconds: Double, gain: Float, _ make: (inout [Float]) -> Void) {
+        guard soundsOn else { return }
+        running()
+        let fmt = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!, n = Int(seconds * 44100)
+        var x = [Float](repeating: 0, count: n); make(&x)
+        let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n))!; b.frameLength = AVAudioFrameCount(n)
+        for i in 0..<n { b.floatChannelData![0][i] = x[i] * gain }
+        let node = AVAudioPlayerNode(); engine.attach(node); engine.connect(node, to: engine.mainMixerNode, format: fmt)
+        node.scheduleBuffer(b) { [weak self] in Task { @MainActor in self?.engine.detach(node) } }
+        node.play()
+    }
+    /// A square wave sliding between pitches, through a soft low-pass.
+    private static func chirp(_ x: inout [Float], from t0: Double, len: Double, f: (Double) -> Double, env: (Double) -> Float, cut: Float = 0.35) {
+        var ph = 0.0, lp: Float = 0
+        let a = Int(t0 * 44100), n = min(x.count - a, Int(len * 44100))
+        guard n > 0 else { return }
+        for i in 0..<n {
+            let t = Double(i) / 44100
+            ph += f(t) / 44100; let sq: Float = ph.truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : -1
+            lp += (sq - lp) * cut
+            x[a + i] += lp * env(t)
+        }
+    }
+    /// A tiny rising squeak, two chirps (the imp, picked up or up to something).
+    func squeak() {
+        oneShot(0.22, gain: 0.09) { x in
+            for (d, f0, f1) in [(0.0, 900.0, 1900.0), (0.09, 1200.0, 2600.0)] {
+                Audio.chirp(&x, from: d, len: 0.09, f: { f0 * pow(f1 / f0, min(1, $0 / 0.07)) }, env: { t in Float(min(1, t / 0.01) * exp(-max(0, t - 0.01) * 50)) })
+            }
+        }
+    }
+    /// Into the bin: a loud, wobbling squeal that falls away, so you hear him go.
+    func eek() {
+        oneShot(0.6, gain: 0.16) { x in
+            Audio.chirp(&x, from: 0, len: 0.55, f: { t in (t < 0.08 ? 1500 + 1100 * t / 0.08 : 2600 * pow(500.0 / 2600, min(1, (t - 0.08) / 0.42))) + 140 * sin(2 * .pi * 24 * t) },
+                        env: { t in Float(t < 0.02 ? t / 0.02 : t < 0.3 ? 1 : max(0, 1 - (t - 0.3) / 0.22)) }, cut: 0.42)
+        }
+    }
+    /// A puff of smoke: a short pop of noise.
+    func poof() {
+        oneShot(0.25, gain: 0.5) { x in
+            var lp: Float = 0, bp: Float = 0
+            for i in 0..<x.count {
+                let t = Float(i) / 44100, r = Float.random(in: -1...1)
+                lp += (r - lp) * 0.04; bp += (r - bp) * 0.25
+                x[i] = (bp - lp) * expf(-t * 60) * 0.8 + lp * expf(-t * 22) * 1.6
+            }
+        }
+    }
+    /// A soft knock (a hop, a tape landing).
+    func thud(_ level: Float) {
+        oneShot(0.18, gain: level) { x in
+            var lp: Float = 0
+            for i in 0..<x.count { let t = Float(i) / 44100; lp += (Float.random(in: -1...1) - lp) * 0.08; x[i] = (lp * 0.8 + sinf(2 * .pi * 90 * t) * 0.7) * expf(-t * 38) }
+        }
+    }
 
     // ---------------------------------------------------------------- clicks and the CLI's sounds
     var soundsOn = true
@@ -315,5 +440,50 @@ enum HomeSounds {
     static func make() async {
         let list = names.map { "'\($0)'" }.joined(separator: ",")
         try? await Engine.shared.python("from utopialab import sounds\nfor n in [\(list)]: sounds._file(n)")
+    }
+}
+
+/// Live levels, measured on the audio thread and read on the main one.
+final class Meters: @unchecked Sendable {
+    private let lock = NSLock()
+    private var rms: [String: Float] = [:]
+    private var band = [Float](repeating: 0, count: 6), total: Float = 0, at = Date.distantPast
+    // six band-passes, one per band the MIX view shows: SUB, BASS, LO MID, MID, HI MID, HIGH
+    private static let centres: [Float] = [38, 120, 360, 1000, 3500, 11000]
+    private var z = [[Float]](repeating: [0, 0, 0, 0], count: 6)
+
+    func measure(_ name: String, _ buf: AVAudioPCMBuffer) {
+        guard let d = buf.floatChannelData else { return }
+        var s: Float = 0; let n = Int(buf.frameLength), ch = Int(buf.format.channelCount)
+        for c in 0..<ch { for i in 0..<n { s += d[c][i] * d[c][i] } }
+        let v = n > 0 ? sqrtf(s / Float(n * max(1, ch))) : 0
+        lock.lock(); rms[name] = v; lock.unlock()
+    }
+    func bands(_ buf: AVAudioPCMBuffer) {
+        guard let d = buf.floatChannelData else { return }
+        let n = Int(buf.frameLength), sr = Float(buf.format.sampleRate)
+        var out = [Float](repeating: 0, count: 6), all: Float = 0
+        for (k, fc) in Meters.centres.enumerated() {  // RBJ band-pass, Q 0.9
+            let w = 2 * Float.pi * min(fc, sr * 0.45) / sr, alpha = sinf(w) / (2 * 0.9), a0 = 1 + alpha
+            let b0 = alpha / a0, b2 = -alpha / a0, a1 = -2 * cosf(w) / a0, a2 = (1 - alpha) / a0
+            var (x1, x2, y1, y2) = (z[k][0], z[k][1], z[k][2], z[k][3]), e: Float = 0
+            for i in 0..<n {
+                let x = d[0][i], y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2
+                x2 = x1; x1 = x; y2 = y1; y1 = y; e += y * y
+            }
+            z[k] = [x1, x2, y1, y2]; out[k] = e
+        }
+        for i in 0..<n { all += d[0][i] * d[0][i] }
+        lock.lock(); band = out; total = n > 0 ? all / Float(n) : 0; at = Date(); lock.unlock()
+    }
+    /// A stem's level now, in dB (−120 when silent).
+    func db(_ name: String) -> Float { lock.lock(); defer { lock.unlock() }; let v = rms[name] ?? 0; return v > 0 ? 20 * log10f(v) : -120 }
+    func reset() { lock.lock(); rms = [:]; band = [Float](repeating: 0, count: 6); total = 0; lock.unlock() }
+    /// The mix now: its mean square, and each band's share of the energy. Nil when nothing's playing.
+    func mix() -> (ms: Float, shares: [Float])? {
+        lock.lock(); defer { lock.unlock() }
+        guard Date().timeIntervalSince(at) < 0.3 else { return nil }
+        let sum = band.reduce(0, +)
+        return (total, sum > 0 ? band.map { $0 / sum } : band)
     }
 }
