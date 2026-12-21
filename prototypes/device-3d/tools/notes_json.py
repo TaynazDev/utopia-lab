@@ -88,7 +88,7 @@ def from_results(folder: Path) -> tuple[str, dict]:
     hits = sample_hits(report, {"808": folder / "stems" / "bass.wav", "synths": folder / "stems" / "other.wav", "full": song})
     return title, {"title": title, "stems": STEMS(title), "mix": MIXER(title, have), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
                    "parts": parts, "hits": hits, "overview": overview_of(report),
-                   "master": report.get("mix") or None}
+                   "master": report.get("mix") or None, "sounds": {**(report.get("sound") or {}), "presets": report.get("vital") or {}}}
 
 
 def overview_of(report: dict) -> dict:
@@ -167,7 +167,9 @@ def example() -> dict:
     hits = sample_hits(report, {"808": Audio(track.parts["bass"].astype("float32"), track.sr),
                                 "synths": Audio(track.parts["other"].astype("float32"), track.sr),
                                 "full": Audio(track.mix.astype("float32"), track.sr)})
-    from utopialab import mix as mixing, music, recipe
+    from types import SimpleNamespace as N
+
+    from utopialab import mix as mixing, music, recipe, sound
     from utopialab.tempo import Grid
 
     pc = PITCH_CLASSES[track.tonic]
@@ -179,11 +181,17 @@ def example() -> dict:
         "sections": recipe.sections({n: Audio(a.astype("float32"), track.sr) for n, a in track.parts.items()}, grid, length),
         "progression": [{"bar": i + 1, "name": n, "roman": ""} for i, n in enumerate(names)],
     }
+    # the sounds, measured by the engine the same way analyze does; the 808's slides use the generator's own slide time
+    notes808 = [N(start=n.start, end=n.end, length=n.end - n.start, pitch=n.pitch, cents=0, drop=None, velocity=100,
+                  glides=[N(start=n.glide_at, end=n.glide_at + ex.GLIDE_TIME, pitch=n.glide_to, time=ex.GLIDE_TIME)] if n.glide_at else [])
+                for n in track.bass_notes]
+    played = [N(start=a, end=b, length=b - a, pitch=p, velocity=100) for a, b, p, _ in chords + melody]
+    sounds = {"808": sound.eight08(track.parts["bass"], track.sr, notes808), "synths": sound.synths(track.parts["other"], track.sr, played), "presets": {}}
     held = {}
     for s, e, p, _ in bass:
         held[p] = held.get(p, 0) + e - s
     return {
-        "title": "example track", "stems": STEMS("example_track"), "mix": MIXER("example_track", track.parts), "overview": overview, "master": mixing.measure(track.mix, track.sr), "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
+        "title": "example track", "stems": STEMS("example_track"), "mix": MIXER("example_track", track.parts), "overview": overview, "master": mixing.measure(track.mix, track.sr), "sounds": sounds, "bpm": track.bpm, "barOne": track.bar_one, "beatsPerBar": 4,
         "parts": {
             "808": {"notes": rounded(bass), "tips": [
                 "It comes in on bar 3 and follows the root of each chord.",
