@@ -157,6 +157,55 @@ function openStyles(from) {
     ok: (i) => { const n = STYLES[i]; if (!n) return listBack(); o.styles = o.styles.includes(n) ? o.styles.filter((x) => x !== n) : STYLES.filter((x) => x === n || o.styles.includes(x)); },
   };
 }
+// ---------------------------------------------------------------- reading on the screen: the guide, your tutorials, rebuilds, the skill
+const books = {};
+const book = (url) => books[url] || (books[url] = fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => (books[url] = { d }, d)));
+const withBook = (url, fn) => { const b = books[url]; if (b && 'd' in b) fn(b.d); else book(url).then((d) => { fn(d); refresh(); }); }; // at once when it's loaded, so BACK lands on the list straight away
+function openPage(title, body, back) { S.page = { title, body, back, head: S.list?.title || 'UTOPIA', scroll: 0, lines: null }; S.view = 'page'; S.list = null; }
+function pageBack() { const b = S.page?.back; S.page = null; if (b) b(); else S.view = 'home'; }
+function openGuide(cursor = 0) { withBook('notes/guide.json', (g) => {
+  const ch = g?.chapters || [];
+  S.view = 'list'; S.list = {
+    title: 'GUIDE', from: 'home', cursor, hint: 'OK reads it', empty: 'the guide is missing: run tools/library_json.py',
+    rows: () => ch.map((c) => ({ label: c.title, right: c.n })),
+    ok: (i) => openPage(ch[i].n + '. ' + ch[i].title, ch[i].body, () => openGuide(i)),
+  };
+}); }
+function openTutorials(cursor = 0) { withBook('audio/tutorials.json', (d) => {
+  const all = d || [];
+  S.view = 'list'; S.list = {
+    title: 'TUTORIALS', from: 'home', cursor, hint: 'OK reads it', empty: 'No tutorials yet. Save them as .md files in ~/Music/utopia.lab/tutorials.',
+    rows: () => all.map((t) => ({ label: t.title })),
+    ok: (i) => openPage(all[i].title, all[i].body, () => openTutorials(i)),
+  };
+}); }
+function openRebuilds(cursor = 0) {
+  const ready = () => tapes.filter((t) => t.place !== 'bin' && t.song.status === 'ready').sort((a, b) => a.song.id - b.song.id);
+  for (const t of ready()) loadNotes(t.song).then(refresh);
+  const has = (t) => { const rb = t.song.notesData?.rebuilds; return rb ? [rb.reaper && 'REAPER', rb.fl && 'FL'].filter(Boolean).join(' · ') : ''; };
+  S.view = 'list'; S.list = {
+    title: 'REBUILDS', from: 'home', cursor, hint: 'OK says where it is', empty: 'No songs read yet. Press + to add one.',
+    rows: () => ready().map((t) => ({ label: t.song.title, right: has(t) || 'none yet', off: !has(t), tint: TINTS[(t.song.id - 1) % 4] })),
+    ok: (i) => {
+      const t = ready()[i], rb = t.song.notesData?.rebuilds || {};
+      const body = rb.reaper || rb.fl ? [
+        rb.reaper && `REAPER: ${rb.reaper}\nDouble-click it in Finder. The real song sits on top, muted, so you can flip between it and the rebuild. Then the stems, one MIDI track per part, and a marker on each section.`,
+        rb.fl && `FL Studio: the "${rb.fl}" folder\nOpen "How to rebuild it in FL Studio.txt" in it and follow it step by step. The MIDI and the stems are next to it.`,
+        `Both are in ${S.saveDir}/${t.song.title}.`,
+      ].filter(Boolean).join('\n\n') : 'No rebuild yet.\n\nSlot the tape and press REAPER or FL on the device to make one.';
+      openPage(t.song.title, body, () => openRebuilds(i));
+    },
+  };
+}
+function openSkill() { withBook('notes/guide.json', (g) => {
+  const steps = g?.skill || [];
+  openPage('Teach Claude', 'This makes utopia-lab-skill.zip and shows it in Finder. Add it to Claude once, and Claude can read every breakdown you give it.\n\n' + steps.map((x, i) => `${i + 1}. ${x}`).join('\n') + '\n\n`$ utopia skill`', null);
+}); }
+function openExample() {
+  const t = tapes.find((o) => o.song.title === 'example track');
+  if (t && t.place !== 'bin') quietSelect(t);
+  openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\nDrag it onto the device to load it.\n\n`$ utopia example`', null);
+}
 function quietSelect(t) { S.selected = t || null; for (const o of tapes) o.outline.visible = o === t; }
 function shortMeta(s) {
   if (s.status !== 'ready') return metaOf(s).replace('not read yet', 'waiting');
@@ -654,7 +703,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE' };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE', page: S.page?.head };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -792,9 +841,31 @@ function drawLCD() {
   } else if (S.view === 'list' && S.list) {
     const rows = S.list.rows(); S.list.cursor = clamp(S.list.cursor, 0, Math.max(0, rows.length - 1));
     if (rows.length) drawRows(rows, S.list.cursor, 180, 62, 52, 9);
-    else { g.font = '46px VT323'; g.fillStyle = dim; g.fillText(S.list.empty || '', L, 200); }
+    else { g.font = '46px VT323'; g.fillStyle = dim; wrap(S.list.empty || '', L, 200, 48); }
     g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
     g.font = '46px VT323'; g.fillStyle = dim; g.fillText(S.list.hint || '', L, H - 60);
+  } else if (S.view === 'page' && S.page) {
+    const P = S.page;
+    g.font = '56px VT323'; g.fillStyle = hi; const top = wrap(P.title, L, 196, 54) + 6;
+    if (!P.lines || P.top !== top) { // wrapped once: bullets indent, `commands` in the accent colour
+      g.font = '40px VT323'; P.lines = []; P.top = top;
+      for (const raw of P.body.split('\n')) {
+        let t = raw.trim().replace(/^[-*] /, '• ').replace(/^#+ /, ''); const cmd = /^`[^`]+`$/.test(t); t = t.replace(/`/g, '');
+        if (!t) { P.lines.push({ t: '', gap: true }); continue; }
+        const ind = /^(• |\d+\. )/.test(t) ? 26 : 0; let line = '', first = true;
+        for (const w of t.split(' ')) {
+          if (line && g.measureText(line + ' ' + w).width > MW - (first ? 0 : ind)) { P.lines.push({ t: line, x: first ? 0 : ind, cmd }); line = w; first = false; } else line = line ? line + ' ' + w : w;
+        }
+        P.lines.push({ t: line, x: first ? 0 : ind, cmd, head: /^#/.test(raw.trim()) });
+      }
+      while (P.lines.at(-1)?.gap) P.lines.pop();
+    }
+    const lh = 42, vis = Math.floor((H - 130 - top) / lh), max = Math.max(0, P.lines.length - vis); P.scroll = clamp(P.scroll, 0, max);
+    g.font = '40px VT323';
+    P.lines.slice(P.scroll, P.scroll + vis).forEach((l, i) => { g.fillStyle = l.cmd ? acc : l.head ? hi : text; g.fillText(l.t, L + (l.x || 0), top + 20 + i * lh); });
+    if (max) { const tr = vis * lh, bar = Math.max(30, tr * vis / P.lines.length); g.fillStyle = '#25242f'; g.fillRect(R - 6, top - 10, 6, tr); g.fillStyle = S.accent; g.fillRect(R - 6, top - 10 + (tr - bar) * P.scroll / max, 6, bar); }
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
+    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(max ? '▲▼ scroll · BACK' : 'BACK', L, H - 60);
   } else if (S.view === 'analyzing' && job) {
     const stepIx = Math.min(STEPS.length - 1, Math.floor(job.t / TICKS_PER_STEP)), step = STEPS[stepIx];
     const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
@@ -1214,8 +1285,9 @@ function press(id) {
     if (s.view === 'command') { const n = OPTIONS[s.cmd].length; s.optCursor = (s.optCursor + d + n) % n; }
     if (s.view === 'options') s.setCursor = (s.setCursor + d + OPT_ROWS.length) % OPT_ROWS.length;
     if (s.view === 'save') s.saveCursor = (s.saveCursor + d + SAVE_ROWS.length) % SAVE_ROWS.length;
+    if (s.view === 'page' && s.page) s.page.scroll = Math.max(0, s.page.scroll + d * 4);
     if (s.view === 'list' && s.list) { const rows = s.list.rows(), n = rows.length; if (n) { s.list.cursor = (s.list.cursor + d + n) % n; s.list.move?.(rows[s.list.cursor]); } }
-  } else if (id === 'back') { if (s.view === 'list' && s.list) listBack(); else if (s.view === 'save' && s.saveFor) { s.view = s.saveFor.back; s.saveFor = null; if (s.view === 'home') s.cmd = null; } else { s.view = 'home'; s.cmd = null; s.list = null; } }
+  } else if (id === 'back') { if (s.view === 'page') pageBack(); else if (s.view === 'list' && s.list) listBack(); else if (s.view === 'save' && s.saveFor) { s.view = s.saveFor.back; s.saveFor = null; if (s.view === 'home') s.cmd = null; } else { s.view = 'home'; s.cmd = null; s.list = null; } }
   else if (id === 'plus') newTape();
   else if (id === 'eject') { ejectTape(); return; }
   else if (id === 'tidy') { tidy(); return; }
@@ -1239,6 +1311,11 @@ function press(id) {
     else if (item === 'mix') openMix();
     else if (item === 'sounds') openSounds();
     else if (item === 'recipe') openRecipe();
+    else if (item === 'guide') openGuide();
+    else if (item === 'tutorials') openTutorials();
+    else if (item === 'rebuilds') openRebuilds();
+    else if (item === 'skill') openSkill();
+    else if (item === 'example') openExample();
     else if (item === 'sample') openSampler();
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);

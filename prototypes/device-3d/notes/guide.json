@@ -1,0 +1,76 @@
+{
+ "chapters": [
+  {
+   "n": "1",
+   "word": "start",
+   "title": "What it does",
+   "body": "utopia.lab takes a song apart, like taking a toy apart to see how it works.\n\nYou give it a song. It pulls the song into pieces: the drums, the 808, the synths and the voice. Then it listens to each piece and writes down every note, so you can play it again yourself.\n\nEach piece is called a stem. Each written-down part is a MIDI file: notes your music program can play."
+  },
+  {
+   "n": "2",
+   "word": "on",
+   "title": "Turn it on",
+   "body": "Open the Terminal app. Type this and press Enter:\n\n    `source ~/utopia-lab/.venv/bin/activate`\n\nDo it once every time you open a new Terminal window. Now type:\n\n    `utopia`\n\nYou see every command. That means it's on."
+  },
+  {
+   "n": "3",
+   "word": "analyze",
+   "title": "Take a song apart",
+   "body": "1. Type `utopia analyze ` (with a space at the end).\n2. Drag your song from Finder into the Terminal window. Its name appears.\n3. Press Enter.\n4. It asks what kind of music it is. Pick a number, or just press Enter to skip.\n5. Wait. A 5-minute song takes a few minutes. You'll see each step tick off.\n\nWhen it's done it prints what it found: how fast the song is (BPM), what key it's in, the 808 notes, the drums and more.\n\nTry it first on the practice song:\n\n    `utopia example`\n    `utopia analyze example_track.wav`"
+  },
+  {
+   "n": "4",
+   "word": "auto",
+   "title": "What it does by itself",
+   "body": "When you run `utopia analyze`, it does all of this for you, with no clicking:\n\n- Splits the song into stems: drums, 808, synths and vocals (and guitar and piano if they're there). The drums get split again: kick, snare, hats, toms and cymbals.\n- Writes the notes of each part as MIDI: `808.mid`, `drums.mid`, `melody.mid`, `keys.mid` and `chords.mid`.\n- Writes a report of everything it found (`report.txt`) and a recipe: how to make a beat like it, step by step (`recipe.md`).\n- Saves it all in one folder: `~/Music/utopia.lab/` and then the song's name. In Finder, that's your Music folder, then utopia.lab.\n- Makes starting sounds for Vital, in the song's Vital folder:\n  - `ETHANOL 808.vital`: an 808 rebuilt to sound like the song's (same tone, same pitch drop, same fade). Its very start is the song's real 808 hit, so it has the same punch.\n  - `ETHANOL 808 hit.vital`: the song's own 808, using its cleanest hit, so you can play it on every key.\n  - `ETHANOL lead.vital`: a sound for the melody, with the same buzz and brightness as the song's.\n    If the melody's notes fade away by themselves, like a bell or a plucked string, you get `ETHANOL pluck.vital` instead: it fades and gets darker just like the song's.\n  - `ETHANOL pad.vital`: a sound for the chords, with the same swell, fade, brightness and width.\n\n  A supersaw is lots of copies of one sound (called voices), each tuned a tiny bit differently, so it sounds huge. utopia.lab listens for how far apart the copies are. If the chords are a supersaw, you get `ETHANOL supersaw.vital` instead of the pad; if the melody is, you get `ETHANOL supersaw lead.vital` instead of the lead. Both get 7 voices, tuned just as far apart as the song's.\n\n  Some songs stack several synths on the same notes, an octave apart, to sound thick. Then you get one super synth (`ETHANOL super synth.vital`) instead of a lead and a pad: a solid middle, a wide top, and a low octave if the song has one, all in one sound, so you don't have to layer it yourself. A long note held underneath for seconds gets its own `ETHANOL held.vital`, which swoops up into each note just like the song. If the song starts on a different synth before the main one comes in, that one gets `ETHANOL intro synth.vital`. If the song fades it in or out, draw that fade on the track in your DAW.\n\n  (They're named after your song, so yours say your song's name, not ETHANOL.) Double-click one to open it in Vital.\n\nThese are starting points. The computer picked them for you. If you want a different sound, pick it yourself, by ear, with `utopia sample`. That's the next chapter."
+  },
+  {
+   "n": "5",
+   "word": "sample",
+   "title": "Make a Vital sound",
+   "body": "This cuts one sound out of the song, like an 808 hit, and turns it into a Vital preset: a sound you can play on every key, in tune.\n\nTake the song apart first (chapter 3). Then:\n\n1. Type `utopia sample` and the song's name, like `utopia sample ETHANOL`. Press Enter.\n2. A small window floats up. It shows the song as a wave.\n3. Pick what to cut from, at the top: 808, synths or full (the whole song).\n4. Scroll (or drag) to slide the song under the glowing box. Whatever is in the box is your sound.\n5. The little dots under the song mark clean hits. They're good places to start.\n6. Press space to listen. Move it a bit and listen again until it sounds right.\n7. Make it longer or shorter with the slider, or the ↑ ↓ keys.\n8. Press Keep (or Enter). Done!\n\nYour sound is saved in the song's folder, inside Vital, with a name like `ETHANOL 808 (sampled).vital`. Double-click it to open it in Vital, or drag it onto Vital."
+  },
+  {
+   "n": "6",
+   "word": "change",
+   "title": "Change your sound",
+   "body": "Don't like a sound? Easy:\n\n- Swap the starting 808. Don't like `ETHANOL 808 hit.vital`? Make your own with `utopia sample ETHANOL` (chapter 5) and use that one instead. The starting sounds stay, and yours sit next to them with (sampled) in the name.\n- Your sounds are safe. Taking the song apart again remakes the starting sounds, but it never touches the ones with (sampled) in the name.\n\n- Try a different moment. Run `utopia sample ETHANOL` again and keep a new one. It replaces your old one, so there's only ever one `ETHANOL 808 (sampled).vital`. Want to keep the old one too? Rename it in Finder first.\n- Throw one away. Open the song's Vital folder in Finder and drag the one you don't want to the Bin.\n- Use a different part. Click 808, synths or full at the top of the window. Or start with it chosen: `utopia sample ETHANOL --from synths`\n- Cut an exact moment. If you know the time, type it and it saves straight away. This cuts 1.2 seconds starting at 54.6 seconds in:\n\n    `utopia sample ETHANOL --from 808 --at 0:54.6 --length 1.2`\n\n- Drums or vocals. These are picked in the Terminal instead of the window: `utopia sample ETHANOL --text`. Pick a number to hear a hit, then follow what it says.\n- Use your web browser instead of the floating window: `utopia sample ETHANOL --page`"
+  },
+  {
+   "n": "7",
+   "word": "keys",
+   "title": "Keys in the sampler window",
+   "body": "- scroll or drag: move through the song\n- ← →: nudge it a tiny bit. Hold shift to nudge more.\n- ↑ ↓: longer or shorter\n- space: play or stop\n- Enter: keep it as a Vital preset\n- ⌘ + and ⌘ −, or drag the corner: make the window bigger or smaller\n- ⌖: keep the window on top of everything else\n- …: show these keys in the window\n- esc or ✕: close it"
+  },
+  {
+   "n": "8",
+   "word": "daw",
+   "title": "Rebuild it in your music program",
+   "body": "`utopia reaper ETHANOL.mp3 --open`\n\nmakes a REAPER project with everything lined up: the stems, the MIDI, and sounds that already play. If you have Vital, the 808, melody and chords open in Vital with the presets utopia.lab built from the song.\n\n    `utopia fl ETHANOL.mp3 --open`\n\nmakes a folder for FL Studio. Drag the files in. A guide inside tells you each step, including which Vital preset goes on which part."
+  },
+  {
+   "n": "9",
+   "word": "claude",
+   "title": "Ask Claude how it was made",
+   "body": "1. Once: `utopia skill`, then add the file it makes in the Claude app (Settings, then Capabilities, then Skills).\n2. Then: `utopia claude ETHANOL.mp3` writes a breakdown of the song.\n3. Drag the breakdown into a Claude chat and ask, \"How was this made?\""
+  },
+  {
+   "n": "10",
+   "word": "more",
+   "title": "More commands",
+   "body": "- `utopia notes ETHANOL.mp3`: every 808 note, bar by bar. Add `--part melody` for the melody.\n- `utopia recipe ETHANOL.mp3`: the recipe again\n- `utopia tutorials`: your own how-to files\n- `utopia genres`: the kinds of music it knows\n- `utopia accent mint`: change its colour (`utopia accent` shows them all)\n- `utopia example`: make the practice song\n- `utopia guide`: this guide\n- Any command with `--help` after it shows everything it can do, like `utopia sample --help`"
+  },
+  {
+   "n": "11",
+   "word": "help",
+   "title": "If something goes wrong",
+   "body": "- \"no results for this track yet\": take the song apart first, with `utopia analyze`.\n- \"utopia: command not found\": turn it on first (chapter 2).\n- The sampler window doesn't show up: use `utopia sample ETHANOL --page` to open it in your browser.\n- Too noisy? Type `export UTOPIA_SOUNDS=off` to turn off its sounds in this Terminal window.\n- Stuck? Press control and C together to stop whatever is running."
+  }
+ ],
+ "skill": [
+  "Open the Claude app (or claude.ai) and go to Settings, then Capabilities.",
+  "Make sure Code execution and file creation is on: skills need it.",
+  "Under Skills, choose Upload skill and pick utopia-lab-skill.zip.",
+  "That's it. Drag a breakdown into any chat and Claude will use the skill."
+ ]
+}
