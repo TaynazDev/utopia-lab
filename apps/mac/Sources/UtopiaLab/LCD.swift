@@ -280,19 +280,24 @@ enum Draw {
         return p.image
     }
 
-    /// The tray's top: the slot every tape stands in.
+    /// The tray's top: a slot for every tape, all the way down to the cupholder. w runs from just inside the
+    /// tray's left edge to just over the device's edge.
     static func trayTop(_ b: Body, w: CGFloat, d: CGFloat) -> CGImage {
-        let p = Paint(Int(w * PX), Int(d * PX))
+        let p = Paint(Int(w * PX), Int(d * PX)), vis = w - CGFloat(Layout.over)
         p.fill(CGRect(x: 0, y: 0, width: CGFloat(p.w), height: CGFloat(p.h)), nsColor(b.albedo))
-        for k in 0..<10 {
-            let z = -Layout.tray.d / 2 + 1.4 + Float(k) * 1.3  // the same places as the tapes, from the tray's middle
-            let y = (CGFloat(z) + d / 2) * PX
-            p.fill(CGRect(x: 0.9 * PX, y: y - 0.42 * PX, width: (w - 1.8) * PX, height: 0.84 * PX), nsColor("#060607"), radius: 0.3 * PX)
+        for k in 0..<Layout.slots {
+            let y = (CGFloat(-Layout.tray.d / 2 + 1.4 + Float(k) * 1.3) + d / 2) * PX
+            p.fill(CGRect(x: 0.8 * PX, y: y - 0.42 * PX, width: (vis - 1.6) * PX, height: 0.84 * PX), nsColor("#060607"), radius: 0.3 * PX)
         }
-        // the cupholder: a round hole the bin sits in, flush with the top
-        let c = CGPoint(x: (CGFloat(Layout.cup.x - Layout.tray.x) + w / 2) * PX, y: (CGFloat(Layout.cup.z - Layout.tray.z) + d / 2) * PX), r = CGFloat(Layout.cup.r + 0.15) * PX
-        p.ctx.setFillColor(nsColor("#060607").cgColor); p.ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-        p.text("TAPES", w * PX / 2, 13.9 * PX + 0.3 * PX, Fonts.cinzel(15), nsColor(b.ink), .center, kern: 4)
+        return p.image
+    }
+
+    /// Where the tray's top is solid (white) and where the cupholder's hole goes through it (black).
+    static func trayHole(w: CGFloat, d: CGFloat) -> CGImage {
+        let p = Paint(Int(w * PX / 4), Int(d * PX / 4)), s = PX / 4
+        p.fill(CGRect(x: 0, y: 0, width: CGFloat(p.w), height: CGFloat(p.h)), .white)
+        let c = CGPoint(x: (CGFloat(Layout.cup.x - (Layout.tray.x - Layout.tray.w / 2)) - 0.1) * s, y: (CGFloat(Layout.cup.z - Layout.tray.z) + d / 2) * s), r = CGFloat(Layout.cup.r + 0.03) * s
+        p.fill(CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), .black, radius: r)
         return p.image
     }
 
