@@ -291,6 +291,7 @@ const BODIES = {
   graphite: { albedo: '#2c2d31', side: '#2a2b2f', rough: 0.42, metal: 0.6, sheen: true, ink: '#a5a6ad', well: '#19191c', logo: '#e9e7f0', engrave: '#4d4e54' },
   light: { albedo: '#d3d4d7', side: '#c9cacd', rough: 0.4, metal: 0.55, sheen: true, ink: '#3c3d42', well: '#b2b3b8', logo: '#1e1e22', engrave: '#9c9da2' },
   silver: { albedo: '#cfd2d5', side: '#c6c9cc', rough: 0.32, metal: 1.0, sheen: true, ink: '#2f3135', well: '#9fa2a7', logo: '#1c1d20', engrave: '#8c8f94', brushed: true },
+  starlight: { albedo: '#e2d9c8', side: '#d9cfbc', rough: 0.34, metal: 0.92, sheen: true, ink: '#4a4337', well: '#bfb4a0', logo: '#2a251d', engrave: '#a69c89', grain: true }, // the MacBook Air's warm champagne
   'space grey': { albedo: '#606267', side: '#5a5c61', rough: 0.38, metal: 0.9, sheen: true, ink: '#dcdde0', well: '#3c3e42', logo: '#f2f2f4', engrave: '#45474b', grain: true },
   midnight: { albedo: '#2a2346', side: '#251f3f', rough: 0.58, metal: 0.12, ink: '#b9b0dc', well: '#18142b', logo: '#efeaff', engrave: '#4a4170' },
   cherry: { albedo: '#a3262c', side: '#981f26', rough: 0.5, metal: 0.08, ink: '#ffd9d6', well: '#6d1419', logo: '#fff2ef', engrave: '#c4474c' },
