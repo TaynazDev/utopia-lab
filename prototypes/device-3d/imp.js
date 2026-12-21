@@ -72,7 +72,7 @@ export function createImp(ctx) {
       if (k >= 1) { ctx.scene.remove(p.sp); p.sp.material.dispose(); return false; }
       p.v.multiplyScalar(Math.pow(0.15, dt)); p.v.y += 1.5 * dt; p.sp.position.addScaledVector(p.v, dt);
       const s = p.s0 * (1 + 3.5 * Math.sqrt(k)); p.sp.scale.set(s, s, s); p.sp.material.rotation += p.spin * dt;
-      p.sp.material.opacity = (k < 0.12 ? k / 0.12 : 1 - (k - 0.12) / 0.88) * 0.75;
+      p.sp.material.opacity = (k < 0.12 ? k / 0.12 : 1 - (k - 0.12) / 0.88) * 0.6;
       return true;
     });
   }
