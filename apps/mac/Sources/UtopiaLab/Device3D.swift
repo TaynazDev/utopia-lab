@@ -21,13 +21,12 @@ enum Layout {
     static let devAt: SIMD3<Float> = [7, 0, -1]
     // the window's add-ons, on the device's left: the tray, and the cupholder in front of it (the device's space)
     static let tray = (x: Float(-26.5), z: Float(0), w: Float(13.0), d: Float(34.0))
-    static let over: Float = 0.3   // how far the tray's top runs over the device's edge
-    static let tuck: Float = 1.6   // how far the tray reaches in under the device, so there's no seam
     static var slots: Int { Int((cup.z - cup.r - 1.2 - (-tray.d / 2 + 1.4)) / 1.3) + 1 }
-    static let cup = (x: Float(-26.5), z: Float(10.5), r: Float(3.0), h: Float(7.5))
+    static let cup = (x: Float(-26.5), z: Float(10.5), r: Float(3.0), h: Float(3.5))
     // the desk, in full screen (the room's space)
-    static let bin = (x: Float(-26), z: Float(13), r: Float(3.6), h: Float(6.5))
+    static let bin = (x: Float(-47), z: Float(9), r: Float(3.6), h: Float(6.5))
     static let stack = (x: Float(-27), z: Float(-6))
+    static let trayAway: SIMD3<Float> = [-7, 0, 0]   // where the tray floats in full screen, from its place on the device
     static let LIFT: Float = 8
 }
 
@@ -184,21 +183,19 @@ final class DeviceScene {
 
     // ---------------------------------------------------------------- the tray, the cupholder and the bin
     private let desk = ModelEntity()
-    private let tray = Entity(), trayBody = ModelEntity(), trayTop = ModelEntity(), canInside = ModelEntity()
+    private let tray = Entity(), trayBody = ModelEntity(), trayTop = ModelEntity(), canInside = ModelEntity(), canFloor = ModelEntity()
     private let cup = Entity(), can = ModelEntity(), basket = Entity()
 
     private func buildTray() {
-        let T = Layout.tray, C = Layout.cup, h = Layout.DH - 0.01, w = T.w + Layout.tuck, cx = T.x + Layout.tuck / 2
+        let T = Layout.tray, C = Layout.cup, h = Layout.DH - 0.01, w = T.w, cx = T.x
         // the tray: one block in the device's finish, tucked in under its side, with a slot per tape and a round
         // hole at the front the bin sits in, like a cupholder
         trayBody.model = ModelComponent(mesh: Rig.rounded(w, h, T.d, radius: 1.0, chamfer: 0.12, hole: (C.x - cx, C.z - T.z, C.r + 0.03)), materials: [pbr("#2a2b2f", rough: 0.42, metal: 0.6)])
         trayBody.position = [cx, Layout.FOOT + h / 2, T.z]
         Rig.hittable(trayBody, "tray:body", w: w, h: h, d: T.d)
         tray.addChild(trayBody)
-        // the top lies a hair above the device's and runs over its edge, so the crease between them is covered
-        let tw = T.w - 0.1 + Layout.over
-        trayTop.model = ModelComponent(mesh: .generatePlane(width: tw, depth: T.d - 0.2, cornerRadius: 0.9), materials: [pbr("#2c2d31", rough: 0.42, metal: 0.6)])
-        trayTop.position = [T.x - T.w / 2 + 0.1 + tw / 2, Layout.TOP + 0.004, T.z]
+        trayTop.model = ModelComponent(mesh: .generatePlane(width: T.w - 0.2, depth: T.d - 0.2, cornerRadius: 0.9), materials: [pbr("#2c2d31", rough: 0.42, metal: 0.6)])
+        trayTop.position = [T.x, Layout.FOOT + h + 0.003, T.z]
         tray.addChild(trayTop)
         dev.addChild(tray)
     }
@@ -207,8 +204,9 @@ final class DeviceScene {
         // one bin, two looks: a solid can in the cupholder, and an open mesh bin on the desk. Both are 1 wide and
         // 1 tall, so the cup's scale is its size.
         can.model = ModelComponent(mesh: Rig.lathe([[0, 0], [1, 0], [1, 1.0], [0.9, 1.0]], segments: 64), materials: [pbr("#5a5b63", rough: 0.5, metal: 0.3)])
-        canInside.model = ModelComponent(mesh: Rig.lathe([[0.9, 1.0], [0.9, 0.08], [0, 0.08]], segments: 64), materials: [pbr("#3a3b40", rough: 0.6, metal: 0.2)])
-        can.addChild(canInside)
+        canInside.model = ModelComponent(mesh: Rig.lathe([[0.9, 1.0], [0.9, 0.08]], segments: 64, uvByHeight: true), materials: [pbr("#3a3b40", rough: 0.6, metal: 0.2)])
+        canFloor.model = ModelComponent(mesh: Rig.lathe([[0.9, 0.08], [0, 0.08]], segments: 64), materials: [pbr("#0c0c0e", rough: 0.8, metal: 0)])
+        can.addChild(canInside); can.addChild(canFloor)
         cup.addChild(can)
         let grid = Paint(1024, 256)
         for gx in stride(from: 0, to: 1024, by: 40) { grid.fill(CGRect(x: gx, y: 0, width: 9, height: 256), .white) }
@@ -226,8 +224,6 @@ final class DeviceScene {
 
     // ---------------------------------------------------------------- window or full screen
     var full = false
-    /// Where the tray is, from its place on the device's side: zero when it's on, anywhere when it's been pulled off.
-    private var trayOff: SIMD3<Float> = .zero
     private var fullT: Float = 0, shownFullT: Float = -1
 
     /// The bin's place and size: in the cupholder (window), on the desk (full screen), and the flight between.
@@ -243,12 +239,11 @@ final class DeviceScene {
     }
     private func applyMode() {
         let f = fullT
-        desk.isEnabled = f > 0.001
-        desk.components.set(OpacityComponent(opacity: smooth(f / 0.5)))
-        let slide = smooth((f - 0.35) / 0.5)
-        if f > 0 { trayOff = .zero }   // full screen puts it back on
-        tray.position = trayOff + [slide * (Layout.tray.w + 1.5), 0, 0]
-        tray.isEnabled = slide < 0.999 && (big == nil)
+        desk.isEnabled = false
+        // full screen: the tray clicks off (a little hop) and floats away to the left, tapes and all
+        let off = smooth((f - 0.1) / 0.5)
+        tray.position = Layout.trayAway * off + [0, 1.2 * sin(.pi * off), 0]
+        tray.isEnabled = big == nil
         let bp = binPose(f)
         cup.position = bp.pos; cup.scale = [bp.r, bp.h, bp.r]
         can.components.set(OpacityComponent(opacity: 1 - bp.desk))
@@ -330,14 +325,19 @@ final class DeviceScene {
             bodyEntity.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
             trayBody.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
             can.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
-            var inside = pbr(b.side, rough: 0.7, metal: b.metal * 0.5)
-            inside.baseColor = .init(tint: nsColor(b.side).blended(withFraction: 0.62, of: .black) ?? .black); inside.faceCulling = .none   // the same colour, in shadow
+            // inside the cupholder: the body's colour, falling into shadow the deeper it goes
+            var inside = pbr("#ffffff", rough: 0.8, metal: 0); inside.faceCulling = .none
+            let g = Paint(8, 256), top = nsColor(b.side)
+            for y in 0..<256 { let t = CGFloat(y) / 255; g.fill(CGRect(x: 0, y: y, width: 8, height: 1), top.blended(withFraction: min(1, 0.35 + t * 0.8), of: .black) ?? .black) }
+            if let t = tex(g.image) { inside.baseColor = .init(tint: .white, texture: .init(t)) }
             canInside.model?.materials = [inside]
+            var floor = pbr("#000000", rough: 0.9, metal: 0); floor.baseColor = .init(tint: top.blended(withFraction: 0.9, of: .black) ?? .black); floor.faceCulling = .none
+            canFloor.model?.materials = [floor]
             var pm = pbr(b.albedo, rough: b.rough, metal: b.metal)
             if let t = tex(Draw.plate(b, plateW: CGFloat(Layout.DW - 0.2), plateD: CGFloat(Layout.DD - 0.2), keys: KEYS)) { pm.baseColor = .init(tint: .white, texture: .init(t)) }
             plateEntity.model?.materials = [pm]
             var tm = pbr(b.albedo, rough: b.rough, metal: b.metal)
-            let tw = CGFloat(Layout.tray.w - 0.1 + Layout.over), td = CGFloat(Layout.tray.d - 0.2)
+            let tw = CGFloat(Layout.tray.w - 0.2), td = CGFloat(Layout.tray.d - 0.2)
             if let t = tex(Draw.trayTop(b, w: tw, d: td)), let k = tex(Draw.trayHole(w: tw, d: td)) {
                 tm.baseColor = .init(tint: .white, texture: .init(t)); tm.blending = .transparent(opacity: .init(scale: 1, texture: .init(k))); tm.opacityThreshold = 0.5  // the hole shows through
             }
@@ -455,7 +455,7 @@ final class DeviceScene {
     // ---------------------------------------------------------------- the camera
     private struct View3 { var look: SIMD3<Float>; var v: Float; var h: Float }
     private let windowView = View3(look: [0.5, 0, -0.5], v: 44, h: 68)
-    private let deskView = View3(look: [-5, 0, 2], v: 54, h: 74)
+    private let deskView = View3(look: [-12, 0, 1], v: 54, h: 86)
     private var shownCam: SIMD4<Float> = .zero
 
     func frame(aspect: Float) { self.aspect = aspect; shownCam = .zero; frameCamera() }
@@ -483,7 +483,7 @@ final class DeviceScene {
     private var tapeOrder: [String] = []
     private var lastSlot: String?
     var selected: String? { didSet { if oldValue != selected { for id in [oldValue, selected].compactMap({ $0 }) { paintTape(id) } } } }
-    private var home: Place { full ? .stack : .rack }
+    private var home: Place { .rack }   // the tapes always stand in the tray: it carries them when it floats off
 
     private func tapesFollow(_ m: AppModel) {
         let songs = Array(m.songs.prefix(Layout.slots)), ids = songs.map(\.id)
@@ -512,7 +512,7 @@ final class DeviceScene {
         }
         let slotted = m.slotted?.id
         if slotted != lastSlot {
-            if let was = lastSlot, tapes[was]?.place == .slot { tapes[was]?.place = full ? .desk : home; if full { tapes[was]?.desk = randomDeskPose() } }
+            if let was = lastSlot, tapes[was]?.place == .slot { tapes[was]?.place = home }
             if let now = slotted, tapes[now] != nil, tapes[now]?.place != .held { tapes[now]?.place = .slot }
             lastSlot = slotted; changed = true
         }
@@ -602,7 +602,7 @@ final class DeviceScene {
     /// The eject key: out of the slot, back into the tray (window) or somewhere on the desk (full screen).
     func ejected(_ id: String?) {
         guard let id, tapes[id]?.place == .slot else { return }
-        if full { tapes[id]?.place = .desk; tapes[id]?.desk = randomDeskPose() } else { tapes[id]?.place = .rack }
+        tapes[id]?.place = .rack
         lastSlot = nil
         relayout(stagger: false)
     }
@@ -638,7 +638,7 @@ final class DeviceScene {
 
     // ---------------------------------------------------------------- the pointer: keys, tapes, and what a big view has
     enum Pointer { case down, move, up }
-    private enum Grip { case none, big, imp, dial(last: Float, acc: Float), tape, tray(p0: SIMD3<Float>, off0: SIMD3<Float>, off: Bool) }
+    private enum Grip { case none, big, imp, dial(last: Float, acc: Float), tape, window(m0: CGPoint, o0: CGPoint) }
     private struct Held { let id: String; let start: CGPoint; var moved = false; var target: SIMD3<Float>; var off: SIMD3<Float>; var vel: SIMD3<Float> = .zero; var last = CACurrentMediaTime(); var tilt: SIMD2<Float> = .zero; var yaw: Float }
     private var grip: Grip = .none
     private var held: Held?
@@ -680,7 +680,10 @@ final class DeviceScene {
         case .down:
             grip = .none
             if let imp, imp.grab(o, d, hit(o, d)) { grip = .imp; return }
-            guard let name = hit(o, d) else { return }
+            guard let name = hit(o, d), !["dev:body", "dev:top", "tray:body"].contains(name) else {
+                if !full, let w = NSApp.keyWindow { grip = .window(m0: NSEvent.mouseLocation, o0: w.frame.origin) }   // it floats: pick it up to move it
+                return
+            }
             if let b = big {
                 if b.isOpen, name.hasPrefix(b.id + ":"), let lp = b.onTop(o, d) { grip = .big; b.down(String(name.dropFirst(b.id.count + 1)), lp) }
                 return
@@ -690,7 +693,6 @@ final class DeviceScene {
                 if id == "plus", ui?.onDial == true, let a = plusAngle(o, d) { grip = .dial(last: a, acc: 0); press(id); return }
                 onKey?(id); return
             }
-            if name == "tray:body", fullT == 0, let lp = onDevice(o, d) { grip = .tray(p0: lp, off0: trayOff, off: trayOff != .zero); return }
             if name.hasPrefix("tape:") {
                 let id = String(name.dropFirst(5))
                 guard let t = tapes[id], t.place != .bin, let lp = onPlane(o, d, y: Layout.LIFT) else { return }
@@ -725,13 +727,9 @@ final class DeviceScene {
                     }
                 }
                 held = h
-            case .tray(let p0, let off0, var off):
-                guard let lp = onDevice(o, d) else { return }
-                var want = off0 + [lp.x - p0.x, 0, lp.z - p0.z]
-                want.x = min(0, max(-24, want.x)); want.z = max(-16, min(16, want.z))
-                if !off && simd_length(want) > 2.6 { off = true; model?.audio.thud(0.12) }   // it breaks off
-                trayOff = off ? want + [0, 0.6, 0] : want * 0.12                               // until then it only gives a little
-                grip = .tray(p0: p0, off0: off0, off: off); applyMode()
+            case .window(let m0, let o0):
+                let p = NSEvent.mouseLocation
+                NSApp.keyWindow?.setFrameOrigin(CGPoint(x: o0.x + p.x - m0.x, y: o0.y + p.y - m0.y))
             case .none: break
             }
         case .up:
@@ -740,10 +738,6 @@ final class DeviceScene {
             case .big: big?.up()
             case .imp: imp?.release()
             case .tape: drop(o, d)
-            case .tray(_, _, let off):
-                trayOff.y = 0
-                if !off || simd_length(trayOff) < 4 { if off { model?.audio.thud(0.2) }; trayOff = .zero }   // close enough: it snaps back on
-                applyMode()
             default: break
             }
         }
@@ -792,7 +786,7 @@ final class DeviceScene {
             tapes[h.id]?.place = .slot; m.audio.tap(); m.slot(s); selected = h.id; ui?.say("\(s.title) is in"); lastSlot = s.id
             relayout(stagger: false); return
         }
-        if !full || (lift.x < -20 && lift.z < 6) { tapes[h.id]?.place = home; relayout(stagger: false); return }
+        if true { tapes[h.id]?.place = home; relayout(stagger: false); return }
         // left on the desk, where it was dropped
         let spot = clearSpot(floor.x, floor.z) ?? [floor.x, floor.z]
         let under = tapes.values.filter { $0.place == .desk && $0.e !== t.e && hypot($0.desk.translation.x - spot.x, $0.desk.translation.z - spot.y) < 7.5 }
@@ -848,7 +842,6 @@ struct DeviceView: View {
             .onAppear { origin = geo.frame(in: .global).origin }
             .onChange(of: geo.frame(in: .global).origin) { origin = geo.frame(in: .global).origin }
         }
-        .background(Color(nsColor: uiColor("#141317")))
         .task {
             scene.onKey = { id in press(id) }
             ui.openBig = { [scene] id in scene.open(id) }

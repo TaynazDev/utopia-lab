@@ -29,7 +29,9 @@ struct UtopiaLabApp: App {
                 .frame(minWidth: 1000, minHeight: 660)
                 .preferredColorScheme(.dark)
                 .tint(model.accent)
+                .containerBackground(.clear, for: .window)   // no box: the device floats over the desktop
         }
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Analyze a Track…") { model.pickTrack() }.keyboardShortcut("o")
