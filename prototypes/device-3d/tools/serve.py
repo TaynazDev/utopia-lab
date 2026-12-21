@@ -38,6 +38,7 @@ class Part:
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-cache")  # always check for a newer file, so a reload picks up every change
         super().end_headers()
 
     def send_head(self):

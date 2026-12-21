@@ -56,7 +56,7 @@ export function createImp(ctx) {
   })();
   let puffs = [];
   function poof(at) {
-    ctx.poof();
+    squeal(); ctx.poof(); // one last squeak on the way in
     for (let i = 0; i < 22; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: new THREE.Color().setHSL(0.72, 0.08, 0.72 + Math.random() * 0.2), transparent: true, depthWrite: false, opacity: 0 }));
       const a = Math.random() * Math.PI * 2, out = 2 + Math.random() * 5;
