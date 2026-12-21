@@ -55,8 +55,17 @@ export function createImp(ctx) {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
   let puffs = [];
+  function eek() { // into the bin: a loud, wobbling squeal that falls away, so you hear him go
+    if (!S.sounds) return;
+    const a = ctx.audio(), t = a.currentTime + 0.01, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+    const vib = a.createOscillator(), depth = a.createGain(); vib.frequency.value = 24; depth.gain.value = 140; vib.connect(depth).connect(o.frequency);
+    o.type = 'square'; o.frequency.setValueAtTime(1500, t); o.frequency.linearRampToValueAtTime(2600, t + 0.08); o.frequency.exponentialRampToValueAtTime(500, t + 0.5);
+    f.type = 'lowpass'; f.frequency.value = 3800;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.02); g.gain.setValueAtTime(0.16, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+    o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + 0.55); vib.start(t); vib.stop(t + 0.55);
+  }
   function poof(at) {
-    squeal(); ctx.poof(); // one last squeak on the way in
+    eek(); setTimeout(() => ctx.poof(), 260); // the squeal first, then the pop
     for (let i = 0; i < 22; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, color: new THREE.Color().setHSL(0.72, 0.08, 0.72 + Math.random() * 0.2), transparent: true, depthWrite: false, opacity: 0 }));
       const a = Math.random() * Math.PI * 2, out = 2 + Math.random() * 5;
