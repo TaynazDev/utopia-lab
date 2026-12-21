@@ -88,7 +88,26 @@ def from_results(folder: Path) -> tuple[str, dict]:
     hits = sample_hits(report, {"808": folder / "stems" / "bass.wav", "synths": folder / "stems" / "other.wav", "full": song})
     return title, {"title": title, "stems": STEMS(title), "mix": MIXER(title, have), "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
                    "parts": parts, "hits": hits, "overview": overview_of(report),
-                   "master": report.get("mix") or None, "sounds": {**(report.get("sound") or {}), "presets": report.get("vital") or {}}}
+                   "steps": recipe_steps(folder / "recipe.md"), "master": report.get("mix") or None, "sounds": {**(report.get("sound") or {}), "presets": report.get("vital") or {}}}
+
+
+def recipe_steps(path: Path) -> list[dict]:
+    """The recipe, cut at its ## headings, for REBUILD's checklist. The glossary comes last, as a page to read, not a step."""
+    if not path.is_file():
+        return []
+    steps, title, body = [], None, []
+    for line in path.read_text().splitlines() + ["## (end)"]:
+        if line.startswith("## "):
+            if title:
+                text = "\n".join(body).strip()
+                text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)  # bold and italics are for the Markdown file, not the screen
+                text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", text)
+                steps.append({"title": re.sub(r"^\d+\.\s*", "", title), "n": (re.match(r"^(\d+)\.", title) or [None, None])[1],
+                              "body": text, "ref": title.lower() == "glossary"})
+            title, body = line[3:].strip(), []
+        elif title:
+            body.append(line)
+    return steps
 
 
 def overview_of(report: dict) -> dict:
