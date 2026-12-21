@@ -17,8 +17,11 @@ It finds `utopia` in `.venv/bin`, `~/.local/bin`, Homebrew, or the path set in O
 - `Audio.swift`: the stems in sync (mixer, speed, solo, export), a part's notes on the Mac's built-in synth,
   the CLI's own home music and sounds.
 - `Data.swift`: the library on disk and a song's results.
-- The views (`App.swift`, `Screens.swift`, `SongScreens.swift`) are plain for now. The 3D device goes on top
-  of the same model.
+- The device (`Device3D.swift`, `DeviceUI.swift`, `LCD.swift`): the window is the 3D device on the desk, in
+  RealityKit, laid out like the three.js prototype. Its keys click and light, the LCD runs the whole home menu,
+  the command keys show their options, the readouts show BPM / KEY / LUFS, tapes sit in a pile and slot in.
+  The shapes are simple for now; Blender models replace them. The arrow keys, return and delete work too.
+- The plain screens (`Screens.swift`, `SongScreens.swift`) stay for testing: View › Plain Window.
 
 ## Checking it
 
@@ -29,4 +32,4 @@ apps/mac/build/utopia.lab.app/Contents/MacOS/utopia.lab -selftest /tmp/utopia-se
 drives the real features with no clicking (stems in time, half speed, the notes on a synth, the mix export,
 recipe ticks, the home music, a full analysis of the example track and the REAPER / FL / Claude commands on it),
 prints PASS or FAIL for each, and quits. It never saves options. `-screen notes -slot "<song>"` opens a screen
-directly.
+directly, and `-keys recipe,ok` presses the device's keys at start (for screenshots).
