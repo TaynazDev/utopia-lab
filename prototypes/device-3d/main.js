@@ -13,6 +13,7 @@ import { createMixer } from './mixer.js';
 import { createOverview } from './overview.js';
 import { createMixView } from './mixdown.js';
 import { createSounds } from './sounds.js';
+import { createRebuild } from './rebuild.js';
 import { createSampler, clock } from './sampler.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -26,7 +27,7 @@ const S = {
 };
 const MENU = [
   ['library', 'every tape you own'], ['overview', 'the whole song at a glance'], ['learn', 'lessons built from your songs'], ['rebuilds', 'your remakes next to the real thing'],
-  ['notes', 'every note, bar by bar'], ['stems', 'every stem on its own fader'], ['mix', 'how loud, how wide, where the bass sits'], ['sounds', 'the 808 and synths, knob by knob'], ['sample', 'cut a hit into a Vital sampler'], ['guide', 'how to use it, chapter by chapter'],
+  ['notes', 'every note, bar by bar'], ['stems', 'every stem on its own fader'], ['mix', 'how loud, how wide, where the bass sits'], ['sounds', 'the 808 and synths, knob by knob'], ['recipe', 'rebuild it step by step, ticking each off'], ['sample', 'cut a hit into a Vital sampler'], ['guide', 'how to use it, chapter by chapter'],
   ['tutorials', 'your own tutorials'], ['genres', 'the styles that tune the analysis'], ['example', 'make a 30-second test track'], ['skill', 'teach Claude to read breakdowns'],
   ['options', 'body, lights and sounds'],
 ];
@@ -570,7 +571,7 @@ function drawPlate() {
   bodyMat.roughnessMap = b.sheen ? beadTex : null; bodyMat.envMapIntensity = b.sheen ? 1.9 : 1;
   bodyMat.clearcoat = b.sheen ? 0.45 : 0.25; bodyMat.clearcoatRoughness = b.sheen ? 0.28 : 0.6; bodyMat.needsUpdate = true;
   copyFinish(plateMat, bodyMat);
-  kbd.restyle(); smp.restyle(); mxr.restyle(); ovw.restyle(); mvw.restyle(); snd.restyle();
+  kbd.restyle(); smp.restyle(); mxr.restyle(); ovw.restyle(); mvw.restyle(); snd.restyle(); rcp.restyle();
 }
 
 function paintKeys() {
@@ -713,8 +714,8 @@ function drawLCD() {
     g.font = '30px VT323'; g.fillStyle = dim; g.fillText('PLAY stops', L, H - 62); g.fillText('drag the tape onto the device to load it', L, H - 26);
   } else if (S.view === 'home') {
     MENU.forEach(([name], i) => {
-      const y = 162 + i * 37, on = i === S.cursor;
-      g.font = '50px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
+      const y = 160 + i * 35, on = i === S.cursor;
+      g.font = '48px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + name, L, y);
     });
     g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
     g.font = '46px VT323'; g.fillStyle = dim; wrap(MENU[S.cursor][1], L, H - 60, 44);
@@ -1090,6 +1091,19 @@ const snd = createSounds({
   click: () => { audio(); sound.key(); },
   play: (t, o) => startPlay(t, { ...o, view: null }), stop: () => { stopPlay(); refresh(); }, closed: () => refresh(),
 });
+const rcp = createRebuild({
+  S, scene, dev, bodyMat, glowMat, TOP, FOOT, DH, player, tape: slottedTape, body: () => BODIES[S.body],
+  accent: () => S.accent, accentHi, reduce: () => reduceMotion.matches, morph,
+  click: () => { audio(); sound.key(); }, closed: () => refresh(),
+});
+function openRecipe() {
+  const t = slottedTape();
+  if (!t) { S.view = 'panel'; S.panel = { title: 'utopia recipe', text: 'Slot a tape first: its recipe comes up one step at a time.', cmd: '', hint: 'BACK home' }; return; }
+  if (t.song.status !== 'ready') return;
+  if (S.sampler) smp.close();
+  if (S.playing) stopPlay();
+  rcp.open();
+}
 function openSounds() {
   const t = slottedTape();
   if (!t) { S.view = 'panel'; S.panel = { title: 'utopia sounds', text: 'Slot a tape first: its 808 and synths come up knob by knob.', cmd: '', hint: 'BACK home' }; return; }
@@ -1186,6 +1200,7 @@ function press(id) {
   if (s.overview) { ovw.key(id); refresh(); return; }
   if (s.mixview) { mvw.key(id); refresh(); return; }
   if (s.sounds3d) { snd.key(id); refresh(); return; }
+  if (s.rebuild) { rcp.key(id); refresh(); return; }
   if (s.sampler && s.view === 'sample' && ['up', 'down', 'ok', 'play', 'back'].includes(id)) { smp.key(id); refresh(); return; }
   if (s.sampler && ['analyze', 'recipe', 'reaper', 'fl', 'plus', 'art', 'ask'].includes(id)) smp.close(); // another job puts the sampler away
   if (s.view === 'notes' && ['up', 'down', 'ok', 'play'].includes(id)) return notesKey(id);
@@ -1223,6 +1238,7 @@ function press(id) {
     else if (item === 'overview') openOverview();
     else if (item === 'mix') openMix();
     else if (item === 'sounds') openSounds();
+    else if (item === 'recipe') openRecipe();
     else if (item === 'sample') openSampler();
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
@@ -1295,6 +1311,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (S.overview) { ovw.pointerDown(ray); return; } // and the arranger
   if (S.mixview) { mvw.pointerDown(ray); return; } // and the meter
   if (S.sounds3d) { snd.pointerDown(ray); return; } // and the synth modules
+  if (S.rebuild) { rcp.pointerDown(ray); return; } // and the checklist
   if (smp.active() && smp.pointerDown(ray, e)) { renderer.domElement.setPointerCapture(e.pointerId); refresh(); return; }
   const hit = ray.intersectObjects([...keyMeshes, ...tapes.map((t) => t.mesh)], false)[0];
   if (!hit) return;
@@ -1323,6 +1340,7 @@ addEventListener('pointermove', (e) => {
   if (S.overview) { cast(e); renderer.domElement.style.cursor = ovw.hovering(ray); return; }
   if (S.mixview) { cast(e); renderer.domElement.style.cursor = mvw.hovering(ray); return; }
   if (S.sounds3d) { cast(e); renderer.domElement.style.cursor = snd.hovering(ray); return; }
+  if (S.rebuild) { cast(e); renderer.domElement.style.cursor = rcp.hovering(ray); return; }
   if (smp.dragging()) { if (!smp.jogTurn(e)) { cast(e); smp.drag(ray); } renderer.domElement.style.cursor = smp.hovering(ray) || 'default'; return; }
   cast(e);
   if (S.keys) { renderer.domElement.style.cursor = kbd.hovering(ray); return; }
@@ -1345,7 +1363,7 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => {
   for (const k of KEYS) k.down = false;
-  kbd.pointerUp(); smp.pointerUp(); mxr.pointerUp(); ovw.pointerUp(); mvw.pointerUp(); snd.pointerUp();
+  kbd.pointerUp(); smp.pointerUp(); mxr.pointerUp(); ovw.pointerUp(); mvw.pointerUp(); snd.pointerUp(); rcp.pointerUp();
   if (dial) { dial = null; plusKey.spinTo = Math.round(plusKey.spin / (Math.PI / 2)) * (Math.PI / 2); return; } // a + looks the same every quarter turn
   if (!held) return;
   const h = held; held = null; renderer.domElement.style.cursor = 'default';
@@ -1380,6 +1398,11 @@ addEventListener('keydown', (e) => {
   if (S.keys) { // on the keyboard: space plays, ← → jump a bar, Escape goes back
     if (e.key === ' ') { e.preventDefault(); if (!e.repeat) press('play'); return; }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); kbd.seekBars(e.key === 'ArrowRight' ? 1 : -1); return; }
+    if (e.key === 'Escape') { press('back'); return; }
+  }
+  if (S.rebuild) { // on the checklist: ← → change step, ↑ ↓ scroll, Enter ticks it off, Escape goes back
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); audio(); rcp.step(e.key === 'ArrowRight' ? 1 : -1); return; }
+    if (e.key === ' ') { e.preventDefault(); return; }
     if (e.key === 'Escape') { press('back'); return; }
   }
   if (S.sounds3d) { // on the synth modules: ← → pick one, space auditions it, Escape goes back
@@ -1421,6 +1444,7 @@ let wheelAcc = 0;
 renderer.domElement.addEventListener('wheel', (e) => { // scrolling over + turns it too
   if (S.keys) { cast(e); if (kbd.wheel(ray, e)) e.preventDefault(); return; }
   if (S.mixer) { cast(e); if (mxr.wheel(ray, e)) e.preventDefault(); return; }
+  if (S.rebuild) { cast(e); if (rcp.wheel(ray, e)) e.preventDefault(); return; }
   if (smp.active()) { cast(e); if (smp.wheel(ray, e)) { e.preventDefault(); return; } }
   if (S.view !== 'options') return;
   cast(e); if (ray.intersectObject(plusKey.mesh, false).length === 0) return;
@@ -1472,7 +1496,7 @@ function frame() {
   }
   led.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 600));
   if ((S.playing && (S.view === 'preview' || S.view === 'notes')) || (S.art && S.view === 'home') || S.view === 'sample') drawLCD();
-  kbd.update(dt); smp.update(dt); mxr.update(dt); ovw.update(dt); mvw.update(dt); snd.update(dt);
+  kbd.update(dt); smp.update(dt); mxr.update(dt); ovw.update(dt); mvw.update(dt); snd.update(dt); rcp.update(dt);
   if (S.sampler) paintKeys(); // PLAY and OK follow the sampler
   composer.render();
   requestAnimationFrame(frame);
