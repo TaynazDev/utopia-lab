@@ -6,16 +6,25 @@ import SwiftUI
 
 @main
 struct UtopiaLabApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+    @State private var ui: DeviceUI
+    @AppStorage("plainWindow") private var plain = false
 
     init() {
+        Fonts.register()
+        let m = AppModel(); _model = State(initialValue: m); _ui = State(initialValue: DeviceUI(m))
         NSApplication.shared.setActivationPolicy(.regular)
         DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
     }
 
     var body: some Scene {
         WindowGroup("utopia.lab") {
-            ContentView()
+            Group {
+                if plain { ContentView() } else {
+                    DeviceView(ui: ui)
+                        .onChange(of: model.message) { if let msg = model.message { ui.say(msg); model.message = nil } }
+                }
+            }
                 .environment(model)
                 .frame(minWidth: 1000, minHeight: 660)
                 .preferredColorScheme(.dark)
@@ -31,6 +40,9 @@ struct UtopiaLabApp: App {
                 Button("Home") { model.back() }.keyboardShortcut("h", modifiers: [.command, .shift])
                 Divider()
                 Button(model.options.music ? "Music Off" : "Music On") { model.toggleMusic() }.keyboardShortcut("m", modifiers: [.command, .shift])
+            }
+            CommandGroup(after: .sidebar) {
+                Toggle("Plain Window (for testing)", isOn: $plain)
             }
         }
     }
