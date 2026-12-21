@@ -154,7 +154,7 @@ function openStyles(from) {
 }
 function quietSelect(t) { S.selected = t || null; for (const o of tapes) o.outline.visible = o === t; }
 function shortMeta(s) {
-  if (s.status !== 'ready') return metaOf(s).replace('waiting its turn', 'waiting');
+  if (s.status !== 'ready') return metaOf(s).replace('not read yet', 'waiting');
   const bpm = (s.meta.match(/(\d+) BPM/) || [])[1]; return bpm ? bpm + ' BPM' : '';
 }
 function openLibrary() {
@@ -167,7 +167,7 @@ function openLibrary() {
       const t = r.tape;
       if (t.song.status === 'ready') { if (t.place !== 'slot') loadTape(t); listBack(); }
       else if (S.job && S.job.id === t.song.id) { S.list = null; S.view = 'analyzing'; }
-      else { S.list = null; S.view = 'panel'; S.panel = { title: t.song.title, text: 'Waiting its turn: it starts when the one before it is done.', cmd: '', hint: 'BACK home' }; }
+      else { S.list = null; S.view = 'home'; startWaiting(t); }
     },
   };
   S.list.move(S.list.rows()[S.list.cursor]);
@@ -816,13 +816,24 @@ function drawLCD() {
     g.fillText(fitText('$ utopia analyze "' + (song ? song.title : '') + '" ' + (song?.flags || ''), MW), L, H - 50); g.fillText('› ' + step.cmd, L, H - 24);
   } else {
     let p = S.panel || { title: '', text: '', cmd: '', hint: '' };
-    if (S.view === 'done') { const d = tapes.find((t) => t.song.id === S.doneId)?.song; p = { title: (d ? d.title : '') + ' is ready', text: S.opts.analyze.notify ? 'Your Mac pinged you.' : '', cmd: '', hint: 'OK slots it in' }; }
+    if (S.view === 'done') { const d = tapes.find((t) => t.song.id === S.doneId)?.song; const w = tapes.filter((t) => t.song.status === 'waiting').length; p = { title: (d ? d.title : '') + ' is ready', text: [S.opts.analyze.notify ? 'Your Mac pinged you.' : '', w ? w + (w === 1 ? ' tape waits' : ' tapes wait') + ' on the pile.' : ''].filter(Boolean).join(' '), cmd: '', hint: 'OK slots it in' }; }
     if (S.view === 'analyzing' && !job) p = { title: 'Nothing analysing', text: 'Press + or drop a song on the window.', cmd: '', hint: '' };
     g.font = '62px VT323'; g.fillStyle = hi; let y = wrap(p.title, L, 200, 60);
     g.font = '42px VT323'; g.fillStyle = text; y = wrap(p.text, L, y + 16, 44);
     g.font = '22px Menlo, monospace'; g.fillStyle = acc; wrap(p.cmd, L, y + 20, 30);
     g.font = '34px VT323'; g.fillStyle = dim; g.fillText(p.hint, L, H - 26);
   }
+  if (S.popup && performance.now() < S.popup.until) {
+    const x = L + 10, w = MW - 20; g.font = '40px VT323';
+    const lines = []; let line = '';
+    for (const word of S.popup.text.split(' ')) { if (line && g.measureText(line + ' ' + word).width > w - 48) { lines.push(line); line = word; } else line = line ? line + ' ' + word : word; }
+    if (line) lines.push(line);
+    const h = 104 + lines.length * 40, y = H - 150 - h;
+    g.fillStyle = 'rgba(13,14,18,.94)'; g.beginPath(); g.roundRect(x, y, w, h, 14); g.fill();
+    g.strokeStyle = S.accent; g.lineWidth = 3; g.stroke();
+    g.font = '52px VT323'; g.fillStyle = hi; g.fillText(S.popup.title, x + 24, y + 58);
+    g.font = '40px VT323'; g.fillStyle = text; lines.forEach((l, i) => g.fillText(l, x + 24, y + 104 + i * 40));
+  } else if (S.popup) S.popup = null;
   if (S.dancer) {
     const st = SPRITES.seq[clamp(S.beat - S.dancer.start, 0, SPRITES.seq.length - 1)];
     const pose = SPRITES.dance[reduceMotion.matches ? 0 : st[0]], px = 9, ox = S.dancer.x, oy = H - 112 - (reduceMotion.matches ? 0 : st[1]) * px;
@@ -844,7 +855,7 @@ const tapes = [];
 const outlineMat = new THREE.MeshBasicMaterial({ color: '#8b5cff', side: THREE.BackSide, toneMapped: false });
 function metaOf(song) {
   const pc = S.job ? Math.round(Math.min(1, S.job.t / (STEPS.length * TICKS_PER_STEP)) * 100) : 0;
-  return song.status === 'analyzing' ? 'reading ' + pc + '%' : song.status === 'queued' ? 'waiting its turn' : song.meta;
+  return song.status === 'analyzing' ? 'reading ' + pc + '%' : song.status === 'waiting' ? 'not read yet' : song.meta;
 }
 function paintTape(t) {
   const s = t.song, tint = TINTS[(s.id - 1) % 4], meta = metaOf(s);
@@ -991,8 +1002,7 @@ function removeTape(t) {
   if (S.playing === t) stopPlay();
   if (S.selected === t) S.selected = null;
   if (S.job && S.job.id === t.song.id) {
-    const next = tapes.find((o) => o.song.status === 'queued');
-    if (next) { next.song.status = 'analyzing'; S.job = { id: next.song.id, t: 0 }; paintTape(next); } else { S.job = null; if (S.view === 'analyzing') S.view = 'home'; }
+    S.job = null; if (S.view === 'analyzing') S.view = 'home';
   }
   if (t.song.url) URL.revokeObjectURL(t.song.url);
   scene.remove(t.mesh); t.face.tex.dispose(); t.spine.tex.dispose();
@@ -1095,12 +1105,21 @@ function playToggle() {
 // ---------------------------------------------------------------- app logic, same as the 2D prototype
 function startNew(name, url = null) {
   const id = S.nextId++;
-  const song = { id, title: name, meta: '', status: S.job ? 'queued' : 'analyzing', url, flags: analyzeFlags(name) };
-  const t = makeTape(song, 'stack', { p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) });
+  const song = { id, title: name, meta: '', status: S.job ? 'waiting' : 'analyzing', url, flags: analyzeFlags(name) };
+  makeTape(song, 'stack', { p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) });
   restack();
-  if (!S.job) { S.job = { id, t: 0 }; S.view = 'analyzing'; }
-  sound.big(); refresh();
+  if (S.job) { popup(name + ' is on the pile', 'One at a time. Start it when this one is done: drag it onto the device.'); sound.key(); }
+  else { S.job = { id, t: 0 }; S.view = 'analyzing'; sound.big(); }
+  refresh();
 }
+// + (or a drop) while something is analysing: no queue, just a fresh tape on the side. Otherwise ask where it saves first.
+function newTape(url = null, name = newName()) { if (S.job) startNew(name, url); else withSave('analyze', name, () => startNew(name, url)); }
+function startWaiting(t) { // a tape from the pile gets its turn when you give it one
+  if (S.job) { const busy = tapes.find((o) => o.song.id === S.job.id); popup('One at a time', (busy ? busy.song.title : 'Another tape') + ' is still being read.'); refresh(); return; }
+  withSave('analyze', t.song.title, () => { t.song.status = 'analyzing'; S.job = { id: t.song.id, t: 0 }; S.view = 'analyzing'; S.cmd = null; paintTape(t); sound.big(); refresh(); });
+  refresh();
+}
+function popup(title, text) { S.popup = { title, text, until: performance.now() + 3600 }; }
 const newName = () => { const n = tapes.filter((t) => t.song.title.startsWith('untitled')).length + 1; return n === 1 ? 'untitled track' : 'untitled track ' + n; };
 function press(id) {
   const s = S;
@@ -1120,7 +1139,7 @@ function press(id) {
     if (s.view === 'save') s.saveCursor = (s.saveCursor + d + SAVE_ROWS.length) % SAVE_ROWS.length;
     if (s.view === 'list' && s.list) { const rows = s.list.rows(), n = rows.length; if (n) { s.list.cursor = (s.list.cursor + d + n) % n; s.list.move?.(rows[s.list.cursor]); } }
   } else if (id === 'back') { if (s.view === 'list' && s.list) listBack(); else if (s.view === 'save' && s.saveFor) { s.view = s.saveFor.back; s.saveFor = null; if (s.view === 'home') s.cmd = null; } else { s.view = 'home'; s.cmd = null; s.list = null; } }
-  else if (id === 'plus') { const n = newName(); withSave('analyze', n, () => startNew(n)); }
+  else if (id === 'plus') newTape();
   else if (id === 'eject') { ejectTape(); return; }
   else if (id === 'tidy') { tidy(); return; }
   else if (id === 'music') s.musicOn = !s.musicOn;
@@ -1151,7 +1170,7 @@ function press(id) {
       else if (row.k === 'styles') openStyles('analyze');
       else if (row.cycle) v[row.k] = row.cycle[(row.cycle.indexOf(v[row.k]) + 1) % row.cycle.length];
       else if (!row.run) v[row.k] = !v[row.k];
-      else if (s.cmd === 'analyze') { const n = newName(); withSave('analyze', n, () => startNew(n)); }
+      else if (s.cmd === 'analyze') newTape();
       else {
         const t = tapes.find((o) => o.place === 'slot'), cmd = s.cmd;
         const show = () => { s.view = 'panel'; s.panel = { title: t.song.title, text: { recipe: 'Writing the recipe, step by step.', reaper: 'Building the REAPER project.', fl: 'Making the FL Studio folder.' }[cmd], cmd: cmdLine(), hint: 'the app runs the same engine as the terminal · BACK home' }; };
@@ -1174,9 +1193,7 @@ setInterval(() => {
     if (S.job.t % 6 === 0 && song) paintTape(song);
     if (S.job.t >= STEPS.length * TICKS_PER_STEP) {
       song.song.status = 'ready'; song.song.meta = 'ready to open'; paintTape(song);
-      const next = tapes.find((t) => t.song.status === 'queued');
-      S.doneId = S.job.id; S.view = 'done';
-      if (next) { next.song.status = 'analyzing'; S.job = { id: next.song.id, t: 0 }; paintTape(next); } else S.job = null;
+      S.doneId = S.job.id; S.view = 'done'; S.job = null;
       sound.big(); paintKeys();
     }
   }
@@ -1261,7 +1278,7 @@ addEventListener('pointerup', (e) => {
   const t = h.t;
   if (!h.moved) {
     // first click selects (PLAY previews it); clicking the selected tape again loads or ejects it
-    if (S.selected === t) { if (t.place === 'slot') ejectTape(); else if (t.song.status === 'ready') loadTape(t); else { S.view = 'analyzing'; refresh(); } }
+    if (S.selected === t) { if (t.place === 'slot') ejectTape(); else if (t.song.status === 'ready') loadTape(t); else if (t.song.status === 'waiting') startWaiting(t); else { S.view = 'analyzing'; refresh(); } }
     select(t); return;
   }
   cast(e);
@@ -1272,6 +1289,7 @@ addEventListener('pointerup', (e) => {
   if (inBin(land) || inBin(h.cursor)) { select(t); trash(t); return; }
   const onDevice = !fling && ray.intersectObjects([body, plateMesh, lcdMesh, ...keyMeshes, ...(smp.active() ? smp.meshes : [])], false).length > 0;
   if (onDevice && t.song.status === 'ready') { loadTape(t); select(t); drawLCD(); return; }
+  if (onDevice && t.song.status === 'waiting') { t.place = 'stack'; restack(); startWaiting(t); return; }
   if ((!fling && h.cursor.x < -20 && h.cursor.z < 6) || (onDevice && t.song.status !== 'ready')) { t.place = 'stack'; restack(); return; }
   t.place = 'desk';
   const yaw = h.yaw0 + h.theta, off = h.local.clone().applyQuaternion(Q(0, yaw, 0));
@@ -1316,8 +1334,8 @@ renderer.domElement.addEventListener('wheel', (e) => { // scrolling over + turns
 }, { passive: false });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
-  e.preventDefault(); const f = e.dataTransfer?.files?.[0], n = f ? f.name.replace(/\.[^.]+$/, '') : newName(), url = f ? URL.createObjectURL(f) : null;
-  withSave('analyze', n, () => startNew(n, url)); refresh();
+  e.preventDefault(); const f = e.dataTransfer?.files?.[0];
+  newTape(f ? URL.createObjectURL(f) : null, f ? f.name.replace(/\.[^.]+$/, '') : newName()); refresh();
 });
 
 // ---------------------------------------------------------------- frame loop

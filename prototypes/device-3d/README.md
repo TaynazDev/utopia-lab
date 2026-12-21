@@ -22,6 +22,7 @@ Then open http://localhost:8791. (`python -m http.server` works too, but it can'
 - Click a tape to pick it (it gets an outline), then press **PLAY** to hear it. Click it again to load it, or to eject it if it's in the slot.
 - Throw or drop a tape into the mesh basket to delete it. A popup asks first, and **Keep it** puts it back on the pile.
 - Press **+**, or drop a song file on the window, to start a fake analysis that takes 24 seconds.
+- There's no queue. Press **+** (or drop a song) while one is being analysed and a new tape goes on the pile, marked "not read yet", with a popup on the screen. It waits until you start it: drag it onto the device, click it twice, or press OK on it in the library. Starting one while another is still being read just tells you to wait.
 - **library** (home menu): every tape you own. ▲▼ moves through them and outlines the tape on the desk; OK loads it, PLAY plays it.
 - **ANALYZE** shows every option the CLI has: genre, sub-genre, styles, stem model, passes, splitting the stems (or again), the GPU, and the ping. The bottom of the screen shows the exact `utopia analyze` command those choices make.
 - **genre** (from ANALYZE or **genres** on the home menu): pick a genre, then a sub-genre (with its usual BPM), then switch styles on and off. BACK goes back to where you came from.
