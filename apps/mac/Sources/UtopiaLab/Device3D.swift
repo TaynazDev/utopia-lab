@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The device, in RealityKit: the same layout as the three.js prototype (prototypes/device-3d/main.js),
+// The device, in RealityKit: the same layout as the three.js prototype (apps/windows/device/main.js),
 // built from simple shapes for now. Blender models replace the shapes later; the names and places stay.
 //
 // In a window it's just the device, with a tray on its left for the tapes and a cupholder under the tray that

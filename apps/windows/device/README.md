@@ -1,12 +1,14 @@
-# utopia.lab device: 3D prototype
+# utopia.lab device (three.js)
 
-A throwaway try-out of the Mac app's look and feel in real 3D, before the SwiftUI and RealityKit app is built. Nothing in the engine uses it.
+The device in real 3D, in the browser. It began as a try-out for the Mac app; now it's the Windows app's front end (`apps/windows`, which wraps it in Electron). Nothing in the engine uses it.
 
 ## Run it
 
+As the app: see `apps/windows/README.md`. In a browser:
+
 ```sh
 cd ~/Projects/utopia-lab
-.venv/bin/python prototypes/device-3d/tools/serve.py
+.venv/bin/python apps/windows/device/tools/serve.py
 ```
 
 Then open http://localhost:8791. (`python -m http.server` works too, but it can't start a song partway through, which NOTES needs.) It works offline, because three.js and the fonts are in this folder.
@@ -71,20 +73,20 @@ The demo tapes play `audio/ETHANOL.mp3` and `audio/example_track.wav` if they're
 NOTES reads a note file for each tape. Make them with:
 
 ```sh
-.venv/bin/python prototypes/device-3d/tools/notes_json.py --example                  # the example track, plus its stems for SOLO
-.venv/bin/python prototypes/device-3d/tools/notes_json.py ~/Music/utopia.lab/ETHANOL  # any song you've analysed
+.venv/bin/python apps/windows/device/tools/notes_json.py --example                  # the example track, plus its stems for SOLO
+.venv/bin/python apps/windows/device/tools/notes_json.py ~/Music/utopia.lab/ETHANOL  # any song you've analysed
 ```
 
 The home music is the engine's own, made in code. Copy it in once (about 40 MB, so it stays in `audio/`, out of git):
 
 ```sh
-.venv/bin/python prototypes/device-3d/tools/home_music.py
+.venv/bin/python apps/windows/device/tools/home_music.py
 ```
 
 The guide's chapters and your tutorials come from the engine too:
 
 ```sh
-.venv/bin/python prototypes/device-3d/tools/library_json.py  # notes/guide.json, and audio/tutorials.json (yours, so it stays out of git)
+.venv/bin/python apps/windows/device/tools/library_json.py  # notes/guide.json, and audio/tutorials.json (yours, so it stays out of git)
 ```
 
 A song's notes, tips and stem links go in `audio/`, so your own music never leaves your Mac. The tips come from the song's `recipe.md`, and the sampler's clean hits come from the engine's own `utopia sample` suggestions. For the FULL hits, copy the song into `audio/` first.

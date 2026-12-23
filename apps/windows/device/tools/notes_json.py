@@ -1,8 +1,8 @@
 """Turn utopia.lab results into the note files the 3D prototype's NOTES screen reads.
 
-    .venv/bin/python prototypes/device-3d/tools/notes_json.py --example
+    .venv/bin/python apps/windows/device/tools/notes_json.py --example
         writes notes/example_track.json: the synthetic example track, safe to commit
-    .venv/bin/python prototypes/device-3d/tools/notes_json.py ~/Music/utopia.lab/ETHANOL
+    .venv/bin/python apps/windows/device/tools/notes_json.py ~/Music/utopia.lab/ETHANOL
         writes audio/ETHANOL.notes.json: audio/ is gitignored, so your own music stays on your Mac
 
 Also puts the song's stems (drums, bass, other, vocals) in audio/<track>/ for SOLO, the sampler and the STEMS mixer:

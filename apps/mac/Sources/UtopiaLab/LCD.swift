@@ -9,7 +9,7 @@ enum Fonts {
     static func register() {
         let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let spots = [Bundle.main.resourceURL?.appendingPathComponent("Fonts"),
-                     here.appendingPathComponent("../../../../prototypes/device-3d/fonts").standardized].compactMap { $0 }
+                     here.appendingPathComponent("../../../../apps/windows/device/fonts").standardized].compactMap { $0 }
         for dir in spots {
             let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
             for f in files where f.pathExtension == "woff2" { CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil) }
