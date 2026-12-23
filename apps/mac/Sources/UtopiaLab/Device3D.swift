@@ -87,6 +87,18 @@ final class DeviceScene {
     private(set) var built = false
     private(set) var sceneRoot = Entity()
 
+    private var topParts: Entity?
+    /// The case and top parts made in Blender (Models/device.py), loaded once. Without it the body is a plain slab.
+    static let deviceModel: Entity? = {
+        guard let u = Bundle.main.url(forResource: "device", withExtension: "usdz", subdirectory: "Models") else { return nil }
+        return try? Entity.load(contentsOf: u)
+    }()
+    /// A part of the Blender device, keeping the turn the file puts on its root (Blender is z-up).
+    static func part(_ name: String) -> Entity? {
+        guard let made = deviceModel, let p = made.findEntity(named: name) else { return nil }
+        let m = p.transformMatrix(relativeTo: made), c = p.clone(recursive: true)
+        c.transform = Transform(matrix: m); return c
+    }
     private var bodyEntity = ModelEntity(), plateEntity = ModelEntity(), lcdEntity = ModelEntity(), roEntity = ModelEntity()
     private var led = ModelEntity(), ring = ModelEntity(), strip = ModelEntity()
     private var feet: [ModelEntity] = []
@@ -121,7 +133,10 @@ final class DeviceScene {
 
         dev.position = Layout.devAt; dev.orientation = simd_quatf(angle: 0.05, axis: [1, 0, 0])
         root.addChild(dev)
-        bodyEntity = ModelEntity(mesh: slab(Layout.DW, Layout.DH, Layout.DD, 1.4), materials: [pbr("#2a2b2f", rough: 0.42, metal: 0.6)])
+        if let c = Self.part("case") {
+            bodyEntity = ModelEntity(); bodyEntity.addChild(c)   // the Blender case (Models/device.py)
+            if let t = Self.part("top") { t.position.y += Layout.TOP; dev.addChild(t); topParts = t }
+        } else { bodyEntity = ModelEntity(mesh: slab(Layout.DW, Layout.DH, Layout.DD, 1.4), materials: [pbr("#2a2b2f", rough: 0.42, metal: 0.6)]) }
         bodyEntity.position.y = Layout.FOOT + Layout.DH / 2
         Rig.hittable(bodyEntity, "dev:body", w: Layout.DW, h: Layout.DH, d: Layout.DD)
         dev.addChild(bodyEntity)
@@ -324,7 +339,11 @@ final class DeviceScene {
         if force || m.bodyName != lastBody {
             lastBody = m.bodyName
             let b = BODY[m.bodyName] ?? BODY["graphite"]!
-            bodyEntity.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
+            let side = pbr(b.side, rough: b.rough, metal: b.metal)
+            if bodyEntity.model != nil { bodyEntity.model?.materials = [side] }
+            for e in [bodyEntity, topParts?.findEntity(named: "frames")].compactMap({ $0 }) {
+                e.visit { x in if let me = x as? ModelEntity, var mc = me.model { mc.materials = mc.materials.map { _ in side }; me.model = mc } }
+            }
             trayBody.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal), Self.unseen]
             can.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
             // inside the cupholder: the body's colour, falling into shadow the deeper it goes
@@ -449,6 +468,7 @@ final class DeviceScene {
         for f in feet { f.position.x = (f.position.x < 0 ? -1 : 1) * (16.5 + (fx - 16.5) * stretch); f.position.z = (f.position.z < 0 ? -1 : 1) * (13.5 + (fz - 13.5) * stretch) }
         plateEntity.components.set(OpacityComponent(opacity: 1 - min(1, stretch * 1.6)))
         plateEntity.isEnabled = stretch < 0.65
+        topParts?.components.set(OpacityComponent(opacity: 1 - min(1, stretch * 1.6))); topParts?.isEnabled = stretch < 0.65
         tray.isEnabled = sink < 0.1 && fullT < 0.999
         if fullT < 0.5 { cup.isEnabled = sink < 0.1 }
         dev.isEnabled = stretch < 1

@@ -35,6 +35,8 @@ code and writes `NAME.usdz`, which `build.sh` copies into the app. Rebuild them 
 `sh apps/mac/Models/make.sh` (needs Blender). The `.usdz` files are committed, so building the app
 doesn't need Blender. A part whose model is missing falls back to the simple shape made in Swift.
 
+- `device.py`: the case (soft edges, a seam round the sides, a narrower base so it floats) and the raised
+  frames round the screen and readout and the tape slot's housing, which fade when the device morphs.
 - `tape.py`: the cassette, with toothed hubs, wound tape behind the window, screws and the head plate.
 
 ## Checking it
