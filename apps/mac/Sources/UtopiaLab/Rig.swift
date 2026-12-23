@@ -384,3 +384,8 @@ func smooth(_ v: Float) -> Float { let x = max(0, min(1, v)); return x * x * (3 
 extension Rig {
     static func slabMesh(_ w: Float, _ d: Float) -> MeshResource { rounded(w, Layout.DH, d, radius: 1.4, chamfer: 0.12) }
 }
+
+extension Entity {
+    /// Runs a step on this entity and everything under it.
+    func visit(_ f: (Entity) -> Void) { f(self); for c in children { c.visit(f) } }
+}

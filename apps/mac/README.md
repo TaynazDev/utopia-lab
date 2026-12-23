@@ -28,6 +28,15 @@ It finds `utopia` in `.venv/bin`, `~/.local/bin`, Homebrew, or the path set in O
   RECIPE `Console3D`. `Imp.swift` holds the imp, who recolours the device, and the dancer.
 - The plain screens (`Screens.swift`, `SongScreens.swift`) stay for testing: View › Plain Window.
 
+## Models
+
+The parts made in Blender live in `Models/`: each `NAME.py` is a Blender script that builds one part from
+code and writes `NAME.usdz`, which `build.sh` copies into the app. Rebuild them with
+`sh apps/mac/Models/make.sh` (needs Blender). The `.usdz` files are committed, so building the app
+doesn't need Blender. A part whose model is missing falls back to the simple shape made in Swift.
+
+- `tape.py`: the cassette, with toothed hubs, wound tape behind the window, screws and the head plate.
+
 ## Checking it
 
 ```sh
