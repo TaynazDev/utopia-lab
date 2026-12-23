@@ -40,3 +40,11 @@ def analysed(tmp_path_factory):
         return done[key]
 
     return run
+
+
+@pytest.fixture(autouse=True)
+def no_built_in_tutorials(tmp_path_factory, monkeypatch):
+    """Tests see only the tutorials they make, not the ones utopia.lab ships with."""
+    from utopialab import tutorials
+
+    monkeypatch.setattr(tutorials, "BUILT_IN", tmp_path_factory.mktemp("no-tutorials"))
