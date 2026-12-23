@@ -2,7 +2,7 @@
 text, so it is committed) and your own tutorials (audio/tutorials.json, yours, so it
 stays out of git like the rest of audio/).
 
-    .venv/bin/python prototypes/device-3d/tools/library_json.py
+    .venv/bin/python apps/windows/device/tools/library_json.py
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations

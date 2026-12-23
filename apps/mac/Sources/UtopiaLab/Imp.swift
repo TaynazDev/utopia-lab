@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The easter eggs, from the prototype (prototypes/device-3d/imp.js and main.js).
+// The easter eggs, from the prototype (apps/windows/device/imp.js and main.js).
 //
 // The imp: a little pixel guy built from blocks who drops onto the device and walks along its front edge. Every few
 // seconds he hops and gets up to something: repaints the device (a new body and light colour), flips the music,

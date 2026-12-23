@@ -3,7 +3,7 @@ pad and the screeches in code (utopialab/sounds.py) and this copies them into
 audio/home/ for the device to play. They're made, not recorded, but big, so
 they stay out of git with the rest of audio/.
 
-    .venv/bin/python prototypes/device-3d/tools/home_music.py
+    .venv/bin/python apps/windows/device/tools/home_music.py
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations

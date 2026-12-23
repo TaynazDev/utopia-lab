@@ -3,7 +3,7 @@
 Like `python -m http.server`, but it answers byte-range requests, which the browser
 needs to start the audio partway through a song (NOTES does, from any bar).
 
-    .venv/bin/python prototypes/device-3d/tools/serve.py [port]
+    .venv/bin/python apps/windows/device/tools/serve.py [port]
 """
 
 from __future__ import annotations

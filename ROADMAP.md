@@ -393,12 +393,12 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 
 ### 7.1b Windows app 🔨
 
-**Goal:** utopia.lab on the user's Windows PC: the three.js device (prototypes/device-3d) as a real app, doing what the Mac app does.
+**Goal:** utopia.lab on the user's Windows PC: the three.js device (apps/windows/device, was prototypes/device-3d) as a real app, doing what the Mac app does.
 
 **Decided (23 Dec):** Electron as the shell (built from the Mac, testable on the Mac too). The engine sets itself up on first run: the installer stays small, and the app downloads Python and the engine's parts with a progress bar.
 
 **Segments.** Each one is merged on its own, so work can pause after any of them:
-- [ ] **W1 Shell:** `apps/windows`, an Electron app that opens the device in its own window, on this Mac first.
+- [x] **W1 Shell:** `apps/windows`, an Electron app that opens the device in its own window, on this Mac first.
 - [ ] **W2 Engine bridge:** the app runs the real engine (`python -m utopialab.appdata`, the same JSON the Mac app reads) instead of the simulated analysis.
 - [ ] **W3 Tapes:** the real songs folder: drag a song in, slot a tape, the example tape, delete to the Recycle Bin.
 - [ ] **W4 Screens:** every screen the Mac app has (library, overview, learn, rebuilds, notes, stems, mix, sounds, recipe, sample, guide, tutorials, genres, example, skill, options), checked against the Mac app one by one.
