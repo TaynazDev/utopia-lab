@@ -124,7 +124,7 @@ struct NotesView: View {
     }
     func notesOnly() {
         guard let p = d.parts[part] else { return }
-        m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: d.time(ofBar: startBar), barOne: d.barOne)
+        m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: d.time(ofBar: startBar), barOne: d.midiAt ?? d.barOne)
         m.updateMusic()
     }
     func export() {
@@ -417,7 +417,7 @@ struct LearnView: View {
                     HStack {
                         Button("in the song") { m.audio.play(from: max(0, first - 0.3)); m.updateMusic() }
                         Button(part == "808" ? "on its own" : "synths alone") { m.audio.play(from: max(0, first - 0.3), only: [stemOf(part)]); m.updateMusic() }
-                        Button("just the notes") { if let p = d.parts[part] { m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: first, barOne: d.barOne); m.updateMusic() } }
+                        Button("just the notes") { if let p = d.parts[part] { m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: first, barOne: d.midiAt ?? d.barOne); m.updateMusic() } }
                         Button("stop") { m.audio.stop(); m.updateMusic() }
                         Button("how to make it") { reading = d.steps.first { $0.title.lowercased().contains(part == "808" ? "808" : "chord") } }
                     }

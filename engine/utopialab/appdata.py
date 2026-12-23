@@ -91,6 +91,12 @@ def song(folder: Path, with_hits: bool = True) -> dict:
     md = folder / "recipe.md"
     how = tips(md.read_text()) if md.is_file() else {}
     parts = {}
+    # the MIDI files start at the song bar the report names: bar 1, or a bar or more earlier when there's a pickup.
+    # Their time 0 is that bar, so a pickup file read as if it started at bar 1 puts every note a bar late.
+    bar = 60.0 / float(tempo.get("exact_bpm") or tempo.get("bpm") or 120) * int(tempo.get("beats_per_bar") or 4)
+    first_bar = (report.get("bass") or {}).get("midi_starts_at_bar")
+    first_bar = 1 if first_bar is None else int(first_bar)   # 0 is a real answer: a pickup
+    at = offset + (first_bar - 1) * bar
     if report.get("bass", {}).get("notes"):
         parts["808"] = {"notes": rounded(bass_pieces(report["bass"]["notes"])), "tips": how.get("808", []), "midi": "808.mid"}
     for part, file in (("chords", "chords.mid"), ("melody", "melody.mid")):
@@ -99,13 +105,13 @@ def song(folder: Path, with_hits: bool = True) -> dict:
             import pretty_midi
 
             midi = pretty_midi.PrettyMIDI(str(path))
-            notes = [(n.start + offset, n.end + offset, n.pitch, None) for i in midi.instruments for n in i.notes]
+            notes = [(n.start + at, n.end + at, n.pitch, None) for i in midi.instruments for n in i.notes]
             parts[part] = {"notes": rounded(notes), "tips": how.get(part, []), "midi": file}
     drums = [[h["time"], h["kind"]] for h in report.get("drums", {}).get("hits", [])]
     chords = report.get("chords", {})
     return {
         "title": folder.name, "folder": str(folder),
-        "bpm": tempo.get("bpm"), "barOne": offset, "beatsPerBar": tempo.get("beats_per_bar", 4),
+        "bpm": tempo.get("bpm"), "barOne": offset, "midiAt": at, "beatsPerBar": tempo.get("beats_per_bar", 4),
         "length": report.get("source", {}).get("duration"), "source": report.get("source", {}).get("file"),
         "key": key.get("name"), "camelot": key.get("camelot"), "relative": key.get("relative"),
         "genre": (report.get("genre") or {}).get("label"), "lufs": mix.get("lufs"),
