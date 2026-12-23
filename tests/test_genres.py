@@ -143,3 +143,18 @@ def test_recipe_explains_itself_for_beginners(tmp_path, monkeypatch):
     assert "**808.mid**: the 808 line" in text and "stems/drums/" in text
     assert "Type 140 into your DAW's tempo box" in text and "**Check:**" in text
     assert "## Glossary" in text and "- **BPM:** beats per minute" in text
+
+
+def test_a_tutorial_matches_by_its_fits_line(tmp_path, monkeypatch):
+    from utopialab import pipeline, tutorials
+    monkeypatch.setattr(pipeline, "RESULTS", tmp_path)
+    folder = tmp_path / "tutorials"
+    folder.mkdir()
+    (folder / "fakemink-type-beat.md").write_text("# fakemink type beat\n\nFits: Trap, lo-fi, atmospheric\n")
+    (folder / "call-and-response.md").write_text("# Call and response\n\nFits: any\n")
+    (folder / "house-chords.md").write_text("# House chords\n")
+    names = lambda words: sorted(p.stem for p, _ in tutorials.matching(words))
+    assert names(["Trap"]) == ["call-and-response", "fakemink-type-beat"]
+    assert names(["Lofi"]) == ["call-and-response", "fakemink-type-beat"]
+    assert names(["Techno"]) == ["call-and-response"]
+    assert names(["House"]) == ["call-and-response", "house-chords"]
