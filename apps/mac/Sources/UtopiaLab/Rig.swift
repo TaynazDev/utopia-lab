@@ -105,14 +105,23 @@ final class Pad {
     init(_ owner: String, _ id: String, x: Float, z: Float, w: Float, d: Float, round: Bool = false, white: Bool = true, tall: Bool = false, text: String = "", sub: String? = nil, size: CGFloat? = nil) {
         self.id = id; self.x = x; self.z = z; self.w = w; self.d = d; self.white = white; self.round = round
         h = tall ? 0.95 : 0.55
-        e.model = ModelComponent(mesh: Rig.rounded(w, h, d, radius: round ? w / 2 : min(0.32, d / 2 - 0.02, w / 2 - 0.02), chamfer: 0.1), materials: [Rig.rubber(white: white)])
+        e.model = ModelComponent(mesh: Pad.made(w, h, d, round: round) ?? Rig.rounded(w, h, d, radius: round ? w / 2 : min(0.32, d / 2 - 0.02, w / 2 - 0.02), chamfer: 0.1), materials: [Rig.rubber(white: white)])
         Rig.hittable(e, owner + ":" + id, w: w, h: h + 0.4, d: d)
         relabel(text, sub: sub, size: size)
+    }
+    /// The Blender cap (Models/parts.py) at this size: its halves slide apart, so the corners and rounded top stay the same.
+    static func made(_ w: Float, _ h: Float, _ d: Float, round: Bool) -> MeshResource? {
+        let dy = (h - 0.55) / 2
+        if round { return Rig.madeMesh("parts", "pad_round", scale: [w, 1, w]) { [$0.x, $0.y + ($0.y > 0 ? dy : -dy), $0.z] } }
+        guard w >= 0.7, d >= 0.7 else { return nil }
+        let dx = (w - 0.7) / 2, dz = (d - 0.7) / 2
+        return Rig.madeMesh("parts", "pad") { [$0.x + ($0.x > 0 ? dx : -dx), $0.y + ($0.y > 0 ? dy : -dy), $0.z + ($0.z > 0 ? dz : -dz)] }
     }
     func relabel(_ text: String, sub: String? = nil, size: CGFloat? = nil) {
         label?.removeFromParent(); label = nil
         guard !text.isEmpty, let mat = Rig.decal(Board.padLabel(w: w, d: d, text: text, sub: sub, white: white, size: size)) else { return }
-        let l = ModelEntity(mesh: .generatePlane(width: w * 0.94, depth: d * 0.94, cornerRadius: round ? w * 0.47 : 0.2), materials: [mat])
+        let lw = round ? w * 0.86 : min(w * 0.94, w - 0.3), ld = round ? lw : min(d * 0.94, d - 0.3)   // inside the flat top
+        let l = ModelEntity(mesh: .generatePlane(width: lw, depth: ld, cornerRadius: round ? lw / 2 : 0.2), materials: [mat])
         l.position.y = h / 2 + 0.004; e.addChild(l); label = l
     }
     func update(_ dt: Float, top: Float, accent: NSColor, accentHex: String, glow: Float) {
@@ -402,7 +411,7 @@ extension Rig {
     @MainActor private static var madeCache: [String: Entity] = [:]
 
     /// One part's mesh from a Blender file, with the file's turns baked in, so it sits like a mesh made in Swift.
-    @MainActor static func madeMesh(_ file: String, _ part: String, scale k: SIMD3<Float> = .one) -> MeshResource? {
+    @MainActor static func madeMesh(_ file: String, _ part: String, scale k: SIMD3<Float> = .one, slide: ((SIMD3<Float>) -> SIMD3<Float>)? = nil) -> MeshResource? {
         guard let root = made(file), let p = root.findEntity(named: part) else { return nil }
         var found: ModelEntity?
         p.visit { if found == nil, let m = $0 as? ModelEntity, m.model != nil { found = m } }
@@ -414,7 +423,7 @@ extension Rig {
             var mm = model
             mm.parts = MeshPartCollection(model.parts.map { part in
                 var q = part
-                q.positions = MeshBuffer(part.positions.map { let v = m * SIMD4($0, 1); return SIMD3(v.x, v.y, v.z) * k })
+                q.positions = MeshBuffer(part.positions.map { let v = m * SIMD4($0, 1), p = SIMD3(v.x, v.y, v.z) * k; return slide?(p) ?? p })   // slide: moves whole pieces, so normals stay
                 if let n = part.normals { q.normals = MeshBuffer(n.map { simd_normalize((n3 * $0) / k) }) }   // stretched shapes: normals shrink the other way
                 q.materialIndex = 0
                 return q
