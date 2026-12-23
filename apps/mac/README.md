@@ -39,6 +39,10 @@ doesn't need Blender. A part whose model is missing falls back to the simple sha
   frames round the screen and readout and the tape slot's housing, which fade when the device morphs.
 - `keys.py`: every keycap, sized from the `KEYS` list in `Device3D.swift`: tapered sides, rounded tops, and a
   ridged grip on the + knob.
+- `tray.py`: the tape tray, with a real groove for every tape and the cupholder's round hole. It's split at
+  its sharp edges so the thin walls between grooves keep their own light.
+- `bin.py`: the wire bin on the desk (upright wires, rings, a rolled rim, a base), squashed to 1 x 1 because
+  the app scales it as it flies from the cupholder.
 - `tape.py`: the cassette, with toothed hubs, wound tape behind the window, screws and the head plate.
 
 ## Checking it
