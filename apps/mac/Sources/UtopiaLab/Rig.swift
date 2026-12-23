@@ -389,3 +389,37 @@ extension Entity {
     /// Runs a step on this entity and everything under it.
     func visit(_ f: (Entity) -> Void) { f(self); for c in children { c.visit(f) } }
 }
+
+extension Rig {
+    /// A model file made in Blender (Models/NAME.usdz in the app), loaded once; nil without it.
+    @MainActor static func made(_ name: String) -> Entity? {
+        if let e = madeCache[name] { return e }
+        guard let u = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models"),
+              let e = try? Entity.load(contentsOf: u) else { return nil }
+        madeCache[name] = e; return e
+    }
+    @MainActor private static var madeCache: [String: Entity] = [:]
+
+    /// One part's mesh from a Blender file, with the file's turns baked in, so it sits like a mesh made in Swift.
+    @MainActor static func madeMesh(_ file: String, _ part: String) -> MeshResource? {
+        guard let root = made(file), let p = root.findEntity(named: part) else { return nil }
+        var found: ModelEntity?
+        p.visit { if found == nil, let m = $0 as? ModelEntity, m.model != nil { found = m } }
+        guard let me = found, let mesh = me.model?.mesh else { return nil }
+        let m = me.transformMatrix(relativeTo: root)
+        let n3 = simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))
+        var contents = mesh.contents
+        contents.models = MeshModelCollection(contents.models.map { model in
+            var mm = model
+            mm.parts = MeshPartCollection(model.parts.map { part in
+                var q = part
+                q.positions = MeshBuffer(part.positions.map { let v = m * SIMD4($0, 1); return SIMD3(v.x, v.y, v.z) })
+                if let n = part.normals { q.normals = MeshBuffer(n.map { simd_normalize(n3 * $0) }) }
+                q.materialIndex = 0
+                return q
+            })
+            return mm
+        })
+        return try? MeshResource.generate(from: contents)
+    }
+}
