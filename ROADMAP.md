@@ -391,6 +391,22 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 
 **Done when:** someone who has never used a terminal can download it, analyse a song and rebuild it.
 
+### 7.1b Windows app 🔨
+
+**Goal:** utopia.lab on the user's Windows PC: the three.js device (prototypes/device-3d) as a real app, doing what the Mac app does.
+
+**Decided (23 Dec):** Electron as the shell (built from the Mac, testable on the Mac too). The engine sets itself up on first run: the installer stays small, and the app downloads Python and the engine's parts with a progress bar.
+
+**Segments.** Each one is merged on its own, so work can pause after any of them:
+- [ ] **W1 Shell:** `apps/windows`, an Electron app that opens the device in its own window, on this Mac first.
+- [ ] **W2 Engine bridge:** the app runs the real engine (`python -m utopialab.appdata`, the same JSON the Mac app reads) instead of the simulated analysis.
+- [ ] **W3 Tapes:** the real songs folder: drag a song in, slot a tape, the example tape, delete to the Recycle Bin.
+- [ ] **W4 Screens:** every screen the Mac app has (library, overview, learn, rebuilds, notes, stems, mix, sounds, recipe, sample, guide, tutorials, genres, example, skill, options), checked against the Mac app one by one.
+- [ ] **W5 Models:** the same Blender scripts also write `.glb` files, and the device uses them.
+- [ ] **W6 First-run setup:** downloads Python and the engine on Windows, with progress; works offline afterwards.
+- [ ] **W7 Installer:** a Windows installer built from the Mac (electron-builder).
+- [ ] **W8 On the PC:** install and test on the user's Windows PC; fix what breaks. Waits until the user has the PC again (not before the holidays end); W1-W7 run on the Mac.
+
 ### 7.2 REAPER window 📋
 
 **Goal:** utopia.lab inside REAPER, so you can analyse a track and drop its stems and MIDI into your project without leaving REAPER.
@@ -608,8 +624,8 @@ The commands above are a proposed design. The exact form is decided when it's bu
 - utopia.lab inside FL Studio, like the REAPER window.
 - The drag-in folder (`utopia fl`) already exists.
 
-### 9.3 Windows and Intel Macs 💭
-- If possible, later. utopia.lab is built for Apple Silicon Macs today.
+### 9.3 Intel Macs 💭
+- If possible, later. Windows moved up to 7.1b.
 
 ---
 
@@ -637,6 +653,7 @@ The commands above are a proposed design. The exact form is decided when it's bu
 | 18 Dec 2026 | Read each stem with YourMT3+ twice, chunks offset, and join | It lost held notes at its 2-second chunk edges |
 | 18 Dec 2026 | utopia.lab moves from MIT to GPL-3.0 | YourMT3+'s code is GPL-3.0; utopia.wav chose to switch over keeping it separate |
 | 18 Dec 2026 | Build YourMT3+ in segments, each a safe place to stop | utopia.wav may need to leave mid-session |
+| 23 Dec 2026 | Windows app: Electron around the three.js device; the engine sets itself up on first run | The device is already JavaScript, Electron builds Windows from a Mac, and the installer stays small |
 
 ---
 
