@@ -200,6 +200,7 @@ final class DeviceScene {
     private let tray = Entity(), trayBody = ModelEntity(), trayTop = ModelEntity(), canInside = ModelEntity(), canFloor = ModelEntity()
     private let cup = Entity(), can = ModelEntity(), basket = Entity()
 
+    private var trayMade = false
     private func buildTray() {
         let T = Layout.tray, h = Layout.DH - 0.01, w = T.w, cx = T.x
         // the tray: one block in the device's finish, tucked in under its side, with a slot per tape and a round
@@ -208,9 +209,16 @@ final class DeviceScene {
         trayBody.position = [cx, Layout.FOOT + h / 2, T.z]
         Rig.hittable(trayBody, "tray:body", w: w, h: h, d: T.d)
         tray.addChild(trayBody)
-        trayTop.model = ModelComponent(mesh: .generatePlane(width: T.w - 0.2, depth: T.d - 0.2, cornerRadius: 0.9), materials: [pbr("#2c2d31", rough: 0.42, metal: 0.6)])
-        trayTop.position = [T.x, Layout.FOOT + h + 0.003, T.z]
-        tray.addChild(trayTop)
+        if let block = Rig.madeMesh("tray", "tray"), let grooves = Rig.madeMesh("tray", "tray_dark") {
+            // the Blender tray (Models/tray.py): real grooves and a real hole, so no painted top
+            trayMade = true
+            trayBody.model = ModelComponent(mesh: block, materials: [pbr("#2a2b2f", rough: 0.42, metal: 0.6)])
+            trayBody.addChild(ModelEntity(mesh: grooves, materials: [pbr("#060607", rough: 0.9, metal: 0)]))
+        } else {
+            trayTop.model = ModelComponent(mesh: .generatePlane(width: T.w - 0.2, depth: T.d - 0.2, cornerRadius: 0.9), materials: [pbr("#2c2d31", rough: 0.42, metal: 0.6)])
+            trayTop.position = [T.x, Layout.FOOT + h + 0.003, T.z]
+            tray.addChild(trayTop)
+        }
         dev.addChild(tray)
     }
 
@@ -234,7 +242,9 @@ final class DeviceScene {
         let wall = ModelEntity(mesh: Rig.lathe([[0.8, 0], [1, 1]], segments: 64, uvByHeight: true), materials: [mesh])
         let lip = ModelEntity(mesh: Rig.ring(1.04, 0.96, 0.04), materials: [pbr("#5a5b63", rough: 0.45, metal: 0.35)]); lip.position.y = 0.98
         let floor = ModelEntity(mesh: .generateCylinder(height: 0.01, radius: 0.8), materials: [pbr("#5a5b63", rough: 0.45, metal: 0.35)])
-        basket.addChild(wall); basket.addChild(lip); basket.addChild(floor)
+        if let wire = Rig.madeMesh("bin", "basket") {   // the Blender wire basket (Models/bin.py)
+            basket.addChild(ModelEntity(mesh: wire, materials: [pbr("#5a5b63", rough: 0.4, metal: 0.85)]))
+        } else { basket.addChild(wall); basket.addChild(lip); basket.addChild(floor) }
         cup.addChild(basket)
         root.addChild(cup)
     }
@@ -344,7 +354,7 @@ final class DeviceScene {
             for e in [bodyEntity, topParts?.findEntity(named: "frames")].compactMap({ $0 }) {
                 e.visit { x in if let me = x as? ModelEntity, var mc = me.model { mc.materials = mc.materials.map { _ in side }; me.model = mc } }
             }
-            trayBody.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal), Self.unseen]
+            trayBody.model?.materials = trayMade ? [pbr(b.side, rough: b.rough, metal: b.metal)] : [pbr(b.side, rough: b.rough, metal: b.metal), Self.unseen]
             can.model?.materials = [pbr(b.side, rough: b.rough, metal: b.metal)]
             // inside the cupholder: the body's colour, falling into shadow the deeper it goes
             var inside = pbr("#ffffff", rough: 0.8, metal: 0); inside.faceCulling = .none
