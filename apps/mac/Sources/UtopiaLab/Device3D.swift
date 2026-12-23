@@ -172,7 +172,7 @@ final class DeviceScene {
 
     private func addKey(_ k: KeySpec) {
         let w = Float(k.round ? k.r * 2 : k.w), d = Float(k.round ? k.r * 2 : k.d), h = k.h
-        let mesh: MeshResource = k.round ? Rig.rounded(w, h, d, radius: w / 2, chamfer: 0.12) : Rig.rounded(w, h, d, radius: k.pill ? d / 2 - 0.02 : min(0.32, d / 2), chamfer: 0.1)
+        let mesh: MeshResource = Rig.madeMesh("keys", "key_" + k.id) ?? (k.round ? Rig.rounded(w, h, d, radius: w / 2, chamfer: 0.12) : Rig.rounded(w, h, d, radius: k.pill ? d / 2 - 0.02 : min(0.32, d / 2), chamfer: 0.1))   // Blender caps (Models/keys.py) first
         let top = ModelEntity(mesh: mesh, materials: [rubber(dark: k.dark, glow: nil)])
         top.name = "key:" + k.id
         top.position = [Float(k.x), Layout.TOP + h / 2, Float(k.z)]
@@ -184,7 +184,7 @@ final class DeviceScene {
             top.addChild(label)
         }
         dev.addChild(top)
-        let ringMesh: MeshResource = k.round ? .generateCylinder(height: 0.12, radius: w / 2 + 0.24) : .generateBox(width: w + 0.48, height: 0.12, depth: d + 0.48, cornerRadius: 0.05)
+        let ringMesh: MeshResource = k.round ? .generateCylinder(height: 0.12, radius: w / 2 + 0.24) : Rig.rounded(w + 0.48, 0.12, d + 0.48, radius: (k.pill ? d / 2 - 0.02 : min(0.32, d / 2)) + 0.24, chamfer: 0.02)
         let lr = ModelEntity(mesh: ringMesh, materials: [UnlitMaterial(color: uiColor("#141417"))])
         lr.position = [Float(k.x), Layout.TOP + 0.06, Float(k.z)]; dev.addChild(lr)
         var dot: ModelEntity?

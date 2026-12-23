@@ -37,6 +37,8 @@ doesn't need Blender. A part whose model is missing falls back to the simple sha
 
 - `device.py`: the case (soft edges, a seam round the sides, a narrower base so it floats) and the raised
   frames round the screen and readout and the tape slot's housing, which fade when the device morphs.
+- `keys.py`: every keycap, sized from the `KEYS` list in `Device3D.swift`: tapered sides, rounded tops, and a
+  ridged grip on the + knob.
 - `tape.py`: the cassette, with toothed hubs, wound tape behind the window, screws and the head plate.
 
 ## Checking it
