@@ -17,8 +17,7 @@ final class Audio {
     var soloed: Set<String> = [] { didSet { applyGains() } }
     private(set) var playing = false
     private(set) var from: Double = 0
-    // at normal speed the speed unit is bypassed: it does nothing there but hold the sound back ~100 ms
-    var speed: Float = 1 { didSet { pitch.rate = speed; pitch.bypass = speed == 1; seq?.rate = speed } }
+    var speed: Float = 1 { didSet { pitch.rate = speed; seq?.rate = speed } }
     var length: Double { stems.values.map { Double($0.length) / $0.processingFormat.sampleRate }.max() ?? 0 }
     private(set) var loaded: String?   // folder of the loaded stems
     private(set) var notesPart: String?  // the part playing as notes, if any
@@ -38,7 +37,6 @@ final class Audio {
         for n in [sub, pitch, sampler, drumSampler, sfx, music, screech, musicBus] as [AVAudioNode] { engine.attach(n) }
         engine.connect(sub, to: pitch, format: nil)
         engine.connect(pitch, to: engine.mainMixerNode, format: nil)
-        pitch.bypass = speed == 1
         engine.connect(sampler, to: engine.mainMixerNode, format: nil)
         engine.connect(drumSampler, to: engine.mainMixerNode, format: nil)
         engine.connect(sfx, to: engine.mainMixerNode, format: nil)
@@ -118,9 +116,9 @@ final class Audio {
         meters.reset()
     }
 
-    /// How long the sound takes to get from here to your ears, in seconds: the output device (long on Bluetooth),
-    /// plus the speed unit when it's slowing the song.
-    var heardDelay: Double { engine.outputNode.presentationLatency + (pitch.bypass ? 0 : pitch.latency) }
+    /// How long the sound takes to get from here to your ears, in seconds: the speed unit (measured: ~93 ms, even at
+    /// normal speed) plus the output device (long on Bluetooth).
+    var heardDelay: Double { pitch.latency + engine.outputNode.presentationLatency }
     /// Where the stems are, in song seconds: what you're hearing now.
     var position: Double {
         guard playing, let (_, n) = nodes.first(where: { $0.value.isPlaying }) ?? nodes.first,
