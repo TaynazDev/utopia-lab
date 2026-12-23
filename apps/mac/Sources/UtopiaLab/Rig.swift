@@ -177,7 +177,7 @@ final class Knob {
     private var shown: Float = 0
     init(_ owner: String, _ id: String, x: Float, z: Float, r: Float = 0.95, h: Float = 1.1) {
         self.id = id; self.x = x; self.z = z; self.r = r
-        let body = ModelEntity(mesh: Rig.lathe([[0, 0], [r * 1.06, 0], [r, h], [r * 0.72, h], [r * 0.72, h + 0.04], [0, h + 0.04]], segments: 40), materials: [Rig.pbr("#232428", rough: 0.55, metal: 0.25)])
+        let body = ModelEntity(mesh: Rig.madeMesh("parts", "knob", scale: [r, h, r]) ?? Rig.lathe([[0, 0], [r * 1.06, 0], [r, h], [r * 0.72, h], [r * 0.72, h + 0.04], [0, h + 0.04]], segments: 40), materials: [Rig.pbr("#232428", rough: 0.55, metal: 0.25)])
         body.name = owner + ":" + id
         body.components.set(CollisionComponent(shapes: [ShapeResource.generateBox(width: r * 2, height: h + 0.3, depth: r * 2).offsetBy(translation: [0, h / 2, 0])]))
         let notch = ModelEntity(mesh: .generateBox(width: 0.14, height: 0.05, depth: r * 0.7), materials: [UnlitMaterial(color: .white)])
@@ -201,7 +201,7 @@ final class Fader3 {
     var value: Float = 0.8
     init(_ owner: String, _ id: String, x: Float, z0: Float, z1: Float) {
         self.id = id; self.x = x; self.z0 = z0; self.z1 = z1
-        cap = ModelEntity(mesh: Rig.rounded(2.4, 1.0, 1.25, radius: 0.3, chamfer: 0.12), materials: [Rig.rubber(white: false)])
+        cap = ModelEntity(mesh: Rig.madeMesh("parts", "fader") ?? Rig.rounded(2.4, 1.0, 1.25, radius: 0.3, chamfer: 0.12), materials: [Rig.rubber(white: false)])
         let line = ModelEntity(mesh: .generateBox(width: 2.1, height: 0.02, depth: 0.14), materials: [UnlitMaterial(color: nsColor("#e9e7f0"))])
         line.position.y = 0.51; cap.addChild(line)
         Rig.hittable(cap, owner + ":" + id, w: 2.4, h: 1.2, d: 1.25)
@@ -282,7 +282,8 @@ class Hardware {
         self.s = s; self.id = id; self.W = W; self.D = D; self.FX = FX; self.FZ = FZ; self.look = look; self.v = v; self.h = h
         root.addChild(body); root.addChild(plate); root.addChild(strip); root.addChild(parts)
         body.position.y = Layout.FOOT + Layout.DH / 2
-        body.model = ModelComponent(mesh: Rig.slabMesh(W, D), materials: [Rig.pbr("#2a2b2f", rough: 0.42, metal: 0.6)])
+        // the Blender case (Models/device.py), stretched to this hardware's size
+        body.model = ModelComponent(mesh: Rig.madeMesh("device", "case", scale: [W / Layout.DW, 1, D / Layout.DD]) ?? Rig.slabMesh(W, D), materials: [Rig.pbr("#2a2b2f", rough: 0.42, metal: 0.6)])
         Rig.hittable(body, id + ":body", w: W, h: Layout.DH, d: D)
         plate.model = ModelComponent(mesh: .generatePlane(width: W - 0.2, depth: D - 0.2, cornerRadius: 1.3), materials: [Rig.pbr("#2c2d31", rough: 0.42, metal: 0.6)])
         plate.position.y = Layout.TOP + 0.002
@@ -401,7 +402,7 @@ extension Rig {
     @MainActor private static var madeCache: [String: Entity] = [:]
 
     /// One part's mesh from a Blender file, with the file's turns baked in, so it sits like a mesh made in Swift.
-    @MainActor static func madeMesh(_ file: String, _ part: String) -> MeshResource? {
+    @MainActor static func madeMesh(_ file: String, _ part: String, scale k: SIMD3<Float> = .one) -> MeshResource? {
         guard let root = made(file), let p = root.findEntity(named: part) else { return nil }
         var found: ModelEntity?
         p.visit { if found == nil, let m = $0 as? ModelEntity, m.model != nil { found = m } }
@@ -413,8 +414,8 @@ extension Rig {
             var mm = model
             mm.parts = MeshPartCollection(model.parts.map { part in
                 var q = part
-                q.positions = MeshBuffer(part.positions.map { let v = m * SIMD4($0, 1); return SIMD3(v.x, v.y, v.z) })
-                if let n = part.normals { q.normals = MeshBuffer(n.map { simd_normalize(n3 * $0) }) }
+                q.positions = MeshBuffer(part.positions.map { let v = m * SIMD4($0, 1); return SIMD3(v.x, v.y, v.z) * k })
+                if let n = part.normals { q.normals = MeshBuffer(n.map { simd_normalize((n3 * $0) / k) }) }   // stretched shapes: normals shrink the other way
                 q.materialIndex = 0
                 return q
             })

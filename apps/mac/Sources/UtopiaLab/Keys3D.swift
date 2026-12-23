@@ -43,7 +43,8 @@ final class Keys: Hardware {
         for i in 0..<NK {
             let black = Keys.BLACK.contains(i % 12), x = black ? X0 + Float(w) * WW : X0 + (Float(w) + 0.5) * WW
             if !black { w += 1 }
-            let mesh = ModelEntity(mesh: black ? Rig.rounded(BKW, 1.15, BD, radius: 0.09, chamfer: 0.06) : Rig.rounded(WW - 0.1, 1.0, WD, radius: 0.05, chamfer: 0.04),
+            let made = Rig.madeMesh("parts", black ? "black" : "white")   // Blender keys (Models/parts.py)
+            let mesh = ModelEntity(mesh: made ?? (black ? Rig.rounded(BKW, 1.15, BD, radius: 0.09, chamfer: 0.06) : Rig.rounded(WW - 0.1, 1.0, WD, radius: 0.05, chamfer: 0.04)),
                                    materials: [black ? Rig.rubber(white: true) : Rig.pbr("#d3d4d7", rough: 0.5, metal: 0.3)])
             mesh.position.z = (black ? BD : WD) / 2
             Rig.hittable(mesh, id + ":key\(i)", w: black ? BKW : WW - 0.1, h: black ? 1.15 : 1.0, d: black ? BD : WD)
@@ -63,9 +64,10 @@ final class Keys: Hardware {
         // pitch and mod wheels: pitch springs back to the middle, mod stays where you leave it
         for (j, wid) in ["pitch", "mod"].enumerated() {
             let g = Entity(); g.position = [WX[j], top - WHR + WHSHOW, WHZ]
-            let wheel = ModelEntity(mesh: .generateCylinder(height: WHW, radius: WHR), materials: [Rig.pbr("#2a2b2f", rough: 0.85, metal: 0.1)])
-            wheel.orientation = simd_quatf(angle: .pi / 2, axis: [0, 0, 1])
-            wheel.name = id + ":" + wid; wheel.components.set(CollisionComponent(shapes: [.generateBox(width: WHR * 2, height: WHW, depth: WHR * 2)]))
+            let tread = Rig.madeMesh("parts", "wheel")   // Blender wheel, already turning round x
+            let wheel = ModelEntity(mesh: tread ?? .generateCylinder(height: WHW, radius: WHR), materials: [Rig.pbr("#2a2b2f", rough: 0.85, metal: 0.1)])
+            if tread == nil { wheel.orientation = simd_quatf(angle: .pi / 2, axis: [0, 0, 1]) }
+            wheel.name = id + ":" + wid; wheel.components.set(CollisionComponent(shapes: [tread == nil ? .generateBox(width: WHR * 2, height: WHW, depth: WHR * 2) : .generateBox(width: WHW, height: WHR * 2, depth: WHR * 2)]))
             let mark = ModelEntity(mesh: .generateBox(width: WHW * 0.9, height: 0.05, depth: 0.16), materials: [UnlitMaterial(color: nsColor("#d8d8dc"))])
             mark.position.y = WHR + 0.01
             g.addChild(wheel); g.addChild(mark); parts.addChild(g)
