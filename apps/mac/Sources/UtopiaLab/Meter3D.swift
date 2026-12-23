@@ -29,7 +29,7 @@ final class Meter: Hardware {
         // the needle, on a hub at the dial's bottom
         let arm = ModelEntity(mesh: .generateBox(width: 0.11, height: 0.05, depth: NEEDLE), materials: [Rig.pbr("#16161a", rough: 0.5, metal: 0)])
         arm.position.z = -NEEDLE / 2
-        let hub = ModelEntity(mesh: .generateCylinder(height: 0.3, radius: 0.58), materials: [Rig.pbr("#202024", rough: 0.4, metal: 0.6)])
+        let hub = ModelEntity(mesh: Rig.madeMesh("parts", "hub") ?? .generateCylinder(height: 0.3, radius: 0.58), materials: [Rig.pbr("#202024", rough: 0.4, metal: 0.6)])
         hub.position.y = 0.05
         needle.addChild(arm); needle.addChild(hub); needle.position = [PIVOT.x, top + 0.12, PIVOT.z]
         parts.addChild(needle)

@@ -43,6 +43,8 @@ doesn't need Blender. A part whose model is missing falls back to the simple sha
   its sharp edges so the thin walls between grooves keep their own light.
 - `bin.py`: the wire bin on the desk (upright wires, rings, a rolled rim, a base), squashed to 1 x 1 because
   the app scales it as it flies from the cupholder.
+- `parts.py`: what the big views share: the fader cap, the knob (made 1 x 1 and stretched to each knob), the
+  pitch/mod wheel, the piano keys and the meter's hub. The big views' bodies reuse the device case, stretched.
 - `tape.py`: the cassette, with toothed hubs, wound tape behind the window, screws and the head plate.
 
 ## Checking it
