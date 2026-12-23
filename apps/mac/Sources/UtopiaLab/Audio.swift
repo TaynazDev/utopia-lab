@@ -117,10 +117,15 @@ final class Audio {
     }
 
     /// Where the stems are, in song seconds.
+    /// How long the sound takes to get from here to your ears, in seconds (for checking).
+    var heardDelay: Double { max(nodes.values.first?.outputPresentationLatency ?? 0, engine.outputNode.presentationLatency) }
     var position: Double {
         guard playing, let (_, n) = nodes.first(where: { $0.value.isPlaying }) ?? nodes.first,
               let rt = n.lastRenderTime, let pt = n.playerTime(forNodeTime: rt), pt.sampleTime > 0 else { return from }
-        return from + Double(pt.sampleTime) / pt.sampleRate
+        // what's been rendered reaches your ears later: the delay through everything after the player and the
+        // output device (long on Bluetooth). Without this the notes and lights run ahead of the sound.
+        let heard = Double(pt.sampleTime) / pt.sampleRate - heardDelay * Double(speed)   // at half speed, a real second of delay is half a second of song
+        return from + max(0, heard)
     }
 
     /// The stems mixed as they're set now, written to a WAV. Runs offline, faster than real time.

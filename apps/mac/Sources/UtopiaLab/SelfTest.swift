@@ -38,7 +38,7 @@ enum SelfTest {
                 check("stems load", m.audio.stems.count == d.stems.count && m.audio.length > 10, "\(m.audio.stems.count) stems, \(clock(m.audio.length))")
                 m.audio.play(from: 10); await wait(1.2)
                 let p = m.audio.position
-                check("stems play in time", m.audio.playing && abs(p - 11.2) < 0.4, String(format: "at %.2f s after 1.2 s from 10", p))
+                check("stems play in time", m.audio.playing && abs(p - 11.2) < 0.4, String(format: "at %.2f s after 1.2 s from 10, sound reaches you %.0f ms later", p, m.audio.heardDelay * 1000))
                 m.audio.soloed = ["bass"]; await wait(0.3); m.audio.soloed = []
                 m.audio.speed = 0.5; m.audio.play(from: 10); await wait(1.0)
                 check("half speed", abs(m.audio.position - 10.5) < 0.3, String(format: "at %.2f s", m.audio.position))

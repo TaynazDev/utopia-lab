@@ -207,7 +207,7 @@ final class Keys: Hardware {
         }
         let blink = isOpen && (rxT < 1 || flick > 0) ? (sin(Float(CACurrentMediaTime()) * 22) > 0 ? 1 : 0.15) : 0
         rx.set(Rig.led(acc, lv(14 * Float(blink), lightUp))); pwr.set(Rig.led(acc, lv(4, lightUp)))
-        if redraw(dt) { drawScreen(t, lightUp); drawReadout(t, lightUp) }
+        if redraw(dt, every: model.audio.playing ? 0.033 : 0.066) { drawScreen(t, lightUp); drawReadout(t, lightUp) }   // smoother while notes fall
     }
 
     // ---------------------------------------------------------------- the screens
