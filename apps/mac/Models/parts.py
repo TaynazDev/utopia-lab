@@ -4,6 +4,7 @@
 #   wheel:  the pitch/mod wheel, radius 2.6 and 1.15 wide, turning round the x axis, with a ridged tread
 #   white / black: piano keys for NOTES (sizes from Keys3D.swift: BEDW 36 / 22 keys, WD 10.6, BD 6.4)
 #   hub:    the meter needle's hub, a domed cap
+#   pad / pad_round: the big views' rubber buttons, stretched by the app to each button's size
 # Run: sh apps/mac/Models/make.sh parts   (writes parts.usdz next to this file)
 import bpy, bmesh, sys
 from math import cos, sin, pi
@@ -210,6 +211,18 @@ made.append(finish("black", [black]))
 drum = prism("drum", circle(0.58, seg=48), -0.15, 0.08, RUBBER)
 dome = loft("dome", circle(0.5, seg=48), circle(0.2, seg=48), 0.08, 0.18, RUBBER)
 made.append(finish("hub", [drum, dome]))
+
+# rubber pads (808, PLAY, SOLO, BACK...): one small cap the app stretches to each pad's size by sliding its
+# halves apart (not scaling), so the corners, slope and rounded top stay the same on every pad.
+# pad: foot 0.7 x 0.7, corner 0.32, 0.55 tall, centred. pad_round: foot 1 across (the app scales it to w).
+pad = loft("pad", rrect(0.7, 0.7, 0.32), rrect(0.58, 0.58, 0.26), -0.275, 0.275, RUBBER)
+b = pad.modifiers.new("soft edges", "BEVEL")
+b.width, b.segments, b.limit_method, b.angle_limit = 0.12, 4, "ANGLE", 0.5
+made.append(finish("pad", [pad]))
+rpad = loft("pad_round", circle(0.5, seg=64), circle(0.47, seg=64), -0.275, 0.275, RUBBER)
+b = rpad.modifiers.new("soft edges", "BEVEL")
+b.width, b.segments, b.limit_method, b.angle_limit = 0.05, 4, "ANGLE", 0.5
+made.append(finish("pad_round", [rpad]))
 
 for o in list(bpy.data.objects):
     if o not in made:
