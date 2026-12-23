@@ -172,7 +172,7 @@ Add the skill in the Claude app under Settings › Capabilities › Skills (it n
 utopia notes my-song.mp3 --part 808   # every note, bar by bar: which beat it lands on and how long to hold it
 utopia notes my-song.mp3 --part melody
 utopia recipe my-song.mp3             # the recipe again
-utopia tutorials                      # your own tutorials (Markdown files in ~/Music/utopia.lab/tutorials)
+utopia tutorials                      # built-in tutorials, plus your own (Markdown files in ~/Music/utopia.lab/tutorials)
 utopia genres                         # the genres and styles that tune the analysis
 utopia guide                          # how to use it, in plain words, chapter by chapter
 utopia --help                         # everything else
@@ -317,7 +317,7 @@ You'll bring your own Anthropic API key. The app will work fully without one.
 
 **Recipes.** Every analysis writes `recipe.md`: how to make a beat like the one you analysed. It covers the project setup (tempo, key, swing), the drum pattern as a step grid, the 808 pattern and sound, the chords and melody, the arrangement and the mix, then ideas for making it your own.
 
-**Tutorials.** Your own step-by-step guides, saved as Markdown files in `~/Music/utopia.lab/tutorials`. Write one from a video, a lesson or your own notes (the folder has a `_template.md` to copy). `utopia tutorials` lists them and `utopia tutorials drill` shows one.
+**Tutorials.** Step-by-step guides. utopia.lab comes with type-beat tutorials (EsDeeKid, moshc0re, Drake ICEMAN and HABIBTI, Tyler, The Creator, fakemink) and two techniques (distortion and call and response), each written from a video. Add your own as Markdown files in `~/Music/utopia.lab/tutorials`; one with the same file name as a built-in one replaces it. A tutorial's `Fits:` line says which genres and styles it suits, so recipes can list it. Write one from a video, a lesson or your own notes (the folder has a `_template.md` to copy). `utopia tutorials` lists them and `utopia tutorials drill` shows one.
 
 **Genres.** Tell utopia.lab what kind of track it is (genre, sub-genre and style, like *Hip-hop/Rap › Drill · distorted*) with the `--genre`, `--sub-genre` and `--style` options, or answer when it asks in the terminal. It remembers the answer for that track. The genre tunes the analysis a little:
 

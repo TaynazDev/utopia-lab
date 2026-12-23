@@ -86,6 +86,10 @@ glossary at the end.
 """
 
 
+#: The tutorials that come with utopia.lab. One of yours with the same file name wins.
+BUILT_IN = Path(__file__).parent / "tutorial_library"
+
+
 def _where() -> Path:
     from .pipeline import RESULTS
 
@@ -103,9 +107,13 @@ def folder() -> Path:
 
 
 def listing() -> list[tuple[Path, str]]:
-    """Every tutorial with its title (the first heading), skipping the template."""
+    """Every tutorial with its title (the first heading), skipping the template:
+    yours, then the built-in ones you haven't replaced, sorted by name."""
     out = []
-    for path in sorted(folder().glob("*.md")):
+    mine = sorted(_where().glob("*.md")) if _where().is_dir() else []
+    names = {p.name for p in mine}
+    built_in = sorted(BUILT_IN.glob("*.md")) if BUILT_IN.is_dir() else []
+    for path in sorted(mine + [p for p in built_in if p.name not in names], key=lambda p: p.name.lower()):
         if path.name.startswith("_"):
             continue
         title = path.stem
@@ -133,7 +141,7 @@ def matching(words: list[str]) -> list[tuple[Path, str]]:
     (a sub-genre or a style, say), ignoring case, spaces and dashes: "lo-fi"
     matches "lofi". A tutorial that fits "any" matches every choice."""
     wanted = [p for p in (_plain(w) for w in words) if p]
-    if not wanted or not _where().is_dir():
+    if not wanted:
         return []
     out = []
     for path, title in listing():

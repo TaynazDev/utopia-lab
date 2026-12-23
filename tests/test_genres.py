@@ -158,3 +158,32 @@ def test_a_tutorial_matches_by_its_fits_line(tmp_path, monkeypatch):
     assert names(["Lofi"]) == ["call-and-response", "fakemink-type-beat"]
     assert names(["Techno"]) == ["call-and-response"]
     assert names(["House"]) == ["call-and-response", "house-chords"]
+
+
+def test_the_built_in_tutorials_say_what_they_fit():
+    from pathlib import Path
+    import utopialab
+    from utopialab import tutorials
+
+    library = Path(utopialab.__file__).parent / "tutorial_library"
+    found = sorted(library.glob("*.md"))
+    assert len(found) >= 8
+    for path in found:
+        text = path.read_text()
+        assert text.startswith("# "), path.name
+        assert tutorials.fits(path), f"{path.name} has no Fits: line"
+        assert "Where it's from" in text, path.name
+
+
+def test_your_tutorial_replaces_a_built_in_one_with_the_same_name(tmp_path, monkeypatch):
+    from utopialab import pipeline, tutorials
+    monkeypatch.setattr(pipeline, "RESULTS", tmp_path / "home")
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    (shipped / "drill.md").write_text("# Drill (shipped)\n\nFits: Drill\n")
+    (shipped / "house.md").write_text("# House (shipped)\n\nFits: House\n")
+    monkeypatch.setattr(tutorials, "BUILT_IN", shipped)
+    (tutorials.folder() / "drill.md").write_text("# Drill (mine)\n\nFits: Drill\n")
+    titles = [t for _, t in tutorials.listing()]
+    assert titles == ["Drill (mine)", "House (shipped)"]
+    assert [t for _, t in tutorials.matching(["House"])] == ["House (shipped)"]
