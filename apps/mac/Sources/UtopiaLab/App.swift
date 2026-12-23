@@ -26,13 +26,13 @@ struct UtopiaLabApp: App {
                 }
             }
                 .environment(model)
-                .frame(minWidth: 900, minHeight: 440)
+                .frame(minWidth: 780, minHeight: 500)
                 .preferredColorScheme(.dark)
                 .tint(model.accent)
                 .containerBackground(.clear, for: .window)   // no box: the device floats over the desktop
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1100, height: 540)   // about the device's shape, so there's little empty space
+        .defaultSize(width: 1060, height: 680)   // the device and tray from above (53 × 34)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Analyze a Track…") { model.pickTrack() }.keyboardShortcut("o")

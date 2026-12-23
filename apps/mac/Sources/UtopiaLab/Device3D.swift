@@ -456,7 +456,10 @@ final class DeviceScene {
 
     // ---------------------------------------------------------------- the camera
     private struct View3 { var look: SIMD3<Float>; var v: Float; var h: Float }
-    private let windowView = View3(look: [0.5, 0, -0.5], v: 35, h: 58)
+    /// The window looks straight down at the device and tray, framed edge to edge at the height of their tops
+    /// (they span x -26…27 and z -18…16), so the window is exactly their shape.
+    private let windowView = View3(look: [0.5, Layout.TOP, -1], v: 34, h: 52)
+    static let windowAspect: CGFloat = 52.0 / 34.0
     private let deskView = View3(look: [-5, 0, 2], v: 54, h: 74)
     private var shownCam: SIMD4<Float> = .zero
 
@@ -464,14 +467,16 @@ final class DeviceScene {
     private func frameCamera() {
         let f = smooth(fullT)
         var look = windowView.look + (deskView.look - windowView.look) * f, v = windowView.v + (deskView.v - windowView.v) * f, h = windowView.h + (deskView.h - windowView.h) * f
+        var tilt = f   // 0: straight down (the window); 1: the angled view (full screen and the big views)
         if let b = big {
             let c = smooth(b.m)
-            look += (b.look - look) * c; v += (b.v - v) * c; h += (b.h - h) * c
+            look += (b.look - look) * c; v += (b.v - v) * c; h += (b.h - h) * c; tilt = max(tilt, c)
         }
-        let key = SIMD4<Float>(look.x + look.z * 1000, v, h, aspect)
+        let key = SIMD4<Float>(look.x + look.z * 1000 + look.y * 1e6, v, h + tilt * 1e-3, aspect)
         guard key != shownCam else { return }
         shownCam = key
-        let dir = simd_normalize(SIMD3<Float>(0, 0.9, 0.44)), fov: Float = 30
+        let down = SIMD3<Float>(0, 1, 0.002), angled = simd_normalize(SIMD3<Float>(0, 0.9, 0.44))   // a hair off vertical, so "up" on screen is the device's back
+        let dir = simd_normalize(down + (angled - down) * tilt), fov: Float = 30
         let t = tan(fov / 2 * .pi / 180), dist = max(v / 2 / t, h / max(aspect, 0.1) / 2 / t)
         camera.camera.fieldOfViewInDegrees = fov
         camera.camera.near = 0.01; camera.camera.far = 10
@@ -848,15 +853,16 @@ struct DeviceView: View {
             .onChange(of: geo.frame(in: .global).origin) { origin = geo.frame(in: .global).origin }
         }
         .background(fullBG ? Color(nsColor: uiColor("#141317")) : .clear)
+        .ignoresSafeArea()   // right up under the title bar: the device fills the whole window
         .task {
             scene.onKey = { id in press(id) }
             ui.openBig = { [scene] id in scene.open(id) }
             ui.closeBig = { [scene] in scene.close() }
-            // the window keeps the device's shape (wide and short), whatever size it was left at
+            // the window is exactly the device and tray's shape, seen from above, whatever size it was left at
             if let w = NSApp.windows.first(where: { $0.isVisible }), !w.styleMask.contains(.fullScreen) {
-                var f = w.frame; let h = (f.width * 540 / 1100).rounded()
+                var f = w.frame; let h = (f.width / DeviceScene.windowAspect).rounded()
                 f.origin.y += f.height - h; f.size.height = h; w.setFrame(f, display: true)
-                w.contentAspectRatio = NSSize(width: 1100, height: 540)
+                w.contentAspectRatio = NSSize(width: DeviceScene.windowAspect * 100, height: 100)
             }
             if NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { scene.setFull(true); fullBG = true }
             if UserDefaults.standard.bool(forKey: "desk") { scene.setFull(true) }
