@@ -23,5 +23,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 mkdir -p "$APP/Contents/Resources/Fonts" && cp ../../prototypes/device-3d/fonts/* "$APP/Contents/Resources/Fonts/"
+mkdir -p "$APP/Contents/Resources/Models" && cp Models/*.usdz "$APP/Contents/Resources/Models/"
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "built $(pwd)/$APP"

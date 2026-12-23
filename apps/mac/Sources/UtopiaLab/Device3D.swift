@@ -498,11 +498,13 @@ final class DeviceScene {
         if ids != tapeOrder {
             for (id, t) in tapes where !ids.contains(id) { t.e.removeFromParent(); tapes[id] = nil; if selected == id { selected = nil } }
             for (i, s) in songs.enumerated() where tapes[s.id] == nil {
-                let shell = ModelEntity(mesh: .generateBox(width: Layout.TW, height: Layout.TT, depth: Layout.TH, cornerRadius: 0.2), materials: [pbr("#1d1d21", rough: 0.45, metal: 0)])
+                let shell = ModelEntity()
+                if let body = Self.tapeModel?.clone(recursive: true) { body.name = "body"; shell.addChild(body) }
+                else { shell.model = ModelComponent(mesh: .generateBox(width: Layout.TW, height: Layout.TT, depth: Layout.TH, cornerRadius: 0.2), materials: [pbr("#1d1d21", rough: 0.45, metal: 0)]) }
                 shell.name = "tape:" + s.id
                 shell.components.set(CollisionComponent(shapes: [.generateBox(width: Layout.TW, height: Layout.TT, depth: Layout.TH)]))
                 let tint = TINTS[i % TINTS.count]
-                if let mat = Rig.decal(Draw.tapeLabel(s.title, s.meta, tint: tint)) {
+                if let mat = Rig.decal(Draw.tapeLabel(s.title, s.meta, tint: tint, reels: Self.tapeModel == nil)) {
                     let label = ModelEntity(mesh: .generatePlane(width: Layout.TW - 0.4, depth: Layout.TH - 0.4), materials: [mat])
                     label.position.y = Layout.TT / 2 + 0.01; shell.addChild(label)
                 }
@@ -597,8 +599,26 @@ final class DeviceScene {
         guard let t = tapes[id], let m = model else { return }
         var mat = pbr("#1d1d21", rough: 0.45, metal: 0)
         if selected == id { mat.emissiveColor = .init(color: uiColor(m.accentHex)); mat.emissiveIntensity = 0.9 }
-        t.e.model?.materials = [mat]
+        guard let body = t.e.findEntity(named: "body") else { t.e.model?.materials = [mat]; return }
+        // the Blender tape: every part glows when picked, apart from the clear window
+        body.visit { e in
+            guard let me = e as? ModelEntity, var mc = me.model else { return }
+            if Self.tapeLooks[ObjectIdentifier(me)] == nil { Self.tapeLooks[ObjectIdentifier(me)] = mc.materials }
+            guard let look = Self.tapeLooks[ObjectIdentifier(me)] else { return }
+            mc.materials = look.map { l in
+                guard selected == id, var p = l as? PhysicallyBasedMaterial, p.blending == .opaque else { return l }
+                p.emissiveColor = .init(color: uiColor(m.accentHex)); p.emissiveIntensity = 0.5; return p
+            }
+            me.model = mc
+        }
     }
+
+    /// The cassette made in Blender (Models/tape.py), loaded once. Without it tapes are plain boxes.
+    static let tapeModel: Entity? = {
+        guard let u = Bundle.main.url(forResource: "tape", withExtension: "usdz", subdirectory: "Models") else { return nil }
+        return try? Entity.load(contentsOf: u)
+    }()
+    private static var tapeLooks: [ObjectIdentifier: [any RealityKit.Material]] = [:]
 
     func tidy() {
         guard full else { relayout(stagger: true); return }

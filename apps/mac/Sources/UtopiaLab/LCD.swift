@@ -300,13 +300,13 @@ enum Draw {
         return p.image
     }
 
-    static func tapeLabel(_ title: String, _ meta: String, tint: String) -> CGImage {
+    static func tapeLabel(_ title: String, _ meta: String, tint: String, reels: Bool = true) -> CGImage {
         let p = Paint(640, 410), W: CGFloat = 640
         p.fill(CGRect(x: 18, y: 24, width: W - 36, height: 210), nsColor(tint), radius: 10)
         p.fill(CGRect(x: 18, y: 190, width: W - 36, height: 8), nsColor(mixHex(tint, "#000000", 0.25)))
         p.text(p.fit(title, Fonts.hand(84), W - 80), 40, 120, Fonts.hand(84), nsColor("#24212b"))
         p.text(p.fit(meta, Fonts.hand(44), W - 80), 44, 176, Fonts.hand(44), nsColor("#4a4553"))
-        for cx in [0.33, 0.67] { p.fill(CGRect(x: W * cx - 34, y: 268, width: 68, height: 68), nsColor("#d6d0c2"), radius: 34); p.fill(CGRect(x: W * cx - 14, y: 288, width: 28, height: 28), nsColor("#1d1d21"), radius: 14) }
+        for cx in [0.33, 0.67] where reels { p.fill(CGRect(x: W * cx - 34, y: 268, width: 68, height: 68), nsColor("#d6d0c2"), radius: 34); p.fill(CGRect(x: W * cx - 14, y: 288, width: 28, height: 28), nsColor("#1d1d21"), radius: 14) }
         return p.image
     }
 }
