@@ -46,7 +46,7 @@ enum SelfTest {
                 check("stop", !m.audio.playing)
                 if let p808 = d.parts["808"] {
                     let first = p808.notes.first?.start ?? 0
-                    m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p808.midi), part: "808", from: first, barOne: d.barOne)
+                    m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p808.midi), part: "808", from: first, barOne: d.midiAt ?? d.barOne)
                     await wait(1.0)
                     let at = m.audio.notesPosition
                     check("just the notes (808 on a synth)", m.audio.notesPart == "808" && at > first - d.barOne + 0.5, String(format: "sequencer at %.2f s", at))

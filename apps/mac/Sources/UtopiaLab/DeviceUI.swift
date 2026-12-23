@@ -176,7 +176,7 @@ final class DeviceUI {
         show("LEARN · " + part.uppercased(), hint: "hear it three ways, then read how", back: { [unowned self] in self.m.audio.stop(); back() }) { [unowned self] in
             [Row(label: "in the song", ok: { [unowned self] in self.m.audio.play(from: max(0, first - 0.3)); self.m.updateMusic() }),
              Row(label: part == "808" ? "on its own" : "synths alone", ok: { [unowned self] in self.m.audio.play(from: max(0, first - 0.3), only: [stemOf(part)]); self.m.updateMusic() }),
-             Row(label: "just the notes", ok: { [unowned self] in if let p = d.parts[part] { self.m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: first, barOne: d.barOne) } }),
+             Row(label: "just the notes", ok: { [unowned self] in if let p = d.parts[part] { self.m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: first, barOne: d.midiAt ?? d.barOne) } }),
              Row(label: "how to make it", ok: { [unowned self] in
                  let step = d.steps.first { $0.title.lowercased().contains(part == "808" ? "808" : "chord") }
                  let again = self.list
@@ -212,7 +212,7 @@ final class DeviceUI {
                     Row(label: m.audio.playing ? "■ stop" : "▶ play the song", ok: { [unowned self] in
                         if self.m.audio.playing { self.m.audio.stop() } else { self.m.audio.play(from: d.time(ofBar: bar), only: solo ? [stemOf(part)] : nil) }
                     }),
-                    Row(label: "♪ just the notes", right: "\(p?.notes.count ?? 0)", ok: { [unowned self] in if let p { self.m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: d.time(ofBar: bar), barOne: d.barOne) } }),
+                    Row(label: "♪ just the notes", right: "\(p?.notes.count ?? 0)", ok: { [unowned self] in if let p { self.m.audio.playNotes(midi: URL(fileURLWithPath: d.folder).appendingPathComponent(p.midi), part: part, from: d.time(ofBar: bar), barOne: d.midiAt ?? d.barOne) } }),
                     Row(label: "solo", right: solo ? "ON" : "OFF", off: !solo, ok: { solo.toggle() }),
                     Row(label: "speed", right: m.audio.speed == 1 ? "1×" : m.audio.speed == 0.75 ? "¾×" : "½×", dial: { [unowned self] s in
                         let speeds: [Float] = [0.5, 0.75, 1]; let i = speeds.firstIndex(of: self.m.audio.speed) ?? 2; self.m.audio.speed = speeds[max(0, min(2, i + s))]

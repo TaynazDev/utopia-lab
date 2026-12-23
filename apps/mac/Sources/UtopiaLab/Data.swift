@@ -98,6 +98,8 @@ struct SongData: Decodable {
     let folder: String
     let bpm: Double?
     let barOne: Double
+    /// Where the MIDI files' time 0 is, in song seconds: bar 1, or earlier when the song has a pickup.
+    let midiAt: Double?
     let beatsPerBar: Int
     let length: Double?
     let source: String?
@@ -146,7 +148,7 @@ enum Cache {
     }
 
     static func song(_ s: Song) async throws -> SongData {
-        let file = dir.appendingPathComponent(s.title + "-" + String(Int(s.made.timeIntervalSince1970)) + ".json")
+        let file = dir.appendingPathComponent(s.title + "-" + String(Int(s.made.timeIntervalSince1970)) + "-v2.json")   // v2: MIDI parts placed from the bar their file starts on
         if let d = try? Data(contentsOf: file), let v = try? JSONDecoder().decode(SongData.self, from: d) { return v }
         let data = try await Engine.shared.appdata(["song", s.folder.path])
         let v = try JSONDecoder().decode(SongData.self, from: data)

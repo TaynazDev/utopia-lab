@@ -164,6 +164,7 @@ final class Audio {
 
     // ---------------------------------------------------------------- just the notes, on a synth
     /// Plays a part's MIDI file from a song time, on the Mac's built-in General MIDI sounds.
+    /// Plays a part's MIDI file from song time t. barOne: where the file's time 0 is (SongData.midiAt).
     func playNotes(midi: URL, part: String, from t: Double, barOne: Double) {
         stop(); running()
         let dls = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
