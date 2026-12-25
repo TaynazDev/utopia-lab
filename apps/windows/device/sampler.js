@@ -195,7 +195,7 @@ export function createSampler(ctx) {
   async function load(source) {
     const t = tape(); if (!t || !has(source) || (st.source === source && (st.buffer || st.loading))) return;
     stop(); st.source = source; st.buffer = null; st.loading = 'loading ' + fmtSource(source) + '…';
-    const key = t.song.id + ':' + source;
+    const key = t.song.key + ':' + source;
     try {
       if (!cache.has(key)) {
         const r = await fetch(urlFor(t, source)); if (!r.ok) throw new Error(r.status === 404 ? 'its audio isn’t in audio/' : 'error ' + r.status);
@@ -210,7 +210,7 @@ export function createSampler(ctx) {
     } catch (e) { if (st.source === source) st.loading = 'couldn’t load ' + fmtSource(source) + ': ' + e.message; }
   }
   function watchTape() { // the slot can change while the sampler is on: follow it
-    const t = tape(), id = t ? t.song.id : null;
+    const t = tape(), id = t ? t.song.key : null;
     if (id === st.tapeId) return;
     st.tapeId = id; stop(); Object.assign(st, { buffer: null, peaks: null, source: null, loading: '', hits: [], notes: [] });
     if (!t) return;
@@ -225,7 +225,13 @@ export function createSampler(ctx) {
   function keep() {
     const t = tape(); if (!st.buffer || !t) return;
     const name = t.song.title, cut = { source: st.source, start: st.start, length: st.length };
-    ctx.save('sample', name, () => {
+    ctx.save('sample', name, async () => {
+      if (ctx.keep) {
+        popUp('KEEP', 'cutting…', 60000);
+        try { st.saved = { file: await ctx.keep(t, cut), folder: name + '/Vital', until: performance.now() + 6000 }; popUp('SAVED', st.saved.file, 3200); }
+        catch (e) { popUp('NOT SAVED', e.message, 4000); }
+        ctx.saved(); return;
+      }
       const file = `${name} ${PRESET[cut.source]} (sampled).vital`;
       st.saved = { file, folder: name + '/Vital', until: performance.now() + 6000 }; popUp('SAVED', file, 3200); ctx.saved();
     });

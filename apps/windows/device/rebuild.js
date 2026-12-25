@@ -153,7 +153,7 @@ export function createRebuild(ctx) {
   const storeKey = () => 'utopia.rebuild.' + (tape()?.song.title || '');
   function saveDone() { try { localStorage.setItem(storeKey(), JSON.stringify([...st.done])); } catch { /* private mode */ } }
   async function watchTape() {
-    const t = tape(), id = t ? t.song.id : null;
+    const t = tape(), id = t ? t.song.key : null;
     if (id === st.tapeId) return;
     st.tapeId = id; st.steps = []; st.sel = 0; st.done = new Set(); st.loading = t ? 'reading…' : 'Slot a tape'; clearSong(); drawPlate(); layout();
     if (!t) return;

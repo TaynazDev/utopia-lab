@@ -91,7 +91,9 @@ def load(path: str | Path) -> Audio:
                 data, sr = sf.read(str(wav), dtype="float32", always_2d=True)
                 return Audio(np.ascontiguousarray(data.T), int(sr))
             problems.append(f"ffmpeg: {done.stderr.strip()}")
-    raise AudioError(f"Couldn't read {path.name}.\n  " + "\n  ".join(problems))
+    # the plain sentence goes last: the apps show the last line
+    raise AudioError(f"Couldn't read {path.name}.\n  " + "\n  ".join(problems)
+                     + "\nIt isn't a song this can open, or the file is damaged. Try saving it again as a WAV.")
 
 
 def save_wav(path: Path, samples: np.ndarray, sr: int) -> None:

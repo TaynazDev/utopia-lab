@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, edgeGlow, rubberFace, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes } from './notes.js';
+import { wavOf } from './wav.js';
 
 export const MX = { W: 52, D: 34, FX: 23, FZ: 13.5, view: { look: new THREE.Vector3(7, 0, 0), v: 46, h: 64 } };
 const PL = { w: MX.W - 0.2, d: MX.D - 0.2 }, PX = 40;
@@ -152,7 +153,7 @@ export function createMixer(ctx) {
     s.lit = make(ctx.accent()); s.dim = make('#67657a'); s.litFor = ctx.accent();
   }
   async function watchTape() {
-    const t = tape(), id = t ? t.song.id : null;
+    const t = tape(), id = t ? t.song.key : null;
     if (id === st.tapeId) return;
     st.tapeId = id; stop(); st.pos = 0; st.len = 0; st.saved = null; st.confirm = false;
     for (const s of strips) Object.assign(s, { buffer: null, peaks: null, lit: null, dim: null, solo: false, mute: false, level: UNITY });
@@ -220,7 +221,16 @@ export function createMixer(ctx) {
     if (!strips.some(audible)) { popUp('EXPORT', 'nothing to hear'); return; }
     if (ctx.askSave() && !st.confirm) { st.confirm = true; return; }
     const t = tape(); st.confirm = false;
-    st.saved = { file: exportName() + '.wav', folder: ctx.saveDir() + '/' + t.song.title + '/Stems', until: performance.now() + 4500 };
+    const name = exportName(), saved = () => { st.saved = { file: name + '.wav', folder: ctx.folder(t), until: performance.now() + 4500 }; };
+    if (!ctx.save) return saved();
+    popUp('EXPORT', 'mixing…', 60000);
+    render().then((bytes) => ctx.save(t, name, bytes)).then(() => { st.pop = null; saved(); }).catch((e) => popUp('NOT SAVED', e.message, 4000));
+  }
+  async function render() { // the same faders, solos and mutes, worked out faster than real time
+    const have = strips.filter((s) => s.buffer && audible(s)), rate = have[0].buffer.sampleRate, off = new OfflineAudioContext(2, Math.ceil(st.len * rate), rate);
+    const out = off.createGain(); out.gain.value = gainOf(st.master); out.connect(off.destination);
+    for (const s of have) { const n = off.createBufferSource(), g = off.createGain(); n.buffer = s.buffer; g.gain.value = gainOf(s.level); n.connect(g).connect(out); n.start(); }
+    return wavOf(await off.startRendering());
   }
   const popUp = (label, value, ms = 1400) => { st.pop = { label, value, until: performance.now() + ms }; };
 
@@ -230,7 +240,7 @@ export function createMixer(ctx) {
     g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle'; g.letterSpacing = '0px';
     if (st.loading || !st.len) { g.font = '64px VT323'; g.fillStyle = '#8a86a3'; g.fillText(st.loading || 'loading the stems…', 40, H / 2); scr.tex.needsUpdate = true; return; }
     if (st.confirm || (st.saved && performance.now() < st.saved.until)) {
-      const s = st.saved && !st.confirm ? st.saved : { file: exportName() + '.wav', folder: ctx.saveDir() + '/' + t.song.title + '/Stems' };
+      const s = st.saved && !st.confirm ? st.saved : { file: exportName() + '.wav', folder: ctx.folder(t) };
       g.font = '58px VT323'; g.fillStyle = '#ffffff'; g.fillText(st.confirm ? 'This will be saved to' : 'saved ' + s.file, 40, 92);
       g.fillStyle = acc; g.fillText(st.confirm ? s.folder + '/' + s.file : 'in ' + s.folder, 40, 176);
       g.font = '44px VT323'; g.fillStyle = '#8a86a3'; g.fillText(st.confirm ? 'EXPORT or OK saves · BACK cancels' : 'the mix exactly as you hear it', 40, H - 60);
@@ -372,5 +382,5 @@ export function createMixer(ctx) {
     return !u ? 'default' : u.type === 'fader' ? 'ns-resize' : 'pointer';
   };
   const info = () => ({ ...st, strips: strips.map((s) => ({ id: s.id, level: s.level, solo: s.solo, mute: s.mute, loaded: !!s.buffer, audible: audible(s) })), now: now(), name: exportName() });
-  return { open, close, update, pointerDown, drag, pointerUp, wheel, key, select, mute, hovering, toggle, stop, applyMix, info, restyle: drawPlate, active: () => st.m > 0, playing: () => st.playing };
+  return { open, close, update, pointerDown, drag, pointerUp, wheel, key, select, mute, hovering, toggle, stop, applyMix, info, exportMix, restyle: drawPlate, active: () => st.m > 0, playing: () => st.playing };
 }

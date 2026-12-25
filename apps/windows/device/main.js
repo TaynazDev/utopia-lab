@@ -1,5 +1,6 @@
-// utopia.lab home device, in real 3D. A throwaway prototype for the Mac app's look and feel:
-// the app itself will be SwiftUI + RealityKit. Runs offline: three.js and the fonts are in this folder.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// utopia.lab's home device, in real 3D. In the app (apps/windows) it runs the real engine on your own songs, through
+// host.js; opened in a plain browser it's a demo with its own tapes. Offline: three.js and the fonts are in this folder.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -16,6 +17,8 @@ import { createSounds } from './sounds.js';
 import { createRebuild } from './rebuild.js';
 import { createImp } from './imp.js';
 import { createSampler, clock } from './sampler.js';
+import { STEPS, createJob } from './job.js';
+import { host, fileUrl, songUrl, metaLine, fromEngine } from './host.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -23,8 +26,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const S = {
   accent: '#8b5cff', light: 0, tones: {}, body: 'graphite', glowDark: false, underglow: true, art: false, glow: 1, eggs: 'often', sounds: true, saveDir: '~/Music/utopia.lab', askSave: true, saveFor: null, saveCursor: 0, part: '808', speed: 1, solo: false, keys: false, sampler: false,
   musicOn: true, view: 'home', cursor: 0, cmd: null, optCursor: 0, setCursor: 0, panel: null, doneId: null,
-  opts: { analyze: { genre: null, sub: null, styles: [], model: 'htdemucs', passes: 4, stems: true, fresh: false, gpu: true, notify: true }, recipe: { steps: true }, reaper: { open: true, vital: true }, fl: { open: true } },
-  job: null, nextId: 5, dancer: null, beat: 0, selected: null, playing: null,
+  opts: { analyze: { genre: null, sub: null, styles: [], model: 'htdemucs', passes: 4, stems: true, fresh: false, gpu: true, notify: true }, reaper: { open: true }, fl: { open: true } },
+  job: null, run: null, nextId: 1, dancer: null, beat: 0, selected: null, playing: null,
 };
 const MENU = [
   ['library', 'every tape you own'], ['overview', 'the whole song at a glance'], ['learn', 'lessons built from your songs'], ['rebuilds', 'your remakes next to the real thing'],
@@ -57,16 +60,17 @@ const OPT_ROWS = [
   { k: 'eggs', label: 'easter eggs', help: 'how often the dancer and the imp show up' },
   { k: 'sounds', label: 'sounds', help: 'the thunks and clicks' },
   { k: 'askSave', label: 'ask where to save', help: 'show the folder before saving' },
+  { k: 'saveDir', label: 'save to', go: () => openFolders('options'), help: 'OK picks another folder' },
+  ...(host ? [{ k: 'terminal', label: 'colour the terminal', go: () => runCommand('ACCENT', 'accent', null, [CLI_ACCENTS[S.accent] || S.accent]), help: 'OK gives utopia this light colour' }] : []),
 ];
 const OPTIONS = {
   analyze: [
     { k: 'pick', label: 'pick a track', run: true }, { k: 'genre', label: 'genre', link: true }, { k: 'sub', label: 'sub-genre', link: true },
     { k: 'styles', label: 'styles', link: true }, { k: 'model', label: 'stem model', cycle: ['htdemucs', 'htdemucs_ft', 'bs-roformer-sw'] },
     { k: 'passes', label: 'passes', cycle: [1, 2, 4, 6, 8] }, { k: 'stems', label: 'split stems' }, { k: 'fresh', label: 'split again' },
-    { k: 'gpu', label: 'use the Mac’s GPU' }, { k: 'notify', label: 'ping me when done' },
+    { k: 'gpu', label: 'use the GPU' }, { k: 'notify', label: 'ping me when done' },
   ],
-  recipe: [{ k: 'run', label: 'make the recipe', run: true }, { k: 'steps', label: 'one step at a time' }],
-  reaper: [{ k: 'run', label: 'build the REAPER project', run: true }, { k: 'open', label: 'open REAPER when done' }, { k: 'vital', label: 'Vital on the tracks' }],
+  reaper: [{ k: 'run', label: 'build the REAPER project', run: true }, { k: 'open', label: 'open REAPER when done' }],
   fl: [{ k: 'run', label: 'make the FL Studio folder', run: true }, { k: 'open', label: 'open the folder when done' }],
 };
 // the CLI's genres (utopia genres); its names match after dropping case, spaces and punctuation
@@ -76,18 +80,19 @@ const GENRES = [
 ];
 const STYLES = ['distorted', 'dark', 'melodic', 'bouncy', 'atmospheric', 'lo-fi', 'hard'];
 const plain = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
-function analyzeFlags(name = 'song') {
+function analyzeArgs() { // the options, as the engine takes them
   const o = S.opts.analyze, f = [], G = GENRES.find((x) => x.name === o.genre);
-  if (G) f.push('--genre ' + G.flag);
-  if (o.sub) f.push('--sub-genre ' + plain(o.sub));
-  if (o.styles.length) f.push('--style ' + o.styles.join(','));
-  if (o.model !== 'htdemucs') f.push('--model ' + o.model);
-  if (o.passes !== 4) f.push('--passes ' + o.passes);
+  if (G) f.push('--genre', G.flag);
+  if (G && o.sub) f.push('--sub-genre', plain(o.sub));
+  if (o.styles.length) f.push('--style', o.styles.join(','));
+  if (o.model !== 'htdemucs') f.push('--model', o.model);
+  if (o.passes !== 4) f.push('--passes', String(o.passes));
   if (!o.stems) f.push('--no-stems');
   if (o.fresh) f.push('--fresh');
-  if (!o.gpu) f.push('--device cpu');
-  return [outFlag(name), ...f].filter(Boolean).join(' ');
+  if (!o.gpu) f.push('--device', 'cpu');
+  return f;
 }
+const analyzeFlags = (name = 'song') => [outFlag(name), ...analyzeArgs()].filter(Boolean).join(' ');
 function cmdValue(o) {
   const v = S.opts[S.cmd], a = S.opts.analyze;
   if (o.run) return '›';
@@ -106,32 +111,33 @@ function cmdLine() {
 // ---------------------------------------------------------------- where things are saved
 const DEFAULT_DIR = '~/Music/utopia.lab', FOLDERS = [DEFAULT_DIR, '~/Desktop', '~/Documents', '~/Downloads'];
 const outFlag = (name) => S.saveDir === DEFAULT_DIR ? '' : '--out "' + S.saveDir + '/' + name + '"';
-function withSave(cmd, name, run) { // "this will be saved to…", unless they said not to show it again
+function withSave(cmd, name, run, where = null) { // "this will be saved to…", unless they said not to show it again. where: a tape's own folder, which isn't up for changing
   if (!S.askSave) return run();
-  S.saveFor = { cmd, name, run, back: ['command', 'sample'].includes(S.view) ? S.view : 'home' }; S.view = 'save'; S.saveCursor = 0; S.list = null;
+  S.saveFor = { cmd, name, run, where, back: ['command', 'sample'].includes(S.view) ? S.view : 'home' }; S.page = null; S.view = 'save'; S.saveCursor = 0; S.list = null;
 }
-const SAVE_ROWS = ['save here', 'change folder', 'don’t show this again'];
+const saveRows = () => ['save here', ...(S.saveFor?.where ? [] : ['change folder']), 'don’t show this again'];
 function saveOk() {
   const f = S.saveFor; if (!f) return;
-  if (S.saveCursor === 0) { S.saveFor = null; S.view = f.back === 'sample' && !S.sampler ? 'home' : f.back; f.run(); }
-  else if (S.saveCursor === 1) openFolders();
+  const row = saveRows()[S.saveCursor];
+  if (row === 'save here') { S.saveFor = null; S.view = f.back === 'sample' && !S.sampler ? 'home' : f.back; f.run(); }
+  else if (row === 'change folder') openFolders();
   else { S.askSave = !S.askSave; saveOpts(); }
 }
-function openFolders() {
-  const ix = FOLDERS.indexOf(S.saveDir);
+function openFolders(from = 'save') {
+  const ix = FOLDERS.indexOf(S.saveDir), picked = (dir) => { S.saveDir = dir; saveOpts(); listBack(); if (host) syncLibrary(); refresh(); };
   S.view = 'list'; S.list = {
-    title: 'FOLDER', from: 'save', cursor: ix < 0 ? FOLDERS.length : ix, hint: 'each song gets its own folder inside',
+    title: 'FOLDER', from, cursor: ix < 0 ? FOLDERS.length : ix, hint: 'each song gets its own folder inside',
     rows: () => [...FOLDERS.map((d) => ({ label: d, chosen: d === S.saveDir })), { label: ix < 0 ? S.saveDir : 'another folder…', chosen: ix < 0, right: '›' }],
     ok: async (i) => {
-      if (FOLDERS[i]) { S.saveDir = FOLDERS[i]; saveOpts(); return listBack(); }
-      // the Mac app opens Finder here; the browser only tells us the folder's name
-      try { const h = await window.showDirectoryPicker({ mode: 'readwrite' }); S.saveDir = '…/' + h.name; saveOpts(); listBack(); refresh(); } catch {}
+      if (FOLDERS[i]) return picked(FOLDERS[i]);
+      if (host) { const dir = await host.pickFolder(); if (dir) picked(dir); return; }
+      try { const h = await window.showDirectoryPicker({ mode: 'readwrite' }); picked('…/' + h.name); } catch {} // a browser only tells us the folder's name
     },
   };
 }
 
 // ---------------------------------------------------------------- on-screen lists: library, genre, sub-genre, styles
-function listBack() { if (S.list?.back) { const b = S.list.back; S.list = null; return b(); } const from = S.list?.from; S.list = null; if (from === 'save' && S.saveFor) S.view = 'save'; else if (from === 'analyze') { S.view = 'command'; S.cmd = 'analyze'; } else { S.view = 'home'; S.cmd = null; } }
+function listBack() { if (S.list?.back) { const b = S.list.back; S.list = null; return b(); } const from = S.list?.from; S.list = null; if (from === 'save' && S.saveFor) S.view = 'save'; else if (from === 'options') S.view = 'options'; else if (from === 'analyze') { S.view = 'command'; S.cmd = 'analyze'; } else { S.view = 'home'; S.cmd = null; } }
 function openGenres(from) {
   const o = S.opts.analyze, ix = GENRES.findIndex((G) => G.name === o.genre);
   S.view = 'list'; S.list = {
@@ -160,14 +166,16 @@ function openStyles(from) {
 }
 // ---------------------------------------------------------------- reading on the screen: the guide, your tutorials, rebuilds, the skill
 const books = {};
-const book = (url) => books[url] || (books[url] = fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => (books[url] = { d }, d)));
+const LIBRARY = { 'notes/guide.json': (l) => ({ chapters: l.guide, skill: l.skill }), 'audio/tutorials.json': (l) => l.tutorials }; // in the app both come from the engine
+let library = null; const readLibrary = () => (library ||= host.library().catch((e) => { library = null; throw e; }));
+const book = (url) => books[url] || (books[url] = (host ? readLibrary().then((l) => ({ ok: true, json: () => LIBRARY[url](l) })) : fetch(url)).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => { if (d || !host) books[url] = { d }; else delete books[url]; return d; }));
 const withBook = (url, fn) => { const b = books[url]; if (b && 'd' in b) fn(b.d); else book(url).then((d) => { fn(d); refresh(); }); }; // at once when it's loaded, so BACK lands on the list straight away
-function openPage(title, body, back) { S.page = { title, body, back, head: S.list?.title || 'UTOPIA', scroll: 0, lines: null }; S.view = 'page'; S.list = null; }
+function openPage(title, body, back, ok = null, okLabel = '') { S.page = { title, body, back, ok, okLabel, head: S.list?.title || 'UTOPIA', scroll: 0, lines: null }; S.view = 'page'; S.list = null; }
 function pageBack() { const b = S.page?.back; S.page = null; if (b) b(); else S.view = 'home'; }
 function openGuide(cursor = 0) { withBook('notes/guide.json', (g) => {
   const ch = g?.chapters || [];
   S.view = 'list'; S.list = {
-    title: 'GUIDE', from: 'home', cursor, hint: 'OK reads it', empty: 'the guide is missing: run tools/library_json.py',
+    title: 'GUIDE', from: 'home', cursor, hint: 'OK reads it', empty: host ? 'Can’t read the guide: the engine isn’t set up yet.' : 'the guide is missing: run tools/library_json.py',
     rows: () => ch.map((c) => ({ label: c.title, right: c.n })),
     ok: (i) => openPage(ch[i].n + '. ' + ch[i].title, ch[i].body, () => openGuide(i)),
   };
@@ -179,33 +187,38 @@ function openTutorials(cursor = 0) { withBook('audio/tutorials.json', (d) => {
     rows: () => all.map((t) => ({ label: t.title })),
     ok: (i) => openPage(all[i].title, all[i].body, () => openTutorials(i)),
   };
+  if (host && !all.length) { S.list.rows = () => [{ label: 'none yet: show the folder', right: '›' }]; S.list.ok = () => host.openTutorials(); S.list.hint = 'save them there as .md files'; }
 }); }
 function openRebuilds(cursor = 0) {
   const ready = () => tapes.filter((t) => t.place !== 'bin' && t.song.status === 'ready').sort((a, b) => a.song.id - b.song.id);
-  for (const t of ready()) loadNotes(t.song).then(refresh);
-  const has = (t) => { const rb = t.song.notesData?.rebuilds; return rb ? [rb.reaper && 'REAPER', rb.fl && 'FL'].filter(Boolean).join(' · ') : ''; };
+  const made = (t) => t.song.rebuilds || t.song.notesData?.rebuilds; // the app reads them off the disk; the demo from its note files
+  if (!host) for (const t of ready()) loadNotes(t.song).then(refresh);
+  const has = (t) => { const rb = made(t); return rb ? [rb.reaper && 'REAPER', rb.fl && 'FL'].filter(Boolean).join(' · ') : ''; };
   S.view = 'list'; S.list = {
     title: 'REBUILDS', from: 'home', cursor, hint: 'OK says where it is', empty: 'No songs read yet. Press + to add one.',
     rows: () => ready().map((t) => ({ label: t.song.title, right: has(t) || 'none yet', off: !has(t), tint: TINTS[(t.song.id - 1) % 4] })),
     ok: (i) => {
-      const t = ready()[i], rb = t.song.notesData?.rebuilds || {};
+      const t = ready()[i], rb = made(t) || {}, there = t.song.folder || S.saveDir + '/' + t.song.title;
       const body = rb.reaper || rb.fl ? [
-        rb.reaper && `REAPER: ${rb.reaper}\nDouble-click it in Finder. The real song sits on top, muted, so you can flip between it and the rebuild. Then the stems, one MIDI track per part, and a marker on each section.`,
+        rb.reaper && `REAPER: ${rb.reaper}\nThe real song sits on top, muted, so you can flip between it and the rebuild. Then the stems, one MIDI track per part, and a marker on each section.`,
         rb.fl && `FL Studio: the "${rb.fl}" folder\nOpen "How to rebuild it in FL Studio.txt" in it and follow it step by step. The MIDI and the stems are next to it.`,
-        `Both are in ${S.saveDir}/${t.song.title}.`,
+        `${rb.reaper && rb.fl ? 'Both are' : 'It’s'} in ${there}`,
       ].filter(Boolean).join('\n\n') : 'No rebuild yet.\n\nSlot the tape and press REAPER or FL on the device to make one.';
-      openPage(t.song.title, body, () => openRebuilds(i));
+      const open = host && (rb.reaper || rb.fl) ? () => host.open(t.song.folder, rb.reaper || rb.fl).then((e) => { if (e) { popup('Can’t open it', rb.reaper ? 'Is REAPER installed? The project is in ' + there : e); refresh(); } }) : null;
+      openPage(t.song.title, body, () => openRebuilds(i), open, rb.reaper ? 'OK opens it in REAPER' : 'OK opens the folder');
     },
   };
 }
 function openSkill() { withBook('notes/guide.json', (g) => {
   const steps = g?.skill || [];
-  openPage('Teach Claude', 'This makes utopia-lab-skill.zip and shows it in Finder. Add it to Claude once, and Claude can read every breakdown you give it.\n\n' + steps.map((x, i) => `${i + 1}. ${x}`).join('\n') + '\n\n`$ utopia skill`', null);
+  openPage('Teach Claude', 'This makes utopia-lab-skill.zip in ~/Music/utopia.lab. Add it to Claude once, and Claude can read every breakdown you give it.\n\n' + steps.map((x, i) => `${i + 1}. ${x}`).join('\n') + '\n\n`$ utopia skill`', null,
+    host && (() => runCommand('SKILL', 'skill')), 'OK makes it');
 }); }
 function openExample() {
-  const t = tapes.find((o) => o.song.title === 'example track');
+  const t = tapes.find((o) => /^example.track$/i.test(o.song.title));
   if (t && t.place !== 'bin') quietSelect(t);
-  openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\nDrag it onto the device to load it.\n\n`$ utopia example`', null);
+  openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\n' + (t ? 'Drag it onto the device to load it.' : 'It’s made in code, then read like any song.') + '\n\n`$ utopia example`', null,
+    host && !t && makeExample, 'OK makes it');
 }
 // LEARN: a lesson per part. Hear it in the song, on its own, then as just the notes the breakdown wrote,
 // and compare by ear: where they differ is where to listen harder. Then read how to make it.
@@ -237,7 +250,7 @@ function openLearn(cursor = 0) {
   };
 }
 function openLesson(t, d, [part, name, match], back) {
-  const from = Math.max(0, firstNote(d, part) - 0.3), stem = d.stems?.[part], step = (d.steps || []).find((x) => match.test(x.title));
+  const from = Math.max(0, firstNote(d, part) - 0.3), stem = d.stems?.[part], step = (d.steps || []).find((x) => match.test(x.title)) || (d.steps || []).find((x) => part !== '808' && /chord|melody/i.test(x.title));
   const playing = (how) => S.learnPlay?.part === part && S.learnPlay.how === how;
   const go = (how) => {
     const was = playing(how); stopPlay(); if (was) return;
@@ -275,18 +288,6 @@ function openLibrary() {
   S.list.move(S.list.rows()[S.list.cursor]);
 }
 
-const STEPS = [
-  { name: 'STEMS', cmd: 'stems · demucs htdemucs_ft, 4 stems', lines: ['pulling the drums out of the mix…', 'asking the vocals to step aside…', 'separating the 808 from its friends…'] },
-  { name: 'TEMPO', cmd: 'tempo · beat grid, bar one, key', lines: ['counting to four, very carefully…', 'tapping a foot under the desk…'] },
-  { name: 'DRUMS', cmd: 'drums · kick, snare, hat lanes', lines: ['asking the hi-hats nicely…', 'finding where the kick lands…'] },
-  { name: '808', cmd: '808 · pitch, slides, glide time', lines: ['untangling the 808…', 'following the slide down…'] },
-  { name: 'CHORDS', cmd: 'chords · yourmt3+ with basic pitch vote', lines: ['stacking the chords back up…', 'listening under the lead…'] },
-  { name: 'MELODY', cmd: 'melody · basic pitch, note by note', lines: ['humming along to the lead…', 'writing the hook down…'] },
-  { name: 'SOUND', cmd: 'sound · vital presets, 808 sampler', lines: ['turning knobs in Vital…', 'cutting the cleanest 808 hit…'] },
-  { name: 'MIX', cmd: 'mix · levels, width, loudness', lines: ['checking who is loudest…', 'measuring how wide it gets…'] },
-];
-const TICKS_PER_STEP = 12; // 250 ms ticks: the fake analysis takes 24 s
-
 const BODIES = {
   graphite: { albedo: '#2c2d31', side: '#2a2b2f', rough: 0.42, metal: 0.6, sheen: true, ink: '#a5a6ad', well: '#19191c', logo: '#e9e7f0', engrave: '#4d4e54' },
   light: { albedo: '#d3d4d7', side: '#c9cacd', rough: 0.4, metal: 0.55, sheen: true, ink: '#3c3d42', well: '#b2b3b8', logo: '#1e1e22', engrave: '#9c9da2' },
@@ -322,10 +323,13 @@ function optValue(row) {
     case 'tone': return t === 0 ? 'middle' : (t < 0 ? L.dark[0] : L.light[0]) + ' ' + Math.round(Math.abs(t) * 100) + '%';
     case 'glow': return Math.round(S.glow * 100) + '%';
     case 'eggs': return S.eggs;
+    case 'saveDir': return S.saveDir;
+    case 'terminal': return CLI_ACCENTS[S.accent] || S.accent;
     default: return S[row.k] ? 'ON' : 'OFF';
   }
 }
 function optStep(row, dir) { // one click of the dial, or OK (dir 0 = OK)
+  if (row.go) { if (!dir) row.go(); return; }
   const cycle = (list, v) => list[(list.indexOf(v) + (dir || 1) + list.length) % list.length];
   if (row.k === 'body') { S.body = cycle(Object.keys(BODIES), S.body); impBodyWas = null; drawPlate(); } // your pick beats the imp's
   else if (row.k === 'light') S.light = (S.light + (dir || 1) + LIGHTS.length) % LIGHTS.length;
@@ -336,12 +340,15 @@ function optStep(row, dir) { // one click of the dial, or OK (dir 0 = OK)
   applyAccent(); saveOpts();
 }
 const optFrac = (row) => row.k === 'tone' ? (toneOf() + 1) / 2 : row.k === 'glow' ? (S.glow - 0.3) / 1.5 : null;
-const SAVED = ['body', 'light', 'tones', 'glow', 'glowDark', 'underglow', 'eggs', 'sounds', 'saveDir', 'askSave'];
+let booted = false; // true once the tapes are in: timers start before that
+const SAVED = ['body', 'light', 'tones', 'glow', 'glowDark', 'underglow', 'eggs', 'sounds', 'saveDir', 'askSave', 'musicOn', 'opts'];
 function saveOpts() { try { const o = Object.fromEntries(SAVED.map((k) => [k, S[k]])); if (impBodyWas) o.body = impBodyWas; localStorage.setItem('utopia-device', JSON.stringify(o)); } catch {} } // never the imp's body
 function loadOpts() {
   try {
     const o = JSON.parse(localStorage.getItem('utopia-device') || '{}');
-    for (const k of SAVED) if (k in o) S[k] = o[k];
+    for (const k of SAVED) if (k in o && k !== 'opts') S[k] = o[k];
+    for (const c of Object.keys(S.opts)) for (const k of Object.keys(S.opts[c])) if (o.opts?.[c] && k in o.opts[c]) S.opts[c][k] = o.opts[c][k]; // only options that still exist
+    S.opts.analyze.fresh = false; // 'split again' is for one song, not for ever
     if (!BODIES[S.body]) S.body = 'graphite';
     S.light = clamp(S.light | 0, 0, LIGHTS.length - 1);
   } catch {}
@@ -368,17 +375,18 @@ let ac = null, noiseBuf = null;
 // copies the engine's sound files into audio/home/.
 const homeMusic = (() => {
   const VOL = 0.45, SCREECH_EVERY = [30, 60], MAX = 30 * 60; // afplay's volume in the CLI; its safety net
-  let buf = null, loading = null, out = null, srcs = [], last = null, nextAt = 0, nextScreech = 0, since = 0, heard = 0, introDone = false, on = false;
+  let buf = null, loading = null, out = null, srcs = [], last = null, nextAt = 0, nextScreech = 0, since = 0, heard = 0, retry = 0, introDone = false, on = false;
   const rand = (a, b) => a + Math.random() * (b - a);
-  const load = () => loading || (loading = fetch('audio/home/home.json').then((r) => (r.ok ? r.json() : null)).then(async (m) => {
+  const load = () => loading || (loading = (host ? host.homeSounds() : Promise.resolve()).then(() => fetch('audio/home/home.json')).then((r) => (r.ok ? r.json() : null)).then(async (m) => {
     if (!m) return;
     const a = audio(), get = (f) => fetch('audio/home/' + f).then((r) => r.arrayBuffer()).then((b) => a.decodeAudioData(b));
     const [intro, slowing] = await Promise.all([get(m.intro), get(m.slowing)]);
     const b = { intro, slowing, loops: [], screeches: [] };
+    for (const [n, f] of Object.entries(m.cli || {})) get(f).then((x) => { files[n] = x; }).catch(() => {});
     Promise.all(m.loops.map(get)).then((l) => { b.loops = l; }).catch(() => {});
     Promise.all(m.screeches.map(get)).then((x) => { b.screeches = x; }).catch(() => {});
     buf = b;
-  }).catch(() => {}));
+  }).catch(() => { loading = null; retry = performance.now() + 15000; })); // the engine may not be set up yet: try again later
   function play(b, when) {
     const s = audio().createBufferSource(); s.buffer = b; s.connect(out); s.start(when); srcs.push(s);
     s.onended = () => { srcs = srcs.filter((x) => x !== s); };
@@ -398,8 +406,8 @@ const homeMusic = (() => {
   }
   function tick() {
     const big = S.keys || S.mixer || S.overview || S.mixview || S.sounds3d || S.rebuild || S.sampler;
-    const want = S.musicOn && S.view === 'home' && !S.playing && !big && !document.hidden && navigator.userActivation?.hasBeenActive !== false && heard < MAX;
-    if (want && !on) { if (buf) start(); else load(); }
+    const want = S.musicOn && S.view === 'home' && !S.playing && !big && !document.hidden && (host || navigator.userActivation?.hasBeenActive !== false) && heard < MAX;
+    if (want && !on) { if (buf) start(); else if (performance.now() > retry) load(); }
     else if (!want && on) stop();
     if (!on) return;
     const now = audio().currentTime;
@@ -411,7 +419,7 @@ const homeMusic = (() => {
     }
     if (buf.screeches.length && now >= nextScreech) { play(buf.screeches[Math.floor(Math.random() * buf.screeches.length)], now + 0.05); nextScreech = now + rand(...SCREECH_EVERY); }
   }
-  return { tick, info: () => ({ on, loaded: !!buf, loops: buf?.loops.length, last: last === buf?.intro ? 'intro' : last === buf?.slowing ? 'slowing' : buf?.loops.indexOf(last), nextAt }) };
+  return { tick, load, info: () => ({ on, loaded: !!buf, loops: buf?.loops.length, last: last === buf?.intro ? 'intro' : last === buf?.slowing ? 'slowing' : buf?.loops.indexOf(last), nextAt }) };
 })();
 function audio() {
   if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); setTimeout(loadFiles); const n = ac.sampleRate * 0.3 | 0; noiseBuf = ac.createBuffer(1, n, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
@@ -473,6 +481,7 @@ const sound = {
   },
   unsnap: () => { if (!S.sounds || playFile('unsnap')) return; burst('highpass', 3000, 0.7, 0.006, 0, 0.25); burst('bandpass', 1400, 0.6, 0.03, 0.008, 0.2); burst('lowpass', 320, 1.2, 0.035, 0.01, 0.15, 2); },
   tick: () => { if (S.sounds) burst('highpass', 4200, 0.1, 0.004); },
+  cli: (name) => { if (S.sounds && !playFile(name)) thud(0.9, 0, true); }, // the CLI's own done, error and tick
 };
 
 // ---------------------------------------------------------------- renderer, scene, camera, light
@@ -731,9 +740,9 @@ function paintKeys() {
   led.material.color.copy(bright); ringMat.color.copy(bright);
   glowMat.color.copy(S.underglow ? bright : offLed); deskGlow.material.color.copy(accent); deskGlow.material.opacity = S.underglow ? 0.3 : 0; if (deskGlow.material.map !== haloTex) { deskGlow.material.map = haloTex; deskGlow.material.needsUpdate = true; }
   const lit = {
-    analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: S.cmd === 'recipe' && S.view !== 'home',
+    analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: false,
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view) || (S.view === 'sample' && !!smp.info().buffer) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing || smp.playing(), art: !!S.art && S.view === 'home', ask: S.view === 'panel' && S.panel?.title === 'Ask Claude',
+    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view) || (S.view === 'page' && !!S.page?.ok) || (S.view === 'sample' && !!smp.info().buffer) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing || smp.playing(), art: !!S.art && S.view === 'home', ask: (S.view === 'page' && S.page?.title === 'Ask Claude') || (S.view === 'run' && S.run?.title === 'ASK CLAUDE'),
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -764,14 +773,14 @@ function drawReadouts() {
   g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
   const job = S.job, slotted = tapes.find((t) => t.place === 'slot');
   const song = job && S.view === 'analyzing' ? tapes.find((t) => t.song.id === job.id)?.song : slotted?.song;
-  const step = job ? Math.floor(job.t / TICKS_PER_STEP) : 99, live = job && song && song.id === job.id;
+  const live = job && song && song.id === job.id;
   const meta = song?.meta || '', bpm = (meta.match(/(\d+) BPM/) || [])[1], key = (meta.match(/· (\S+) (minor|major)/) || []);
   const keyTxt = key[1] ? key[1] + (key[2] === 'minor' ? 'm' : '') : null;
   const spin = (n) => String(Math.floor(Math.random() * n));
   const rows = [
-    ['BPM', live && step < 2 ? spin(200) : bpm || '--', live && step < 2],
-    ['KEY', live && step < 3 ? 'ABCDEFG'[Math.floor(Math.random() * 7)] + (Math.random() < 0.5 ? '♯' : '') : keyTxt || '--', live && step < 3],
-    ['LUFS', live && step < 7 ? '-' + spin(14) + '.' + spin(10) : song?.lufs || '--', live && step < 7],
+    ['BPM', live ? spin(200) : bpm || '--', live],
+    ['KEY', live ? 'ABCDEFG'[Math.floor(Math.random() * 7)] + (Math.random() < 0.5 ? '♯' : '') : keyTxt || '--', live],
+    ['LUFS', live ? '-' + spin(14) + '.' + spin(10) : song?.lufs || '--', live],
   ];
   rows.forEach(([name, val, rolling], i) => {
     const y = i * (H / 3), rh = H / 3;
@@ -781,7 +790,7 @@ function drawReadouts() {
   });
   g.textAlign = 'left'; ro.tex.needsUpdate = true;
   const dialF = S.view === 'options' ? optFrac(OPT_ROWS[S.setCursor]) : null; // on a slider row, the ring shows where the + dial is
-  setRing(dialF !== null ? Math.max(0.012, dialF) : job ? Math.min(1, job.t / (STEPS.length * TICKS_PER_STEP)) : 0);
+  setRing(dialF !== null ? Math.max(0.012, dialF) : job ? job.run.pct() : 0);
 }
 
 function drawArt(g, W, H, y0) { // art mode: MUSIC IS ART over drifting lines
@@ -804,9 +813,9 @@ function drawLCD() {
   const text = '#aaa6c4', hi = '#ffffff', dim = '#8a86a3', acc = mix(S.accent, '#ffffff', 0.45);
   g.fillStyle = '#0d0e12'; g.fillRect(0, 0, W, H);
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
-  const job = S.job, total = STEPS.length * TICKS_PER_STEP, pct = job ? Math.min(1, job.t / total) : 0, pc = Math.round(pct * 100);
+  const job = S.job, pct = job ? job.run.pct() : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE', page: S.page?.head };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE', page: S.page?.head, run: S.run?.title };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -849,7 +858,7 @@ function drawLCD() {
   g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), R, 48); g.textAlign = 'left';
   const tape = slotted ? slotted.song.title + (slotted.song.meta.includes('BPM') ? ' · ' + slotted.song.meta : '') : 'no tape';
   g.font = '40px VT323'; g.fillStyle = dim;
-  g.fillText(S.playing && S.view !== 'preview' ? '▶ ' + S.playing.song.title : tape, L, 96);
+  g.fillText(fitText(S.playing && S.view !== 'preview' ? '▶ ' + S.playing.song.title : tape, MW), L, 96);
   g.fillStyle = '#25242f'; g.fillRect(L, 114, MW, 2);
   if (S.art && S.view === 'home') {
     drawArt(g, W, H, 104);
@@ -874,9 +883,9 @@ function drawLCD() {
   } else if (S.view === 'options') {
     const L0 = LIGHTS[S.light], bx = L + 190, bw = 230;
     OPT_ROWS.forEach((row, i) => {
-      const y = 176 + i * 62, on = i === S.setCursor, val = optValue(row);
-      g.font = '52px VT323'; g.fillStyle = on ? hi : text; g.fillText((on ? '▸ ' : '  ') + row.label, L, y);
-      g.textAlign = 'right'; g.fillStyle = val === 'OFF' ? dim : on ? hi : acc; g.fillText(val, R, y); g.textAlign = 'left';
+      const y = 168 + i * 53, on = i === S.setCursor, val = optValue(row);
+      g.font = '48px VT323'; g.fillStyle = on ? hi : text; const lx = (on ? '▸ ' : '  ') + row.label; g.fillText(lx, L, y);
+      g.textAlign = 'right'; g.fillStyle = val === 'OFF' ? dim : on ? hi : acc; g.fillText(fitText(val, MW - g.measureText(lx).width - 30), R, y); g.textAlign = 'left';
       if (row.k === 'light') { const vw = g.measureText(val).width; g.fillStyle = S.accent; g.beginPath(); g.roundRect(R - vw - 46, y - 32, 30, 30, 6); g.fill(); }
       if (row.range) { // a little slider: tone shows its colours, glow fills up
         const by = y - 22, f = optFrac(row);
@@ -891,12 +900,12 @@ function drawLCD() {
     g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
     g.font = '46px VT323'; g.fillStyle = dim;
     g.fillText(row.k === 'tone' ? 'turn +  ' + L0.dark[0] + ' ◂ ▸ ' + L0.light[0] : row.help, L, H - 66);
-    g.font = '22px Menlo, monospace'; g.fillStyle = acc;
+    g.font = '22px Menlo, Consolas, monospace'; g.fillStyle = acc;
     g.fillText(row.k === 'light' || row.k === 'tone' ? '$ utopia accent ' + (CLI_ACCENTS[S.accent] || S.accent) : '', L, H - 24);
   } else if (S.view === 'command') {
     drawRows(OPTIONS[S.cmd].map((o) => { const v = cmdValue(o); return { label: o.label, right: v, off: v === 'OFF' }; }), S.optCursor, 182, 58, 50, 8);
     g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
-    g.font = '21px Menlo, monospace'; g.fillStyle = acc; wrap(cmdLine(), L, H - 132, 28);
+    g.font = '21px Menlo, Consolas, monospace'; g.fillStyle = acc; wrap(cmdLine(), L, H - 132, 28);
     g.font = '34px VT323'; g.fillStyle = dim; g.fillText('▲▼ move · OK select · BACK home', L, H - 22);
   } else if (S.view === 'notes') {
     const t = slottedTape(), d = t?.song.notesData;
@@ -933,14 +942,14 @@ function drawLCD() {
       else { g.font = '40px VT323'; g.fillStyle = dim; g.fillText('pull the sampler off to go home', L, 590); }
     }
     g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
-    const cmd = smp.command(); g.font = '21px Menlo, monospace'; g.fillStyle = acc; wrap(cmd ? cmd + (outFlag(t?.song.title) ? ' ' + outFlag(t.song.title) : '') : '$ utopia sample TRACK', L, H - 132, 28);
+    const cmd = smp.command(); g.font = '21px Menlo, Consolas, monospace'; g.fillStyle = acc; wrap(cmd ? cmd + (outFlag(t?.song.title) ? ' ' + outFlag(t.song.title) : '') : '$ utopia sample TRACK', L, H - 132, 28);
     g.font = '34px VT323'; g.fillStyle = dim; g.fillText('◂▸ move · ▲▼ length · OK keep · BACK home', L, H - 22);
   } else if (S.view === 'save' && S.saveFor) {
     g.font = '46px VT323'; g.fillStyle = text; g.fillText('This will be saved to', L, 186);
-    g.font = '54px VT323'; g.fillStyle = acc; wrap(S.saveDir + '/' + S.saveFor.name, L, 246, 54);
-    drawRows(SAVE_ROWS.map((label, i) => ({ label, right: i < 2 ? '›' : S.askSave ? 'OFF' : 'ON', off: i === 2 && S.askSave })), S.saveCursor, 470, 62, 52, 3);
+    g.font = '54px VT323'; g.fillStyle = acc; wrap(S.saveFor.where || S.saveDir + '/' + S.saveFor.name, L, 246, 54);
+    drawRows(saveRows().map((label) => { const last = label.startsWith('don'); return { label, right: !last ? '›' : S.askSave ? 'OFF' : 'ON', off: last && S.askSave }; }), S.saveCursor, 470, 62, 52, 3);
     g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
-    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(S.saveCursor === 2 ? 'turn it back on in options' : 'BACK cancels', L, H - 60);
+    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(S.saveCursor === saveRows().length - 1 ? 'turn it back on in options' : 'BACK cancels', L, H - 60);
   } else if (S.view === 'list' && S.list) {
     const rows = S.list.rows(); S.list.cursor = clamp(S.list.cursor, 0, Math.max(0, rows.length - 1));
     if (rows.length) drawRows(rows, S.list.cursor, 180, 62, 52, 9);
@@ -968,9 +977,9 @@ function drawLCD() {
     P.lines.slice(P.scroll, P.scroll + vis).forEach((l, i) => { g.fillStyle = l.cmd ? acc : l.head ? hi : text; g.fillText(l.t, L + (l.x || 0), top + 20 + i * lh); });
     if (max) { const tr = vis * lh, bar = Math.max(30, tr * vis / P.lines.length); g.fillStyle = '#25242f'; g.fillRect(R - 6, top - 10, 6, tr); g.fillStyle = S.accent; g.fillRect(R - 6, top - 10 + (tr - bar) * P.scroll / max, 6, bar); }
     g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2);
-    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(max ? '▲▼ scroll · BACK' : 'BACK', L, H - 60);
+    g.font = '46px VT323'; g.fillStyle = dim; g.fillText(fitText([P.ok && P.okLabel, max && '▲▼ scroll', !P.ok && 'BACK'].filter(Boolean).join(' · '), MW), L, H - 60);
   } else if (S.view === 'analyzing' && job) {
-    const stepIx = Math.min(STEPS.length - 1, Math.floor(job.t / TICKS_PER_STEP)), step = STEPS[stepIx];
+    const stepIx = job.run.step, step = STEPS[stepIx], left = job.run.left();
     const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
     for (let c = 0; c < cols; c++) {
       const h = clamp(Math.round(5 + 3 * Math.sin(f * 0.55 + c * 0.8) + 1.8 * Math.sin(f * 0.21 + c * 2.3)), 1, 10);
@@ -978,10 +987,10 @@ function drawLCD() {
     }
     const song = tapes.find((t) => t.song.id === job.id)?.song;
     g.font = '54px VT323'; g.fillStyle = hi; let y = wrap(song ? song.title : '', L, 376, 52);
-    g.font = '38px VT323'; g.fillStyle = acc; y = wrap(step.lines[Math.floor(job.t / 5) % step.lines.length], L, y, 38);
+    g.font = '38px VT323'; g.fillStyle = acc; y = wrap(job.run.note || step.lines[Math.floor(S.beat / 16) % step.lines.length], L, y, 38);
     g.fillStyle = '#23222d'; g.beginPath(); g.roundRect(L, y, MW, 12, 6); g.fill();
     g.fillStyle = S.accent; g.beginPath(); g.roundRect(L, y, Math.max(12, MW * pct), 12, 6); g.fill();
-    g.font = '32px VT323'; g.fillStyle = dim; g.fillText(pc + '% · about ' + Math.max(1, Math.round(13 * (1 - pct))) + ' min left', L, y + 52);
+    g.font = '32px VT323'; g.fillStyle = dim; g.fillText(pc + '%' + (left ? ' · about ' + left + ' min left' : ''), L, y + 52);
     let x = L, cy = y + 78;
     g.font = '28px VT323';
     STEPS.forEach((st, i) => {
@@ -992,15 +1001,23 @@ function drawLCD() {
       else { g.strokeStyle = now && (S.beat % 4 < 2 || reduceMotion.matches) ? S.accent : '#3a3850'; g.lineWidth = 2; g.stroke(); g.fillStyle = now ? hi : dim; }
       g.fillText(st.name, x + 11, cy + 26); x += w + 10;
     });
-    g.font = '18px Menlo, monospace'; g.fillStyle = dim;
-    g.fillText(fitText('$ utopia analyze "' + (song ? song.title : '') + '" ' + (song?.flags || ''), MW), L, H - 50); g.fillText('› ' + step.cmd, L, H - 24);
+    g.font = '18px Menlo, Consolas, monospace'; g.fillStyle = dim;
+    g.fillText(fitText('$ utopia analyze "' + (song ? song.title : '') + '" ' + (song?.flags || ''), MW), L, H - 50); g.fillText(fitText('› ' + (job.run.last || 'starting the engine'), MW), L, H - 24);
+  } else if (S.view === 'run' && S.run) { // what a command prints, as it prints it
+    const u = S.run; g.font = '24px Menlo, Consolas, monospace'; g.fillStyle = acc; let y = wrap(u.cmd, L, 170, 32) + 14;
+    g.font = '38px VT323'; const room = Math.floor((H - 130 - y) / 40), out = [];
+    for (const l of u.lines) { let line = ''; for (const w of l.split(' ')) { if (line && g.measureText(line + ' ' + w).width > MW) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } out.push(fitText(line, MW)); }
+    g.fillStyle = text; for (const l of out.slice(-room)) { g.fillText(l, L, y + 20); y += 40; }
+    if (u.running) { g.fillStyle = S.accent; const n = 3 + S.beat % 3; g.fillText('■'.repeat(n), L, y + 20); }
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2); g.font = '46px VT323'; g.fillStyle = dim;
+    g.fillText(u.running ? 'working…' : u.ok ? fitText(u.hint || 'done · BACK home', MW) : 'that didn’t work · BACK', L, H - 60);
   } else {
     let p = S.panel || { title: '', text: '', cmd: '', hint: '' };
-    if (S.view === 'done') { const d = tapes.find((t) => t.song.id === S.doneId)?.song; const w = tapes.filter((t) => t.song.status === 'waiting').length; p = { title: (d ? d.title : '') + ' is ready', text: [S.opts.analyze.notify ? 'Your Mac pinged you.' : '', w ? w + (w === 1 ? ' tape waits' : ' tapes wait') + ' on the pile.' : ''].filter(Boolean).join(' '), cmd: '', hint: 'OK slots it in' }; }
+    if (S.view === 'done') { const d = tapes.find((t) => t.song.id === S.doneId)?.song; const w = tapes.filter((t) => t.song.status === 'waiting').length; p = { title: (d ? d.title : '') + ' is ready', text: [d ? d.meta : '', w ? w + (w === 1 ? ' tape waits' : ' tapes wait') + ' on the pile.' : ''].filter(Boolean).join('. '), cmd: '', hint: 'OK slots it in' }; }
     if (S.view === 'analyzing' && !job) p = { title: 'Nothing analysing', text: 'Press + or drop a song on the window.', cmd: '', hint: '' };
     g.font = '62px VT323'; g.fillStyle = hi; let y = wrap(p.title, L, 200, 60);
     g.font = '42px VT323'; g.fillStyle = text; y = wrap(p.text, L, y + 16, 44);
-    g.font = '22px Menlo, monospace'; g.fillStyle = acc; wrap(p.cmd, L, y + 20, 30);
+    g.font = '22px Menlo, Consolas, monospace'; g.fillStyle = acc; wrap(p.cmd, L, y + 20, 30);
     g.font = '34px VT323'; g.fillStyle = dim; g.fillText(p.hint, L, H - 26);
   }
   if (S.popup && performance.now() < S.popup.until) {
@@ -1034,11 +1051,11 @@ const shellMat = new THREE.MeshPhysicalMaterial({ color: '#1d1d21', roughness: 0
 const tapes = [];
 const outlineMat = new THREE.MeshBasicMaterial({ color: '#8b5cff', side: THREE.BackSide, toneMapped: false });
 function metaOf(song) {
-  const pc = S.job ? Math.round(Math.min(1, S.job.t / (STEPS.length * TICKS_PER_STEP)) * 100) : 0;
+  const pc = S.job ? Math.round(S.job.run.pct() * 100) : 0;
   return song.status === 'analyzing' ? 'reading ' + pc + '%' : song.status === 'waiting' ? 'not read yet' : song.meta;
 }
 function paintTape(t) {
-  const s = t.song, tint = TINTS[(s.id - 1) % 4], meta = metaOf(s);
+  const s = t.song, tint = TINTS[(s.id - 1) % 4], meta = metaOf(s); let size;
   // face: shell, crooked paper label, window with reels
   let g = t.face.g, W = t.face.c.width, H = t.face.c.height;
   g.fillStyle = '#1d1d21'; g.fillRect(0, 0, W, H);
@@ -1047,8 +1064,10 @@ function paintTape(t) {
   g.save(); g.translate(W / 2, 128); g.rotate(jit(s.id, 0.03, 4));
   g.fillStyle = tint; g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 4; g.fillRect(-280, -96, 560, 200); g.shadowBlur = 0;
   g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-250, 10 + i * 30); g.lineTo(250, 10 + i * 30); g.stroke(); }
-  g.fillStyle = '#25242a'; g.font = '600 76px Caveat'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(s.title, -250 + jit(s.id, 12, 6), -10);
-  g.font = '22px Menlo, monospace'; g.fillStyle = '#4a4950'; g.fillText(meta, -248, 62);
+  g.fillStyle = '#25242a'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  for (size = 76; size > 30; size -= 4) { g.font = `600 ${size}px Caveat`; if (g.measureText(s.title).width < 500) break; } // a long name is written smaller
+  g.fillText(s.title, -250 + jit(s.id, 12, 6), -10, 510);
+  g.font = '22px Menlo, Consolas, monospace'; g.fillStyle = '#4a4950'; g.fillText(meta, -248, 62, 500);
   if (s.status === 'analyzing') { g.fillStyle = S.accent; g.fillRect(-280, 98, 560 * (parseInt(meta.replace(/\D/g, ''), 10) || 0) / 100, 6); }
   g.restore();
   g.fillStyle = '#0c0c0f'; g.beginPath(); g.roundRect(170, 262, 300, 100, 50); g.fill();
@@ -1059,7 +1078,7 @@ function paintTape(t) {
   g.fillStyle = '#18181c'; g.fillRect(0, 0, W, H);
   g.save(); g.translate(W / 2 + jit(s.id, 30, 3), H / 2); g.rotate(jit(s.id, 0.04, 5));
   g.fillStyle = tint; g.fillRect(-230, -20, 460, 40); g.fillStyle = '#25242a'; g.font = '600 40px Caveat'; g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillText(s.title, -214, 2); g.font = '15px Menlo, monospace'; g.fillStyle = '#4a4950'; g.textAlign = 'right'; g.fillText(s.status === 'ready' ? '' : meta, 216, 4);
+  g.fillText(s.title, -214, 2, s.status === 'ready' ? 425 : 300); g.font = '15px Menlo, Consolas, monospace'; g.fillStyle = '#4a4950'; g.textAlign = 'right'; g.fillText(s.status === 'ready' ? '' : meta, 216, 4);
   g.restore(); t.spine.tex.needsUpdate = true;
 }
 function makeTape(song, place, pose) {
@@ -1096,7 +1115,8 @@ function animate(t, to, dur, arc = 0, ease = easeOut, onDone) {
 }
 function loadTape(t) {
   for (const o of tapes) if (o.place === 'slot' && o !== t) { o.place = 'stack'; }
-  t.place = 'slot';
+  t.place = 'slot'; if (host && t.song.src) fetch(t.song.src, { headers: { Range: 'bytes=0-0' } }).catch(() => {}); // the whole song gets put together now, so PLAY is instant
+  loadNotes(t.song);
   const above = slotPose(TH + 1.5);
   animate(t, above, 0.38, 2.5, easeOut, () => animate(t, slotPose(), 0.12, 0, easeIn, () => { sound.load(); drawLCD(); }));
   restack(t);
@@ -1167,15 +1187,25 @@ function trash(t) {
   animate(t, { p: new THREE.Vector3(BIN.x, BIN.h + 4, BIN.z), q: Q(1.1, yaw, 0.3) }, 0.32, 2, easeOut, () =>
     animate(t, { p: new THREE.Vector3(BIN.x + 0.4, 3.0, BIN.z - 0.3), q: Q(1.25, yaw, 0.35) }, 0.18, 0, easeIn, () => {
       thud(0.9, 0, true);
-      confirmEl.querySelector('#confirmText').textContent = `Throw away “${t.song.title}”? Its breakdown goes too.`;
+      confirmEl.querySelector('#confirmText').textContent = t.song.status !== 'ready' && !t.song.made ? `Take “${t.song.title}” off the pile? Your track stays where it is.` : `Throw away “${t.song.title}”? Its breakdown goes too${host ? (host.isWindows ? ', to the Recycle Bin' : ', to the Trash') : ''}.`;
       confirmEl.classList.add('open'); confirmEl.querySelector('#keep').focus();
       confirmEl.onclick = (e) => {
         const b = e.target.closest('button'); if (!b) return;
         confirmEl.classList.remove('open');
         if (b.id === 'keep') { thud(0.4); animate(t, { p: new THREE.Vector3(BIN.x, BIN.h + 5, BIN.z), q: Q(Math.PI / 2, 0, 0) }, 0.3, 0, easeOut, () => { t.place = 'stack'; restack(); }); }
-        else removeTape(t);
+        else throwAway(t);
       };
     }));
+}
+async function throwAway(t) { // the results folder goes to the Recycle Bin first; if it can't, the tape stays
+  const reading = S.job && S.job.id === t.song.id;
+  if (host && reading) { S.job = null; if (S.view === 'analyzing') S.view = 'home'; await host.stop('job').catch(() => {}); }
+  if (host && t.song.made) {
+    if (S.playing === t) stopPlay();
+    try { await host.trash(t.song.folder); }
+    catch (e) { if (reading) t.song.status = 'ready'; t.place = 'stack'; restack(); popup('It’s still here', 'Couldn’t throw it away: ' + e.message); refresh(); return; }
+  }
+  removeTape(t); saveWaiting();
 }
 function removeTape(t) {
   thud(0.6, 0, true);
@@ -1185,13 +1215,15 @@ function removeTape(t) {
     S.job = null; if (S.view === 'analyzing') S.view = 'home';
   }
   if (t.song.url) URL.revokeObjectURL(t.song.url);
-  scene.remove(t.mesh); t.face.tex.dispose(); t.spine.tex.dispose();
-  tapes.splice(tapes.indexOf(t), 1); restack(); refresh();
+  t.anim = null; scene.remove(t.mesh); t.face.tex.dispose(); t.spine.tex.dispose();
+  t.place = 'gone'; const at = tapes.indexOf(t); if (at >= 0) tapes.splice(at, 1); restack(); refresh();
 }
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && confirmEl.classList.contains('open')) confirmEl.querySelector('#keep').click(); });
 
 const player = new Audio(); let analyser = null; const levels = new Uint8Array(32);
+player.crossOrigin = 'anonymous';
 player.onended = () => { stopPlay(); refresh(); };
+player.onerror = () => { if (!S.playing) return; const t = S.playing; stopPlay(); popup('No sound', t.song.title + (host ? ' was read without its stems, and its track has moved.' : ' has no audio here.')); refresh(); };
 function stopPlay() { player.pause(); stopNotes(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
 
 // ---------------------------------------------------------------- NOTES: small on the LCD, then the device turns into a keyboard
@@ -1233,11 +1265,13 @@ const kbd = createKeyboard({
   click: () => { audio(); sound.key(); },
   play: (t, o) => startPlay(t, { ...o, view: null }), stop: () => { stopPlay(); refresh(); },
   closed: () => refresh(),
+  midi: host && ((t, part) => { const f = t.song.notesData?.parts[part]?.midi; if (f) host.reveal(t.song.folder, f); return !!f; }), // the engine's own file, shown in its folder to drag from
 });
 const mxr = createMixer({
   S, scene, dev, bodyMat, glowMat, TOP, FOOT, DH, player, tape: slottedTape, body: () => BODIES[S.body],
   accent: () => S.accent, accentHi, reduce: () => reduceMotion.matches, morph, audio,
-  click: () => { audio(); sound.key(); }, askSave: () => S.askSave, saveDir: () => S.saveDir,
+  click: () => { audio(); sound.key(); }, askSave: () => S.askSave, folder: (t) => (t.song.folder ? t.song.folder + (host.isWindows ? '\\' : '/') + 'stems' : S.saveDir + '/' + t.song.title + '/Stems'),
+  save: host && ((t, name, bytes) => host.saveWav(t.song.folder, name, bytes).then((f) => { host.reveal(t.song.folder, f); return f; })),
   stopOthers: () => { if (S.playing) stopPlay(); }, changed: () => refresh(), closed: () => refresh(),
 });
 const ovw = createOverview({
@@ -1317,7 +1351,13 @@ const smp = createSampler({
   S, scene, dev, bodyMat, glowMat, TOP, DD, halo: haloTex, player, tape: slottedTape, body: () => BODIES[S.body], camera3: camera,
   accent: () => S.accent, accentHi, reduce: () => reduceMotion.matches, audio,
   click: () => { audio(); sound.key(); }, tick: sound.tick, snap: sound.snap, unsnap: sound.unsnap,
-  stopTape: () => { if (S.playing) { stopPlay(); refresh(); } }, save: withSave, saved: () => refresh(),
+  stopTape: () => { if (S.playing) { stopPlay(); refresh(); } }, saved: () => refresh(),
+  save: (cmd, name, run) => withSave(cmd, name, run, host ? slottedTape()?.song.folder : null),
+  keep: host && (async (t, cut) => { // the engine cuts it and builds the preset, the same as `utopia sample`
+    const seen = S.run; S.run = { title: 'SAMPLE', lines: [], running: true, cmd: '' }; const u = S.run;
+    try { const code = await host.run('sample', t.song.folder, ['--from', cut.source, '--at', cut.start.toFixed(3), '--length', cut.length.toFixed(3)]); if (code) throw new Error(u.lines.at(-1) || 'it didn’t work'); return (u.lines.find((l) => /\.vital$/.test(l)) || '').split(/[\\/]/).pop(); }
+    finally { S.run = seen; }
+  }),
   camera: (f) => { if (f !== camSample) { camSample = f; frameCamera(); } },
   closing: () => { if (S.view === 'sample' || (S.view === 'save' && S.saveFor?.back === 'sample')) { S.view = 'home'; S.saveFor = null; } refresh(); },
 });
@@ -1362,22 +1402,107 @@ function playToggle() {
   if (!startPlay(t)) { S.view = 'panel'; S.panel = { title: t.song.title, text: 'This demo tape has no audio.', cmd: '', hint: 'drop a real song on the window to hear it' }; refresh(); }
 }
 
-// ---------------------------------------------------------------- app logic, same as the 2D prototype
-function startNew(name, url = null) {
-  const id = S.nextId++;
-  const song = { id, title: name, meta: '', status: S.job ? 'waiting' : 'analyzing', url, flags: analyzeFlags(name) };
-  makeTape(song, 'stack', { p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) });
-  restack();
-  if (S.job) { popup(name + ' is on the pile', 'One at a time. Start it when this one is done: drag it onto the device.'); sound.key(); }
-  else { S.job = { id, t: 0 }; S.view = 'analyzing'; sound.big(); }
+// ---------------------------------------------------------------- reading tracks
+const fresh = () => ({ p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.25, 0, 0) }); // a new tape drops onto the pile from above
+function newSong(title, more = {}) { const id = S.nextId++; return { id, key: id + ':0', rev: 0, title, meta: '', status: 'waiting', ...more }; }
+function addTape(song) { const t = makeTape(song, 'stack', fresh()); restack(); return t; }
+function read(t) { // the tape's turn: the engine takes the track apart
+  const run = createJob(), song = t.song;
+  S.job = { id: song.id, run }; song.status = 'analyzing'; S.view = 'analyzing'; S.cmd = null; S.list = null; paintTape(t); sound.big(); saveWaiting(); refresh();
+  if (host) host.analyze(song.path, S.saveDir, analyzeArgs()).then((r) => done(t, r.ok, r.folder)).catch((e) => { run.feed(e.message); done(t, false); });
+  else { // the demo: each step says its line, one every 2.6 seconds
+    const says = ['splitting stems (htdemucs, 4 passes)', 'tracing the 808 line', 'reading the tempo and bars', 'finding the key', 'finding the drum hits', 'reading the synth notes', 'reading the vocal melody', 'measuring the mix and the sounds', 'making the Vital presets'];
+    says.forEach((x, i) => setTimeout(() => run.feed(x), i * 2600)); setTimeout(() => done(t, true), says.length * 2600);
+  }
+}
+async function done(t, ok, folder) {
+  if (S.job?.id !== t.song.id) return; // it was thrown away while it was being read
+  const last = S.job.run.last, watching = S.view === 'analyzing' || (S.view === 'home' && !big()); S.job = null;
+  if (ok) {
+    if (host) { t.song.folder = folder; t.song.made = 0; t.song.status = 'ready'; await syncLibrary(); } else Object.assign(t.song, { status: 'ready', meta: 'ready to open' });
+  } else t.song.status = t.song.made ? 'ready' : 'waiting';
+  if (t.place !== 'gone') paintTape(t);
+  saveWaiting(); sound.cli(ok ? 'done' : 'error');
+  if (!ok) {
+    if (watching) { S.view = 'panel'; S.panel = { title: 'Couldn’t read it', text: last || 'The engine stopped.', cmd: '', hint: t.song.made ? 'the last reading is still there' : 'OK on the tape tries again · BACK home' }; }
+    else popup('Couldn’t read ' + t.song.title, last);
+  } else if (watching) { S.doneId = t.song.id; S.view = 'done'; }
+  else popup(t.song.title + ' is ready', 'It’s on the pile.');
+  if (host && S.opts.analyze.notify) host.notify(ok ? t.song.title + ' is ready' : 'Couldn’t read ' + t.song.title, ok ? t.song.meta : last);
   refresh();
 }
-// + (or a drop) while something is analysing: no queue, just a fresh tape on the side. Otherwise ask where it saves first.
-function newTape(url = null, name = newName()) { if (S.job) startNew(name, url); else withSave('analyze', name, () => startNew(name, url)); }
+const big = () => S.keys || S.mixer || S.overview || S.mixview || S.sounds3d || S.rebuild || S.sampler;
+// + (or a drop). While something is being read there's no queue, just a fresh tape on the side. Otherwise it asks where it saves first.
+async function newTape(track = null) {
+  if (!host) { const name = track ? track.name : newName(); if (S.job) { addTape(newSong(name, { url: track?.url })); waits(name); } else withSave('analyze', name, () => read(addTape(newSong(name, { url: track?.url, flags: analyzeFlags(name) })))); refresh(); return; }
+  track = track || (await host.pickTrack()); if (!track) return;
+  const folder = await host.resultsFolder(track.path, S.saveDir), name = folder.split(/[\\/]/).pop();
+  let t = tapes.find((o) => o.song.folder === folder);
+  if (S.job) {
+    if (t) popup('One at a time', S.job.id === t.song.id ? 'It’s already being read.' : t.song.title + ' is on the pile: start it when this one is done.');
+    else { addTape(newSong(name, { folder, path: track.path, src: fileUrl(track.path) })); saveWaiting(); waits(name); }
+    refresh(); return;
+  }
+  if (big() && !S.sampler) return; // a big view is open: its screen is in the way of the question
+  if (S.sampler) smp.close();
+  withSave('analyze', name, () => {
+    if (!t || t.place === 'gone') t = addTape(newSong(name, { folder }));
+    Object.assign(t.song, { path: track.path, flags: analyzeFlags(name) }); if (!t.song.src) t.song.src = fileUrl(track.path);
+    read(t);
+  });
+  refresh();
+}
+function waits(name) { popup(name + ' is on the pile', 'One at a time. Start it when this one is done: drag it onto the device.'); sound.key(); }
 function startWaiting(t) { // a tape from the pile gets its turn when you give it one
   if (S.job) { const busy = tapes.find((o) => o.song.id === S.job.id); popup('One at a time', (busy ? busy.song.title : 'Another tape') + ' is still being read.'); refresh(); return; }
-  withSave('analyze', t.song.title, () => { t.song.status = 'analyzing'; S.job = { id: t.song.id, t: 0 }; S.view = 'analyzing'; S.cmd = null; paintTape(t); sound.big(); refresh(); });
+  withSave('analyze', t.song.title, () => { t.song.flags = analyzeFlags(t.song.title); read(t); });
   refresh();
+}
+
+// ---------------------------------------------------------------- your real songs (the app only)
+const store = { get: (k) => { try { return JSON.parse(localStorage.getItem('utopia-' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('utopia-' + k, JSON.stringify(v)); } catch { /* full, or private */ } } };
+function saveWaiting() { if (host) store.set('waiting', tapes.filter((t) => t.song.path && !t.song.made && ['waiting', 'analyzing'].includes(t.song.status)).map((t) => t.song.path)); }
+function freshen(t) { const s = t.song; s.key = s.id + ':' + ++s.rev; s.notesData = undefined; s.notesLoading = null; } // every screen reads it again
+function fill(t, s) { // what's on disk now
+  const song = t.song, v = '?v=' + Math.round(s.made), rebuilt = song.rebuilds && (song.rebuilds.reaper !== s.reaper || song.rebuilds.fl !== s.fl);
+  if (song.made === s.made && !rebuilt) return;
+  Object.assign(song, { title: s.title, folder: s.folder, made: s.made, status: 'ready', meta: metaLine(s), lufs: s.lufs != null ? s.lufs.toFixed(1) : null, rebuilds: { reaper: s.reaper, fl: s.fl }, src: songUrl(s.folder) + v, load: () => host.song(s.folder).then((d) => fromEngine(d, v)) });
+  freshen(t); paintTape(t);
+}
+let syncing = null;
+function syncLibrary() { // matches the tapes to the songs on disk: the terminal can add and remove them too
+  return (syncing ||= host.scan(S.saveDir).then((songs) => {
+    for (const s of songs) {
+      let t = tapes.find((o) => o.song.folder === s.folder);
+      if (t && t.song.status === 'analyzing') continue;
+      if (!t) t = addTape(newSong(s.title, { folder: s.folder }));
+      fill(t, s);
+    }
+    const there = new Set(songs.map((s) => s.folder));
+    for (const t of [...tapes]) if (t.song.made && t.song.status === 'ready' && t.place !== 'bin' && !there.has(t.song.folder)) removeTape(t);
+    return songs;
+  }).catch((e) => { popup('Can’t read your songs', e.message); }).finally(() => { syncing = null; }));
+}
+function runCommand(title, cmd, t = null, flags = [], hint = '') { // one of the engine's other commands, its lines on the screen as they come
+  if (!host) { S.view = 'panel'; S.panel = { title, text: 'This is the demo: the app runs it.', cmd: '$ utopia ' + cmd, hint: 'BACK home' }; return refresh(); }
+  if (S.run?.running) { popup('One at a time', S.run.title + ' is still running.'); return refresh(); }
+  const u = S.run = { title, cmd: ['$ utopia', cmd, t && '"' + t.song.title + '"', ...flags].filter(Boolean).join(' '), lines: [], running: true, ok: false, hint };
+  S.view = 'run'; S.list = S.page = null; refresh();
+  return host.run(cmd, t?.song.folder || null, flags).then((code) => { u.ok = code === 0; }, (e) => { u.lines.push(e.message); }).then(async () => {
+    u.running = false; sound.cli(u.ok ? 'done' : 'error'); if (t) await syncLibrary();
+    if (S.view !== 'run') popup(title, u.ok ? 'Done.' : u.lines.at(-1) || 'It didn’t work.');
+    refresh(); return u.ok;
+  });
+}
+async function makeExample() {
+  if (S.run?.running) { popup('One at a time', S.run.title + ' is still running.'); return refresh(); }
+  const u = S.run = { title: 'EXAMPLE', cmd: '$ utopia example', lines: [], running: true, ok: false }; S.view = 'run'; S.page = S.list = null; refresh();
+  const track = await host.makeExample().catch((e) => { u.lines.push(e.message); return null; }); u.running = false; u.ok = !!track;
+  if (!track) { sound.cli('error'); return refresh(); }
+  if (S.view === 'run') S.view = 'home';
+  const folder = await host.resultsFolder(track.path, S.saveDir), t = tapes.find((o) => o.song.folder === folder) || addTape(newSong(track.name, { folder }));
+  Object.assign(t.song, { path: track.path, src: t.song.src || fileUrl(track.path) });
+  if (S.job) { saveWaiting(); waits(track.name); refresh(); } else read(t); // it goes where the example always goes: nothing to ask
 }
 function popup(title, text) { S.popup = { title, text, until: performance.now() + 3600 }; }
 const newName = () => { const n = tapes.filter((t) => t.song.title.startsWith('untitled')).length + 1; return n === 1 ? 'untitled track' : 'untitled track ' + n; };
@@ -1392,16 +1517,17 @@ function press(id) {
   if (s.sampler && s.view === 'sample' && ['up', 'down', 'ok', 'play', 'back'].includes(id)) { smp.key(id); refresh(); return; }
   if (s.sampler && ['analyze', 'recipe', 'reaper', 'fl', 'plus', 'art', 'ask'].includes(id)) smp.close(); // another job puts the sampler away
   if (s.view === 'notes' && ['up', 'down', 'ok', 'play'].includes(id)) return notesKey(id);
-  if (['analyze', 'recipe', 'reaper', 'fl'].includes(id)) {
+  if (id === 'recipe') { s.cmd = null; s.list = null; s.page = null; openRecipe(); refresh(); return; }
+  if (['analyze', 'reaper', 'fl'].includes(id)) {
     if (id === 'analyze' && s.job && s.view !== 'analyzing') { s.view = 'analyzing'; s.cmd = null; }
     else if (s.cmd === id && s.view === 'command') { s.view = 'home'; s.cmd = null; }
-    else { s.view = 'command'; s.cmd = id; s.optCursor = 0; }
+    else { s.view = 'command'; s.cmd = id; s.optCursor = 0; s.list = null; s.page = null; }
   } else if (id === 'up' || id === 'down') {
     const d = id === 'up' ? -1 : 1;
     if (s.view === 'home') s.cursor = (s.cursor + d + MENU.length) % MENU.length;
     if (s.view === 'command') { const n = OPTIONS[s.cmd].length; s.optCursor = (s.optCursor + d + n) % n; }
     if (s.view === 'options') s.setCursor = (s.setCursor + d + OPT_ROWS.length) % OPT_ROWS.length;
-    if (s.view === 'save') s.saveCursor = (s.saveCursor + d + SAVE_ROWS.length) % SAVE_ROWS.length;
+    if (s.view === 'save') { const n = saveRows().length; s.saveCursor = (s.saveCursor + d + n) % n; }
     if (s.view === 'page' && s.page) s.page.scroll = Math.max(0, s.page.scroll + d * 4);
     if (s.view === 'list' && s.list) { const rows = s.list.rows(), n = rows.length; if (n) { s.list.cursor = (s.list.cursor + d + n) % n; s.list.move?.(rows[s.list.cursor]); } }
   } else if (id === 'back') { if (s.view === 'page') pageBack(); else if (s.view === 'list' && s.list) listBack(); else if (s.view === 'save' && s.saveFor) { s.view = s.saveFor.back; s.saveFor = null; if (s.view === 'home') s.cmd = null; } else { s.view = 'home'; s.cmd = null; s.list = null; } }
@@ -1411,10 +1537,9 @@ function press(id) {
   else if (id === 'music') s.musicOn = !s.musicOn;
   else if (id === 'art') { s.art = !s.art; if (s.art) { s.view = 'home'; s.cmd = null; } }
   else if (id === 'ask') {
-    const t = tapes.find((o) => o.place === 'slot');
-    s.view = 'panel'; s.cmd = null;
-    s.panel = t ? { title: 'Ask Claude', text: 'Claude reads the ' + t.song.title + ' breakdown and answers how it was made.', cmd: '$ claude "how was ' + t.song.title + ' made?"', hint: 'BACK home' }
-      : { title: 'Ask Claude', text: 'Slot a tape first, so Claude has a breakdown to read.', cmd: '', hint: 'BACK home' };
+    const t = slottedTape(); s.cmd = null; s.list = null;
+    if (t?.song.status === 'ready') openPage('Ask Claude', 'Writes a breakdown of ' + t.song.title + ': every note, the drums bar by bar, the chords, the sound, the mix and the recipe, in one file.\n\nDrag it into a chat in the Claude app and ask how it was made. Add the skill once (on the home menu) so Claude knows the format.\n\n`$ utopia claude "' + t.song.title + '"`', null, () => runCommand('ASK CLAUDE', 'claude', t, [], 'the file is in its folder'), 'OK writes it');
+    else { s.view = 'panel'; s.panel = { title: 'Ask Claude', text: 'Slot a tape first, so Claude has a breakdown to read.', cmd: '', hint: 'BACK home' }; }
   }
   else if (id === 'play') { playToggle(); return; }
   else if (id === 'ok') {
@@ -1438,6 +1563,7 @@ function press(id) {
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
     else if (s.view === 'save') saveOk();
+    else if (s.view === 'page') s.page?.ok?.();
     else if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[0] === 'guide' ? 'Click a tape to pick it, PLAY to hear it. Click it again or drag it onto the device to load it. Throw it in the basket to delete it.' : m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
     else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
     else if (s.view === 'command') {
@@ -1450,9 +1576,10 @@ function press(id) {
       else if (s.cmd === 'analyze') newTape();
       else {
         const t = tapes.find((o) => o.place === 'slot'), cmd = s.cmd;
-        const show = () => { s.view = 'panel'; s.panel = { title: t.song.title, text: { recipe: 'Writing the recipe, step by step.', reaper: 'Building the REAPER project.', fl: 'Making the FL Studio folder.' }[cmd], cmd: cmdLine(), hint: 'the app runs the same engine as the terminal · BACK home' }; };
+        const show = () => { s.view = 'panel'; s.panel = { title: t.song.title, text: { reaper: 'Building the REAPER project.', fl: 'Making the FL Studio folder.' }[cmd], cmd: cmdLine(), hint: 'the app runs the same engine as the terminal · BACK home' }; };
         if (!t) { s.view = 'panel'; s.panel = { title: 'No tape in the slot', text: 'Drag one from the pile onto the device.', cmd: '', hint: 'BACK home' }; }
-        else if (cmd === 'recipe') show(); // the recipe only reads, nothing is saved
+        else if (t.song.status !== 'ready') { popup(t.song.title, 'It isn’t read yet.'); }
+        else if (host) runCommand(cmd === 'fl' ? 'FL STUDIO' : 'REAPER', cmd, t, v.open ? ['--open'] : [], 'saved next to its stems');
         else withSave(cmd, t.song.title, show);
       }
     } else { s.view = 'home'; s.cmd = null; }
@@ -1464,16 +1591,8 @@ function refresh() { paintKeys(); drawLCD(); }
 setInterval(() => {
   S.beat++;
   if (S.dancer && S.beat - S.dancer.start >= SPRITES.seq.length) { S.dancer = null; later(); }
-  if (S.job) {
-    S.job.t++;
-    const song = tapes.find((t) => t.song.id === S.job.id);
-    if (S.job.t % 6 === 0 && song) paintTape(song);
-    if (S.job.t >= STEPS.length * TICKS_PER_STEP) {
-      song.song.status = 'ready'; song.song.meta = 'ready to open'; paintTape(song);
-      S.doneId = S.job.id; S.view = 'done'; S.job = null;
-      sound.big(); paintKeys();
-    }
-  }
+  if (S.job && S.beat % 6 === 0) { const t = tapes.find((o) => o.song.id === S.job.id); if (t) paintTape(t); }
+  if (host && booted) { const f = slottedTape()?.song.folder || null; if (f !== S.slotSaved) { S.slotSaved = f; store.set('slot', f); } }
   drawLCD();
 }, 250);
 
@@ -1651,9 +1770,11 @@ renderer.domElement.addEventListener('wheel', (e) => { // scrolling over + turns
   while (Math.abs(wheelAcc) >= 50) { const dir = Math.sign(wheelAcc); wheelAcc -= dir * 50; plusKey.spinTo = (plusKey.spinTo ?? plusKey.spin ?? 0) - dir * Math.PI / 2; turnDial(dir); }
 }, { passive: false });
 addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => {
-  e.preventDefault(); const f = e.dataTransfer?.files?.[0];
-  newTape(f ? URL.createObjectURL(f) : null, f ? f.name.replace(/\.[^.]+$/, '') : newName()); refresh();
+addEventListener('drop', async (e) => {
+  e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (!f) return;
+  if (!host) { newTape({ name: f.name.replace(/\.[^.]+$/, ''), url: URL.createObjectURL(f) }); return; }
+  const track = await host.track(host.pathOf(f)).catch(() => null);
+  if (track) newTape(track); else { popup('Can’t read that', 'Drop a song: MP3, WAV, FLAC, AIFF, OGG or M4A.'); refresh(); }
 });
 
 // ---------------------------------------------------------------- frame loop
@@ -1708,14 +1829,28 @@ makeComposer(); fit();
 for (const k of KEYS) { const tex = keyTop(k); k.topMat.map = tex.map; k.topMat.emissiveMap = tex.emissiveMap; k.topMat.needsUpdate = true; }
 drawPlate();
 dev.updateMatrixWorld(true);
-const seed = [
-  [{ id: 1, title: 'ETHANOL', meta: '120 BPM · C♯ minor', lufs: '-8.4', status: 'ready', src: 'audio/ETHANOL.mp3', notes: 'audio/ETHANOL.notes.json' }, 'slot'],
-  [{ id: 2, title: 'example track', meta: '140 BPM · F minor', lufs: '-10.1', status: 'ready', src: 'audio/example_track.wav', notes: 'notes/example_track.json' }, 'stack'],
-  [{ id: 3, title: 'late night idea', meta: 'ready to open', status: 'ready' }, 'stack'],
-  [{ id: 4, title: 'type beat (ref)', meta: 'ready to open', status: 'ready' }, 'desk'],
-];
-for (const [song, place] of seed) makeTape(song, place, place === 'slot' ? slotPose() : place === 'desk' ? deskPose(-9, 23, 0.35) : stackPose(0, song.id));
+const place = (t, where) => { const pose = where === 'slot' ? slotPose() : where === 'desk' ? deskPose(-9, 23, 0.35) : stackPose(0, t.song.id); t.place = where; t.anim = null; t.mesh.position.copy(pose.p); t.mesh.quaternion.copy(pose.q); };
+if (host) {
+  host.on((e) => { if (e.kind === 'job') S.job?.run.feed(e.line); else S.run?.lines.push(e.line); });
+  const info = await host.info(); host.isWindows = info.platform === 'win32'; S.ready = info.ready;
+  await syncLibrary();
+  for (const path of store.get('waiting') || []) { // tracks still waiting their turn from last time
+    const track = await host.track(path).catch(() => null); if (!track) continue;
+    const folder = await host.resultsFolder(path, S.saveDir); if (!tapes.some((t) => t.song.folder === folder)) addTape(newSong(track.name, { folder, path, src: fileUrl(path) }));
+  }
+  for (const t of tapes) place(t, 'stack');
+  const was = tapes.find((t) => t.song.status === 'ready' && t.song.folder === store.get('slot')); if (was) place(was, 'slot');
+  addEventListener('focus', () => { if (!S.job) syncLibrary().then(refresh); });
+  if (S.ready && !info.testing && !store.get('gave-example') && !tapes.some((t) => /^example/i.test(t.song.title))) { store.set('gave-example', true); setTimeout(makeExample, 1500); } // the free tape: an original, made in code, so there's one to try everything on
+} else for (const [more, where] of [
+  [{ title: 'ETHANOL', meta: '120 BPM · C♯ minor', lufs: '-8.4', status: 'ready', src: 'audio/ETHANOL.mp3', notes: 'audio/ETHANOL.notes.json' }, 'slot'],
+  [{ title: 'example track', meta: '140 BPM · F minor', lufs: '-10.1', status: 'ready', src: 'audio/example_track.wav', notes: 'notes/example_track.json' }, 'stack'],
+  [{ title: 'late night idea', meta: 'ready to open', status: 'ready' }, 'stack'],
+  [{ title: 'type beat (ref)', meta: 'ready to open', status: 'ready' }, 'desk'],
+]) place(makeTape(newSong(more.title, more), where), where);
 restack();
 for (const a of anims) { a.dur = 0.001; }
+booted = true;
 refresh(); later();
 frame();
+if (host) window.device = { quiet: () => { S.eggs = 'off'; S.musicOn = S.sounds = S.askSave = false; later(); imp.later(); }, S, tapes, press, refresh, sync: syncLibrary, newTape, throwAway, views: () => ({ kbd, mxr, ovw, mvw, snd, rcp, smp }), loadTape, slotted: slottedTape, player }; // for the self-test

@@ -16,6 +16,28 @@ def test_recipe_steps(tmp_path):
     steps = appdata.recipe_steps(md)
     assert [s["title"] for s in steps] == ["Set up", "Glossary"]
     assert steps[0]["body"] == "Set the tempo to 120." and not steps[0]["ref"] and steps[1]["ref"]
+    assert [s["n"] for s in steps] == ["1", None]
+
+
+def test_home_music_is_copied_out(tmp_path):
+    d = appdata.home(tmp_path / "home")
+    names = [d["intro"], d["slowing"], *d["loops"], *d["screeches"], *d["cli"].values()]
+    assert len(names) == len(set(names)) and all((tmp_path / "home" / n).stat().st_size > 44 for n in names)
+
+
+def test_everything_is_read_as_utf8_whatever_the_computer_uses(tmp_path):
+    # Windows reads files as cp1252 unless told otherwise, and prints that way too
+    import os
+    import subprocess
+    import sys
+    folder = tmp_path / "café ♯"
+    folder.mkdir()
+    (folder / "report.json").write_text(json.dumps({"tempo": {"bpm": 90}, "key": {"name": "C♯ minor"}}, ensure_ascii=False), encoding="utf-8")
+    (folder / "recipe.md").write_text("# S\n\n## 1. Drums – loud\nC♯\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONUTF8": "0", "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": "cp1252"}
+    out = subprocess.run([sys.executable, "-m", "utopialab.appdata", "song", str(folder)], env=env, capture_output=True, check=True).stdout
+    d = json.loads(out.decode("utf-8"))
+    assert d["key"] == "C♯ minor" and d["steps"][0]["title"] == "Drums – loud"
 
 
 def test_library_has_the_guide_and_genres():
@@ -49,3 +71,14 @@ def test_midi_parts_start_at_the_bar_their_file_starts_on(tmp_path):
     }))
     starts = sorted(n[0] for n in appdata.song(tmp_path, with_hits=False)["parts"]["melody"]["notes"])
     assert abs(starts[0] - 0.0) < 0.02 and abs(starts[1] - 1.0) < 0.02   # where they sound, not a bar later
+
+
+def test_a_file_that_isnt_a_song_says_so_plainly(tmp_path):
+    import pytest
+
+    from utopialab.audio import AudioError, load
+    bad = tmp_path / "broken.wav"
+    bad.write_bytes(b"hello")
+    with pytest.raises(AudioError) as err:
+        load(bad)
+    assert "damaged" in str(err.value).splitlines()[-1]   # the apps show the last line

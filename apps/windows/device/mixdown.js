@@ -183,7 +183,7 @@ export function createMixView(ctx) {
   // ---- the song
   const tape = () => ctx.tape();
   async function watchTape() {
-    const t = tape(), id = t ? t.song.id : null;
+    const t = tape(), id = t ? t.song.key : null;
     if (id === st.tapeId) return;
     st.tapeId = id; st.resume = 0; st.master = null; st.note = 0; st.loading = t ? 'reading…' : 'Slot a tape';
     if (!t) { drawPlate(); return; }

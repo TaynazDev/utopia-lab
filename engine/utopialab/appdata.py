@@ -1,7 +1,8 @@
-"""What the Mac app reads, as JSON: one song's results, or the library's reading matter.
+"""What the apps read, as JSON: one song's results, or the library's reading matter.
 
     python -m utopialab.appdata song ~/Music/utopia.lab/ETHANOL
     python -m utopialab.appdata library
+    python -m utopialab.appdata home FOLDER     # puts the home screen's music and the little sounds in FOLDER
 
 The app keeps its own looks; the engine stays the one place that knows how to read results.
 Times are seconds from the start of the audio. Each note is [start, end, pitch, slide-to pitch or null].
@@ -44,10 +45,10 @@ def recipe_steps(path: Path) -> list[dict]:
     if not path.is_file():
         return []
     steps, title, body = [], None, []
-    for line in path.read_text().splitlines() + ["## (end)"]:
+    for line in path.read_text(encoding="utf-8").splitlines() + ["## (end)"]:
         if line.startswith("## "):
             if title:
-                steps.append({"title": re.sub(r"^\d+\.\s*", "", title), "body": plain("\n".join(body)),
+                steps.append({"title": re.sub(r"^\d+\.\s*", "", title), "n": (re.match(r"(\d+)\.", title) or [None, None])[1], "body": plain("\n".join(body)),
                               "ref": title.lower() == "glossary"})
             title, body = line[3:].strip(), []
         elif title:
@@ -85,11 +86,11 @@ def hits(report: dict, folder: Path) -> dict:
 
 
 def song(folder: Path, with_hits: bool = True) -> dict:
-    report = json.loads((folder / "report.json").read_text())
+    report = json.loads((folder / "report.json").read_text(encoding="utf-8"))
     tempo, key, mix = report.get("tempo", {}), report.get("key", {}), report.get("mix") or {}
     offset = float(tempo.get("bar_one") or 0.0)
     md = folder / "recipe.md"
-    how = tips(md.read_text()) if md.is_file() else {}
+    how = tips(md.read_text(encoding="utf-8")) if md.is_file() else {}
     parts = {}
     # the MIDI files start at the song bar the report names: bar 1, or a bar or more earlier when there's a pickup.
     # Their time 0 is that bar, so a pickup file read as if it started at bar 1 puts every note a bar late.
@@ -141,11 +142,30 @@ def library() -> dict:
     return {
         "guide": [{"n": n, "word": w, "title": re.match(r"## \d+\. (.+)", md).group(1), "body": body(md)} for n, w, md in handbook()],
         "skill": list(INSTALL_STEPS),
-        "tutorials": [{"name": p.stem, "title": t, "body": body(p.read_text(errors="replace"))} for p, t in listing()],
+        "tutorials": [{"name": p.stem, "title": t, "body": body(p.read_text(encoding="utf-8", errors="replace"))} for p, t in listing()],
         "genres": {g: {s: {"tempo": list(sub.tempo), "minor": sub.minor, "tips": list(sub.tips)} for s, sub in subs.items()}
                    for g, subs in GENRES.items()},
         "styles": list(STYLES),
     }
+
+
+def home(out: Path) -> dict:
+    """The home screen's music and the CLI's own little sounds, copied into a folder, and what's what."""
+    import shutil
+
+    from . import sounds
+
+    out.mkdir(parents=True, exist_ok=True)
+
+    def put(name: str) -> str:
+        shutil.copyfile(sounds._file(name), out / f"{name}.wav")
+        return f"{name}.wav"
+
+    data = {"intro": put("open"), "slowing": put("slowing"), "loops": [put(f"home{n}") for n in range(sounds.MELODIES)],
+            "screeches": [put(f"screech{n}") for n in range(1, len(sounds.SCREECHES) + 1)],
+            "cli": {n: put(n) for n in ("tick", "done", "error")}}
+    (out / "home.json").write_text(json.dumps(data))  # last, so a folder with it is a whole one
+    return data
 
 
 def main(argv: list[str]) -> int:
@@ -153,9 +173,13 @@ def main(argv: list[str]) -> int:
         data = library()
     elif argv[:1] == ["song"] and len(argv) >= 2:
         data = song(Path(argv[1]).expanduser(), with_hits="--no-hits" not in argv)
+    elif argv[:1] == ["home"] and len(argv) >= 2:
+        data = home(Path(argv[1]).expanduser())
     else:
         print(__doc__, file=sys.stderr)
         return 2
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows would use its own code page, which has no ♯
     json.dump(data, sys.stdout, ensure_ascii=False)
     return 0
 
