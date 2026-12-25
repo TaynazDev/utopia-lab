@@ -44,6 +44,7 @@ final class Audio {
         engine.connect(screech, to: musicBus, format: nil)
         engine.connect(musicBus, to: engine.mainMixerNode, format: nil)
         musicBus.outputVolume = 0
+        if UserDefaults.standard.string(forKey: "selftest") != nil { engine.mainMixerNode.outputVolume = 0 }  // the self-test plays everything, silently
         let dls = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
         try? drumSampler.loadSoundBankInstrument(at: dls, program: 0, bankMSB: UInt8(kAUSampler_DefaultPercussionBankMSB), bankLSB: 0)
         try? engine.start()

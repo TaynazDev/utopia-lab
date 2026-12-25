@@ -100,7 +100,8 @@ class Setup {
         if (/Visual C\+\+ Redistributable|msvcp140|vcruntime140/i.test(s)) why = 'Windows is missing a free part from Microsoft. Get it at aka.ms/vc14/vc_redist.x64.exe, open it, then try again here.'
       })
     })
-    this.mark(kit); fs.rmSync(path.join(this.dir, 'cache'), { recursive: true, force: true })
+    this.mark(kit)
+    try { fs.rmSync(path.join(this.dir, 'cache'), { recursive: true, force: true, maxRetries: 3 }) } catch (e) { this.log('the cache is still there: ' + e.message) } // antivirus can hold a file for a moment: only disk space
     at(3, 0) // from here the engine works: a model that's missing is fetched when a song first needs it
     const total = Object.values(MODELS).reduce((a, b) => a + b), have = {}
     await attempt(net, () => this.exec(this.python, ['-m', 'utopialab.appdata', 'models'], (s) => {

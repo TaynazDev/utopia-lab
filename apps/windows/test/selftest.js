@@ -16,6 +16,7 @@ exports.run = async ({ win, app, engine }) => {
   const blown = async () => { const img = (await win.webContents.capturePage()).resize({ width: 700 }), { width, height } = img.getSize(), px = img.toBitmap(); let n = 0; for (let y = 0; y < height; y++) for (let x = width >> 1; x < width; x++) { const i = (y * width + x) * 4; if (px[i] > 250 && px[i + 1] > 250 && px[i + 2] > 250) n++ } return n / (width * height / 2) }
   const part = async (name, fn) => { if (only && !only.split(',').includes(name)) return; try { await fn() } catch (e) { check(name, false, e.message) } }
   const menu = (item) => js(`while (S.view !== 'home') press('back'); const m = ['library','overview','learn','rebuilds','notes','stems','mix','sounds','recipe','sample','guide','tutorials','genres','example','skill','options']; S.cursor = m.indexOf('${item}'); press('ok')`)
+  win.webContents.setAudioMuted(true) // it plays everything, silently: people may be asleep
   win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') errors.push(e.message) })
   win.webContents.on('render-process-gone', (_, d) => { console.log('FAIL the page crashed', d.reason); app.exit(1) })
   try {

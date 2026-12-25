@@ -29,6 +29,8 @@ const alone = app.requestSingleInstanceLock()
 if (!alone) app.quit()
 protocol.registerSchemesAsPrivileged([{ scheme: 'utopia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
+if (process.env.UTOPIA_TEST) { shell.showItemInFolder = () => {}; shell.openPath = async () => ''; shell.openExternal = async () => {} } // a test never opens a folder, an app or the browser
+
 let win = null, engine = null, setup = null
 let roots = new Set()          // folders whose songs the app may read
 const shown = new Set()        // single files it may read: tracks you picked or dropped
