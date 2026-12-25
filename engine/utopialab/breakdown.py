@@ -25,7 +25,7 @@ def file_name(data: dict) -> str:
 
 def write(data: dict, folder: Path) -> Path:
     path = folder / file_name(data)
-    path.write_text(build(data))
+    path.write_text(build(data), encoding="utf-8")
     return path
 
 

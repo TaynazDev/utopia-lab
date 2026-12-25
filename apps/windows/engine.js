@@ -38,7 +38,7 @@ class Engine {
   environment() {
     const bin = this.python ? path.dirname(this.python) : null
     const PATH = [bin, ...(WIN ? [] : ['/opt/homebrew/bin', '/usr/local/bin']), this.env.PATH || this.env.Path || '/usr/bin:/bin'].filter(Boolean).join(path.delimiter)
-    const env = { ...this.env, UTOPIA_SOUNDS: 'off', NO_COLOR: '1', TERM: 'dumb', PYTHONUNBUFFERED: '1', PYTHONUTF8: '1' } // the app plays its own sounds
+    const env = { ...this.env, UTOPIA_SOUNDS: 'off', UTOPIA_OPEN: 'off', NO_COLOR: '1', TERM: 'dumb', PYTHONUNBUFFERED: '1', PYTHONUTF8: '1' } // the app plays its own sounds
     delete env.Path; delete env.PATH
     return { ...env, PATH }
   }

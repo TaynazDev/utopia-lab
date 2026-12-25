@@ -14,7 +14,7 @@ one() { # name, parts, songs...
   echo $? > "$LOGS/$name.code"; rm -rf "$T"
 }
 if [ -n "$UTOPIA_ONLY" ]; then groups="$UTOPIA_ONLY"
-else groups="play,overview,stems,mix sounds,recipe,notes,sample library,learn,rebuilds,guide,tutorials,genres,example,skill,options,ask,reaper,fl tapes"; [ -n "$UTOPIA_ANALYZE" ] && groups="$groups analyze"; fi
+else groups="play,overview,stems,mix sounds,recipe,notes,sample library,learn,rebuilds,guide,tutorials,genres,example,skill,options,ask,reaper,fl tapes,many"; [ -n "$UTOPIA_ANALYZE" ] && groups="$groups analyze"; fi
 n=0; for g in $groups; do n=$((n+1)); one "$n" "$g" "$@" & done; wait
 bad=0; for f in "$LOGS"/*.log; do grep -v "sandbox_extension\|^$" "$f"; [ "$(cat "${f%.log}.code")" = 0 ] || bad=1; done
 rm -rf "$LOGS"; [ $bad = 0 ] && echo "EVERY GROUP PASSED" || echo "SOMETHING FAILED"; exit $bad

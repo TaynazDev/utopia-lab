@@ -401,8 +401,8 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 - [x] **W1 Shell:** `apps/windows`, an Electron app that opens the device in its own window, on this Mac first.
 - [x] **W2 Engine bridge:** the app runs the real engine (`python -m utopialab.appdata`, the same JSON the Mac app reads) instead of the simulated analysis.
 - [x] **W3 Tapes:** the real songs folder: drag a song in, slot a tape, the example tape, delete to the Recycle Bin.
-- [ ] **W4 Screens:** every screen the Mac app has (library, overview, learn, rebuilds, notes, stems, mix, sounds, recipe, sample, guide, tutorials, genres, example, skill, options), checked against the Mac app one by one.
-- [ ] **W5 Models:** the same Blender scripts also write `.glb` files, and the device uses them.
+- [x] **W4 Screens:** every screen the Mac app has (library, overview, learn, rebuilds, notes, stems, mix, sounds, recipe, sample, guide, tutorials, genres, example, skill, options), checked against the Mac app one by one.
+- [x] **W5 Models:** the same Blender scripts also write `.glb` files, and the device uses them.
 - [ ] **W6 First-run setup:** downloads Python and the engine on Windows, with progress; works offline afterwards.
 - [ ] **W7 Installer:** a Windows installer built from the Mac (electron-builder).
 - [ ] **W8 On the PC:** install and test on the user's Windows PC; fix what breaks. Waits until the user has the PC again (not before the holidays end); W1-W7 run on the Mac.

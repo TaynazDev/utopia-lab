@@ -147,7 +147,7 @@ def build(data: dict, folder: Path, track: Path | None = None, instruments: bool
 def write(data: dict, folder: Path, track: Path | None = None) -> Path:
     path = folder / project_name(data)
     path.write_text(build(data, folder, track, instruments=install_effects() is not None,
-                          vital=vital_installed()))
+                          vital=vital_installed()), encoding="utf-8")
     return path
 
 

@@ -78,6 +78,14 @@ function setRoots(saveDir) { roots = new Set([engine.root, engine.expand(saveDir
 // the self-test's tapes go to its own folder, not your Trash
 const throwAway = (f) => (process.env.UTOPIA_TEST ? fs.promises.rename(f, path.join(app.getPath('userData'), 'thrown ' + path.basename(f))) : shell.trashItem(f))
 
+/** What a finished command made: opened if you asked for that, or shown in its folder, ready to drag. */
+async function showResult(cmd, folder, open) {
+  if (cmd === 'reaper' && open) { const e = await shell.openPath(path.join(folder, engine.read(folder)?.reaper || '')); if (e) send({ kind: 'run', line: 'Nothing here opens it. Is REAPER installed? The project is in the song’s folder.' }) }
+  if (cmd === 'fl' && open) await shell.openPath(path.join(folder, 'FL Studio'))
+  if (cmd === 'claude') { const md = fs.readdirSync(folder).find((n) => /breakdown.*\.md$/i.test(n)); if (md) shell.showItemInFolder(path.join(folder, md)) }
+  if (cmd === 'skill') shell.showItemInFolder(path.join(engine.root, 'utopia-lab-skill.zip'))
+}
+
 const api = {
   info: () => ({ platform: process.platform, ready: !!engine.python, version: app.getVersion(), testing: !!process.env.UTOPIA_TEST }),
   scan: (saveDir) => engine.scan(setRoots(saveDir)),
@@ -103,8 +111,11 @@ const api = {
   /** One of the other commands, on a tape when it needs one. */
   run: async (cmd, folder, flags = []) => {
     if (!COMMANDS.has(cmd)) throw new Error('unknown command ' + cmd)
-    const on = folder ? [path.basename(song(folder)), '--out', song(folder)] : []
-    return start('run', [cmd, ...on, ...flags.map(String)])
+    const f = folder && song(folder), track = f && engine.sources()[f]
+    const on = f ? [track && isFile(track) ? track : path.basename(f), '--out', f] : [] // with its own track at hand, a REAPER project gets the real song on top
+    const code = await start('run', [cmd, ...on, ...flags.map(String).filter((x) => x !== '--open')])
+    if (code === 0 && !process.env.UTOPIA_TEST) await showResult(cmd, f, flags.includes('--open'))
+    return code
   },
   stop: async (slot) => { const r = busy[slot]; if (r) { r.stop(); await r.done } return true },
   makeExample: async () => {

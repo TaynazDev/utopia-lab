@@ -11,7 +11,6 @@ import io
 import json
 import os
 import secrets
-import subprocess
 import sys
 import threading
 import webbrowser
@@ -21,7 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 
-from . import sampling
+from . import desktop, sampling
 from .style import accent_rgb
 
 PAGE = Path(__file__).with_name("picker.html")
@@ -125,7 +124,7 @@ def serve(sampler: Sampler, source: str | None = None, open_page: bool = True, o
                 return
             try:
                 if url.path == "/":
-                    html = PAGE.read_text().replace("__KEY__", key).replace("__SOURCE__", json.dumps(source))
+                    html = PAGE.read_text(encoding="utf-8").replace("__KEY__", key).replace("__SOURCE__", json.dumps(source))
                     self._send(html.encode(), "text/html; charset=utf-8")
                 elif url.path == "/info":
                     self._json(sampler.info())
@@ -151,8 +150,8 @@ def serve(sampler: Sampler, source: str | None = None, open_page: bool = True, o
                     self._json({"path": str(path), "short": sampling._home(path), "file": path.name})
                 elif url.path == "/reveal":
                     path = Path(body["path"])
-                    if sys.platform == "darwin" and path.is_file() and sampler.folder in path.parents:
-                        subprocess.run(["open", "-R", str(path)], check=False)
+                    if path.is_file() and sampler.folder in path.parents:
+                        desktop.reveal(path)
                     self._json({})
                 elif url.path == "/bye":
                     t = threading.Timer(GRACE, closing.set)

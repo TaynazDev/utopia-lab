@@ -57,7 +57,7 @@ def settings_file():
 
 def _settings() -> dict:
     try:
-        saved = json.loads(settings_file().read_text())
+        saved = json.loads(settings_file().read_text(encoding="utf-8"))
         return saved if isinstance(saved, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -87,7 +87,7 @@ def save_accent(name: str) -> None:
     saved["accent"] = name.strip().lower()
     path = settings_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(saved, indent=2) + "\n")
+    path.write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8")
 
 
 def accent_rgb() -> tuple[int, int, int]:

@@ -96,7 +96,7 @@ def write(data: dict, folder: Path, track: Path | None = None) -> Path:
             drum_files.append(f"{kind}.mid")
 
     (out / "How to rebuild it in FL Studio.txt").write_text(
-        guide(data, lay, audio_files, midi_files, drum_files, presets))
+        guide(data, lay, audio_files, midi_files, drum_files, presets), encoding="utf-8")
     return out
 
 

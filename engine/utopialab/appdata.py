@@ -164,7 +164,7 @@ def home(out: Path) -> dict:
     data = {"intro": put("open"), "slowing": put("slowing"), "loops": [put(f"home{n}") for n in range(sounds.MELODIES)],
             "screeches": [put(f"screech{n}") for n in range(1, len(sounds.SCREECHES) + 1)],
             "cli": {n: put(n) for n in ("tick", "done", "error")}}
-    (out / "home.json").write_text(json.dumps(data))  # last, so a folder with it is a whole one
+    (out / "home.json").write_text(json.dumps(data), encoding="utf-8")  # last, so a folder with it is a whole one
     return data
 
 

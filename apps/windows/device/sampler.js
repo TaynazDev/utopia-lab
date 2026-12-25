@@ -2,6 +2,7 @@
 // last bit and it snaps on. It's the same sampler as `utopia sample`: the song scrolls under a lit window, whatever
 // is in the window loops, and KEEP makes it a Vital sampler preset. Pull it off (or press BACK) to put it away.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, edgeGlow, rubberFace, ridges, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes, noteName, usesFlats } from './notes.js';
@@ -104,7 +105,7 @@ export function createSampler(ctx) {
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(c.white ? '#ffffff' : '#55565c'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: c.white ? '#d8d6d0' : '#232428' });
     c.h = c.tall ? 0.95 : 0.55;
-    const mesh = new THREE.Mesh(new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    const mesh = new THREE.Mesh(made.pad(c.w, c.h, c.d) || new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.sp = { type: 'ctl', id: c.id }; sp.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
   }
@@ -125,7 +126,7 @@ export function createSampler(ctx) {
   const faderTop = canvasTex(72, 140); rubberFace(faderTop.g, 72, 140, false); faderTop.g.fillStyle = '#e9e7f0'; faderTop.g.fillRect(8, 66, 56, 8); faderTop.tex.needsUpdate = true;
   const capSide = new THREE.MeshPhysicalMaterial({ color: '#232428', roughness: 0.8, sheen: 0.5, sheenColor: new THREE.Color('#55565c') });
   const capTop = new THREE.MeshPhysicalMaterial({ map: faderTop.tex, roughness: 0.8, sheen: 0.5, sheenColor: new THREE.Color('#55565c') });
-  const fader = new THREE.Mesh(new RoundedBoxGeometry(1.2, 1.0, 2.3, 3, 0.3), [capSide, capSide, capTop, capSide, capSide, capSide]);
+  const fader = new THREE.Mesh(made.fader(true) || new RoundedBoxGeometry(1.2, 1.0, 2.3, 3, 0.3), [capSide, capSide, capTop, capSide, capSide, capSide]);
   fader.position.set(FADER.x0, TOP + 0.5, FADER.z); fader.castShadow = true; fader.userData.sp = { type: 'fader' }; sp.add(fader); pick.push(fader);
   const slotHit = new THREE.Mesh(new THREE.PlaneGeometry(FADER.x1 - FADER.x0 + 1.2, 2.4), new THREE.MeshBasicMaterial({ visible: false })); // the whole track can be clicked
   slotHit.rotation.x = -Math.PI / 2; slotHit.position.set((FADER.x0 + FADER.x1) / 2, TOP + 0.02, FADER.z); slotHit.userData.sp = { type: 'fader' }; sp.add(slotHit); pick.push(slotHit);

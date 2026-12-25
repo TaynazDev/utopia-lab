@@ -11,7 +11,7 @@ exports.run = async ({ win, app, engine }) => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const js = (code) => win.webContents.executeJavaScript(`(async () => { const { S, tapes, press, refresh, slotted, player, views } = window.device; ${code} })()`, true)
   const until = async (what, code, secs = 10) => { const t = Date.now(); while (Date.now() - t < secs * 1000) { if (await js(`return !!(${code})`)) return true; await wait(100) } check(what, false, 'waited ' + secs + ' s'); return false }
-  const shot = async (name) => { const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(out, name + '.png'), img.resize({ width: 1400 }).toPNG()) }
+  const shot = async (name) => { const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(out, name + '.png'), (process.env.UTOPIA_BIG ? img : img.resize({ width: 1400 })).toPNG()) }
   const part = async (name, fn) => { if (only && !only.split(',').includes(name)) return; try { await fn() } catch (e) { check(name, false, e.message) } }
   const menu = (item) => js(`while (S.view !== 'home') press('back'); const m = ['library','overview','learn','rebuilds','notes','stems','mix','sounds','recipe','sample','guide','tutorials','genres','example','skill','options']; S.cursor = m.indexOf('${item}'); press('ok')`)
   win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') errors.push(e.message) })
@@ -50,7 +50,7 @@ exports.run = async ({ win, app, engine }) => {
     })
     await part('sample', async () => {
       await menu('sample'); await until('the sampler snaps on', 'views().smp.info().buffer', 20); await wait(900); await shot('sample')
-      await js(`press('ok')`); await wait(6000); const f = await js('return views().smp.info().saved?.file'); check('KEEP makes a Vital preset', !!f && fs.existsSync(path.join(engine.root, title, 'Vital', f)), f); await js(`press('back')`); await until('the sampler comes off', '!S.sampler')
+      await js(`press('ok')`); await until('KEEP finishes', 'views().smp.info().saved || /NOT/.test(views().smp.info().pop?.label)', 60); const f = await js('return views().smp.info().saved?.file'); check('KEEP makes a Vital preset', !!f && fs.existsSync(path.join(engine.root, title, 'Vital', f)), f); await js(`press('back')`); await until('the sampler comes off', '!S.sampler')
     })
     for (const item of ['library', 'learn', 'rebuilds', 'guide', 'tutorials', 'genres', 'example', 'skill', 'options']) await part(item, async () => {
       await menu(item); await until(item + ' has something on it', `S.view === 'options' || (S.list && (S.list.rows().length || S.list.empty)) || S.page`, 20); await wait(150); await shot(item)
@@ -85,6 +85,12 @@ exports.run = async ({ win, app, engine }) => {
       await js(`await window.device.sync(); window.device.loadTape(tapes.find((t) => t.song.title === 'bare'))`); await until('a song with no stems loads', `slotted()?.song.title === 'bare' && slotted().song.notesData`, 20)
       for (const [item, flag] of [['overview', 'overview'], ['stems', 'mixer'], ['mix', 'mixview'], ['sounds', 'sounds3d'], ['recipe', 'rebuild']]) { await menu(item); await until(item + ' opens without stems', `S.${flag}`); await wait(1800); await shot('bare ' + item); await js(`press('play')`); await wait(300); await js(`press('back')`); await wait(900); if (await js(`return !!S.${flag}`)) { await js(`press('back')`); await until(item + ' closes', `!S.${flag}`) } }
       await js(`while (S.view !== 'home') press('back')`)
+    })
+    await part('many', async () => { // a big collection
+      for (let i = 1; i < 30; i++) { const f = path.join(engine.root, 'song ' + i); fs.mkdirSync(f); fs.copyFileSync(path.join(engine.root, title, 'report.json'), path.join(f, 'report.json')) }
+      const t = Date.now(); await js('await window.device.sync()'); check('30 songs load quickly', Date.now() - t < 4000, Date.now() - t + ' ms'); await wait(2500); await shot('many')
+      check('none of them is in the basket', await js(`return tapes.filter((t) => t.place === 'stack').every((t) => t.mesh.position.z < 8)`)); check('they stand evenly', await js(`const z = tapes.filter((t) => t.place === 'stack').sort((a, b) => a.song.id - b.song.id).slice(0, 12).map((t) => t.mesh.position.z); return z.slice(1).every((v, i) => Math.abs(v - z[i] - 14 / 11) < 0.02)`)); await menu('library'); await wait(300); await shot('many library')
+      const fps = await js(`return new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t > 2000 ? r(n / 2) : requestAnimationFrame(f) }; f() })`); check('and it stays smooth', fps > 25, Math.round(fps) + ' frames a second')
     })
     if (process.env.UTOPIA_ANALYZE) await part('analyze', async () => { // the real thing, from a dropped track to a tape
       const src = path.resolve(process.env.UTOPIA_ANALYZE), name = path.basename(src, path.extname(src))

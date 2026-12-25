@@ -2,6 +2,7 @@
 // All four play in sync; the faders, SOLO and MUTE change the mix live, so you can hear what each part does.
 // EXPORT saves what you hear: one stem if you solo it, or the mix without the ones you muted.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, edgeGlow, rubberFace, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes } from './notes.js';
@@ -71,7 +72,7 @@ export function createMixer(ctx) {
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(c.white ? '#ffffff' : '#55565c'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: c.white ? '#d8d6d0' : '#232428' });
     c.h = c.tall ? 0.95 : 0.55;
-    const mesh = new THREE.Mesh(new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    const mesh = new THREE.Mesh(made.pad(c.w, c.h, c.d) || new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.mx = { type: 'ctl', c }; parts.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
   }
@@ -80,7 +81,7 @@ export function createMixer(ctx) {
   const faderTop = canvasTex(140, 72); rubberFace(faderTop.g, 140, 72, false); faderTop.g.fillStyle = '#e9e7f0'; faderTop.g.fillRect(8, 32, 124, 8); faderTop.tex.needsUpdate = true;
   const capSide = new THREE.MeshPhysicalMaterial({ color: '#232428', roughness: 0.8, sheen: 0.5, sheenColor: new THREE.Color('#55565c') });
   const capTop = new THREE.MeshPhysicalMaterial({ map: faderTop.tex, roughness: 0.8, sheen: 0.5, sheenColor: new THREE.Color('#55565c') });
-  const capGeo = new RoundedBoxGeometry(2.4, 1.0, 1.25, 3, 0.3), segGeo = new THREE.BoxGeometry(0.95, 0.08, 0.52);
+  const capGeo = made.fader() || new RoundedBoxGeometry(2.4, 1.0, 1.25, 3, 0.3), segGeo = new THREE.BoxGeometry(0.95, 0.08, 0.52);
   const faders = [...strips.map((s) => ({ s, x: s.x + TRACK_DX, mx: s.x + METER_DX })), { s: null, x: MASTER_X, mx: MASTER_X + 2.3 }];
   for (const f of faders) {
     f.cap = new THREE.Mesh(capGeo, [capSide, capSide, capTop, capSide, capSide, capSide]); f.cap.castShadow = true; f.cap.userData.mx = { type: 'fader', f }; parts.add(f.cap); pick.push(f.cap);
