@@ -242,7 +242,7 @@ export function createMixView(ctx) {
     const shares = BANDS.map(([id]) => st.master?.balance?.[id] ?? 0), top = Math.sqrt(Math.max(...shares, 1e-6));
     cols.forEach((c, i) => {
       const n = st.master ? Math.max(1, Math.round((Math.sqrt(shares[i]) / top) * COL.segs)) : 0, live = playing() ? Math.round(Math.sqrt(c.live) / top * COL.segs) : -1;
-      c.segs.forEach((s, k) => s.material.color.copy(k === live - 1 ? new THREE.Color('#ffffff').multiplyScalar(5 * glow * lightUp) : k < n ? accent.clone().multiplyScalar((2.2 + k * 0.35) * glow * lightUp) : OFF));
+      c.segs.forEach((s, k) => s.material.color.copy(k === live - 1 ? new THREE.Color('#ffffff').multiplyScalar(Math.min(2.2, 1.9 * glow) * lightUp) : k < n ? accent.clone().multiplyScalar((2.2 + k * 0.35) * glow * lightUp) : OFF));
       const w = st.master?.width?.[c.id] ?? 0, spread = st.master ? (w < 0.02 ? 0 : w < 0.1 ? 1 : 2) : -1; // mono lights the middle; wider lights out to the sides
       c.dots.forEach(({ m: d, k }) => d.material.color.copy(Math.abs(k) <= spread ? accent.clone().multiplyScalar((k === 0 ? 6 : 3.5) * glow * lightUp) : OFF));
     });

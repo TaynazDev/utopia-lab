@@ -12,6 +12,8 @@ exports.run = async ({ win, app, engine }) => {
   const js = (code) => win.webContents.executeJavaScript(`(async () => { const { S, tapes, press, refresh, slotted, player, views } = window.device; ${code} })()`, true)
   const until = async (what, code, secs = 10) => { const t = Date.now(); while (Date.now() - t < secs * 1000) { if (await js(`return !!(${code})`)) return true; await wait(100) } check(what, false, 'waited ' + secs + ' s'); return false }
   const shot = async (name) => { const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(out, name + '.png'), (process.env.UTOPIA_BIG ? img : img.resize({ width: 1400 })).toPNG()) }
+  /** How much of the right half of the window is pure white: where the meters are. */
+  const blown = async () => { const img = (await win.webContents.capturePage()).resize({ width: 700 }), { width, height } = img.getSize(), px = img.toBitmap(); let n = 0; for (let y = 0; y < height; y++) for (let x = width >> 1; x < width; x++) { const i = (y * width + x) * 4; if (px[i] > 250 && px[i + 1] > 250 && px[i + 2] > 250) n++ } return n / (width * height / 2) }
   const part = async (name, fn) => { if (only && !only.split(',').includes(name)) return; try { await fn() } catch (e) { check(name, false, e.message) } }
   const menu = (item) => js(`while (S.view !== 'home') press('back'); const m = ['library','overview','learn','rebuilds','notes','stems','mix','sounds','recipe','sample','guide','tutorials','genres','example','skill','options']; S.cursor = m.indexOf('${item}'); press('ok')`)
   win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') errors.push(e.message) })
@@ -44,7 +46,8 @@ exports.run = async ({ win, app, engine }) => {
     for (const [item, flag, view, probe] of [['overview', 'overview', 'ovw', 's.sections?.length !== 0'], ['stems', 'mixer', 'mxr', 'true'], ['mix', 'mixview', 'mvw', 'true'], ['sounds', 'sounds3d', 'snd', 'true'], ['recipe', 'rebuild', 'rcp', 's.steps.length > 3']]) await part(item, async () => {
       await menu(item); await until(item + ' opens', `S.${flag}`); await wait(2600)
       const info = await js(`return views().${view}.info?.() ?? {}`); check(item + ' reads the song', await js(`const s = ${JSON.stringify(info)}; return !s.loading && !!(${probe})`), JSON.stringify(info).slice(0, 220)); await shot(item)
-      if (item !== 'recipe') { await js(`press('play')`); await wait(1600); await shot(item + ' playing'); const on = await js(`return !!S.playing || !!views().mxr.info?.().playing`); check(item + ' plays', on); await js(`press('play')`) }
+      if (item !== 'recipe') { await js(`press('play')`); await wait(1600); await shot(item + ' playing');
+        if (['mix', 'stems'].includes(item)) { let worst = 0; for (let k = 0; k < 6; k++) { worst = Math.max(worst, await blown()); await wait(250) } check(item + ': no light washes the panel out', worst < 0.004, (worst * 100).toFixed(2) + '% pure white') } const on = await js(`return !!S.playing || !!views().mxr.info?.().playing`); check(item + ' plays', on); await js(`press('play')`) }
       if (item === 'stems') await js(`press('ok')`)
       if (item === 'stems') { // solo on, then export just that
         const before = fs.readdirSync(path.join(engine.root, title, 'stems')); await js(`views().mxr.exportMix()`); await wait(3000)

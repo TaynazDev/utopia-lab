@@ -32,6 +32,7 @@ final class Engine: @unchecked Sendable {
     private var env: [String: String] {
         var e = ProcessInfo.processInfo.environment
         e["UTOPIA_SOUNDS"] = "off"  // the app plays its own sounds
+        if UserDefaults.standard.string(forKey: "selftest") != nil { e["UTOPIA_OPEN"] = "off" }  // a test never opens Finder, REAPER or a browser
         e["NO_COLOR"] = "1"; e["PYTHONUNBUFFERED"] = "1"; e["TERM"] = "dumb"
         let bin = utopia?.deletingLastPathComponent().path ?? ""
         e["PATH"] = [bin, "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")

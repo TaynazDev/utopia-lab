@@ -325,7 +325,7 @@ export function createMixer(ctx) {
       const target = clamp01((db + 54) / 54);
       f.level = target > f.level ? f.level + (target - f.level) * k * 2 : f.level + (target - f.level) * k * 0.35; // fast up, slow fall
       const lit = Math.round(f.level * SEGS);
-      f.segs.forEach((seg, i) => seg.material.color.copy(i < lit ? (i >= SEGS - 2 ? new THREE.Color('#ffffff').multiplyScalar(6 * glow) : accent.clone().multiplyScalar((3 + i * 0.5) * glow)) : OFF));
+      f.segs.forEach((seg, i) => seg.material.color.copy(i < lit ? (i >= SEGS - 2 ? new THREE.Color('#ffffff').multiplyScalar(Math.min(2.2, 1.9 * glow)) : accent.clone().multiplyScalar((3 + i * 0.5) * glow)) : OFF));
     }
     drawScreen(); drawReadout();
   }
