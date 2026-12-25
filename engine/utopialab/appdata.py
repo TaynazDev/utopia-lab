@@ -3,6 +3,7 @@
     python -m utopialab.appdata song ~/Music/utopia.lab/ETHANOL
     python -m utopialab.appdata library
     python -m utopialab.appdata home FOLDER     # puts the home screen's music and the little sounds in FOLDER
+    python -m utopialab.appdata models          # downloads every AI model an analysis can use, saying how far it is
 
 The app keeps its own looks; the engine stays the one place that knows how to read results.
 Times are seconds from the start of the audio. Each note is [start, end, pitch, slide-to pitch or null].
@@ -175,6 +176,11 @@ def main(argv: list[str]) -> int:
         data = song(Path(argv[1]).expanduser(), with_hits="--no-hits" not in argv)
     elif argv[:1] == ["home"] and len(argv) >= 2:
         data = home(Path(argv[1]).expanduser())
+    elif argv[:1] == ["models"]:   # not JSON: a line as each one arrives
+        from .fetch import everything
+
+        everything(lambda line: print(line, flush=True))
+        return 0
     else:
         print(__doc__, file=sys.stderr)
         return 2

@@ -11,7 +11,6 @@ RVC's rmvpe.pt, downloaded once to the models folder.
 """
 from __future__ import annotations
 
-import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -288,20 +287,11 @@ def downloaded() -> bool:
     return p.is_file() and p.stat().st_size == SIZE
 
 
-def download() -> Path:
+def download(progress=None) -> Path:
     """Fetch the weights (picking up where an interrupted download stopped)."""
-    p = path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    part = p.with_suffix(".part")
-    have = part.stat().st_size if part.exists() else 0
-    request = urllib.request.Request(URL, headers={"Range": f"bytes={have}-"} if have else {})
-    with urllib.request.urlopen(request, timeout=60) as response, open(part, "ab" if have else "wb") as out:
-        while chunk := response.read(1 << 20):
-            out.write(chunk)
-    if part.stat().st_size != SIZE:
-        raise OSError(f"the download of {FILE} stopped early")
-    part.rename(p)
-    return p
+    from ..fetch import fetch
+
+    return fetch(URL, path(), SIZE, progress)
 
 
 _model: E2E | None = None

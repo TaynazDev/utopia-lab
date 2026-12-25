@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the app's self-test on copies of songs. Each group of screens gets its own app, home and copies, so they run at the same time.
 #   sh test/selftest.sh [folder for the pictures] [a results folder to copy, more...]
+# UTOPIA_ONLY=setup starts with no engine and sets it up for real (sh build/kit.sh mac first; it downloads about 500 MB).
 # UTOPIA_ONLY=notes,play runs just those, in one app. UTOPIA_ANALYZE=track.wav also reads a real track (minutes).
 cd "$(dirname "$0")/.." || exit 1
 OUT=${1:-/tmp/utopia-windows-test}; [ $# -gt 0 ] && shift
@@ -10,7 +11,8 @@ LOGS=$(mktemp -d)
 one() { # name, parts, songs...
   name=$1; parts=$2; shift 2; T=$(mktemp -d); mkdir -p "$T/Music/utopia.lab"
   for s in "$@"; do cp -R "$s" "$T/Music/utopia.lab/"; done
-  UTOPIA_ONLY="$parts" UTOPIA_TEST="$OUT" UTOPIA_HOME="$T" UTOPIA_DATA="$T/data" npx electron . > "$LOGS/$name.log" 2>&1
+  BIN=$UTOPIA_BIN KIT=; [ "$parts" = setup ] && { BIN= KIT="$PWD/kit-mac"; }
+  UTOPIA_BIN="$BIN" UTOPIA_KIT="$KIT" UTOPIA_ONLY="$parts" UTOPIA_TEST="$OUT" UTOPIA_HOME="$T" UTOPIA_DATA="$T/data" npx electron . > "$LOGS/$name.log" 2>&1
   echo $? > "$LOGS/$name.code"; rm -rf "$T"
 }
 if [ -n "$UTOPIA_ONLY" ]; then groups="$UTOPIA_ONLY"

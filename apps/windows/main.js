@@ -11,7 +11,8 @@ const { app, BrowserWindow, Notification, clipboard, dialog, ipcMain, protocol, 
 const fs = require('fs')
 const path = require('path')
 const { Readable } = require('stream')
-const { Engine, AUDIO, writeWhole, isFile, isDir } = require('./engine')
+const { Engine, AUDIO, writeWhole, isFile } = require('./engine')
+const { Setup } = require('./setup')
 
 const ORIGIN = 'utopia://app'
 const DEVICE = path.join(__dirname, 'device')
@@ -28,10 +29,10 @@ const alone = app.requestSingleInstanceLock()
 if (!alone) app.quit()
 protocol.registerSchemesAsPrivileged([{ scheme: 'utopia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
-let win = null, engine = null
+let win = null, engine = null, setup = null
 let roots = new Set()          // folders whose songs the app may read
 const shown = new Set()        // single files it may read: tracks you picked or dropped
-const busy = { job: null, run: null }
+const busy = { job: null, run: null, setup: null }
 
 // ---------------------------------------------------------------- serving files
 const inside = (dir, file) => { const r = path.relative(dir, file); return r === '' || (!r.startsWith('..' + path.sep) && r !== '..' && !path.isAbsolute(r)) }
@@ -87,7 +88,20 @@ async function showResult(cmd, folder, open) {
 }
 
 const api = {
-  info: () => ({ platform: process.platform, ready: !!engine.python, version: app.getVersion(), testing: !!process.env.UTOPIA_TEST }),
+  /** setup: null when the engine is ready, else 'new' or 'update' (it can be set up here), or 'none' (it can't). */
+  info: async () => {
+    const own = () => !engine.python || engine.python === setup.python
+    if (own() && setup.state() === 'refresh') await setup.refresh().catch((e) => console.error('the new engine didn’t go in:', e.message)) // the old one still works
+    const state = own() ? setup.state() : 'ready', needs = ['new', 'update', 'none'].includes(state) ? state : null
+    return { platform: process.platform, ready: !needs, setup: needs, version: app.getVersion(), testing: !!process.env.UTOPIA_TEST }
+  },
+  /** Sets the engine up. { kind: 'setup', pct, step } events as it goes; the answer is { ok, ready, why }. */
+  setup: async () => {
+    if (busy.setup) throw new Error('It’s already being set up.')
+    let why = ''; const done = setup.run((s) => send({ kind: 'setup', ...s })).catch((e) => { why = e.message })
+    busy.setup = { stop: () => setup.stop(), done }; await done; busy.setup = null
+    return { ok: !why, ready: setup.state() === 'ready', why }
+  },
   scan: (saveDir) => engine.scan(setRoots(saveDir)),
   song: (folder) => engine.song(song(folder)),
   library: () => engine.appdata(['library']),
@@ -158,7 +172,10 @@ function open() {
 }
 
 if (alone) app.whenReady().then(() => {
-  engine = new Engine({ home: process.env.UTOPIA_HOME || app.getPath('home'), data: app.getPath('userData') })
+  const data = app.getPath('userData'), local = process.platform === 'win32' && !process.env.UTOPIA_DATA && process.env.LOCALAPPDATA // gigabytes don't belong in the folder Windows copies between computers
+  const own = local ? path.join(local, 'utopia.lab', 'engine') : path.join(data, 'engine')
+  engine = new Engine({ home: process.env.UTOPIA_HOME || app.getPath('home'), data, own })
+  setup = new Setup({ dir: own, kit: process.env.UTOPIA_KIT || (app.isPackaged ? path.join(process.resourcesPath, 'kit') : path.join(__dirname, 'kit')) })
   setRoots()
   protocol.handle('utopia', answer)
   listen(); open()

@@ -5,3 +5,7 @@ node_modules/
 *.egg-info/
 .pytest_cache/
 example_track.wav
+/build/
+apps/windows/kit/
+apps/windows/kit-mac/
+apps/windows/dist/

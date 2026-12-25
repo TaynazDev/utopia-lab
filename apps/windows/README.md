@@ -27,15 +27,34 @@ npm start
 - `preload.js` is the only way the device can reach your files: a short list of things it may ask for.
 - Deleting a tape sends its folder to the Recycle Bin (the Trash on a Mac).
 
-It looks for the engine in this repo's `.venv`, so run `install.sh` first (or set `UTOPIA_BIN`).
+- `models/*.glb` in `device/` are the Blender models (made by `apps/mac/Models/make.sh`), read by `device/models.js`.
+- `setup.js` is the first start on a computer with no engine: it fetches Python, the engine's packages and the AI
+  models into the app's own folder, with a bar on the device's screen. It can be stopped and carries on where it was.
+
+From a checkout the app uses the engine in this repo's `.venv` (see the main README: `python3.13 -m venv .venv`,
+then `.venv/bin/pip install -e .`), or the one `UTOPIA_BIN` points at.
+
+## The kit
+
+Setup works from a small folder that comes with the installer: `uv` (fetches Python and packages), the engine
+itself, and `engine-lock.txt`, the exact packages with checksums.
+
+```sh
+sh build/kit.sh         # kit/, for Windows
+sh build/kit.sh mac     # kit-mac/, to try setup on this Mac
+sh build/lock.sh        # after changing the engine's dependencies: writes engine-lock.txt again
+```
+
+`ncls` is left out of the list on purpose: it has no ready-made Windows package, and Transkun only uses it for training.
 
 ## Test it
 
 ```sh
-npm test              # the engine module and the progress bar, seconds
+npm test              # the engine module, setup and the progress bar, seconds
 npm run selftest      # the real app: every screen and button on copies of a song, under a minute
 ```
 
 The self-test works in throwaway folders, never on your library. Give it a folder for the pictures and any
 results folders to copy: `sh test/selftest.sh /tmp/pictures ~/Music/utopia.lab/ETHANOL`. With
-`UTOPIA_ANALYZE=track.wav` it also reads that track for real.
+`UTOPIA_ANALYZE=track.wav` it also reads that track for real. `UTOPIA_ONLY=setup` starts with no engine and sets
+one up for real (about 500 MB, under two minutes).

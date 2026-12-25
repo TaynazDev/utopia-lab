@@ -748,7 +748,7 @@ function paintKeys() {
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: false,
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view) || (S.view === 'page' && !!S.page?.ok) || (S.view === 'sample' && !!smp.info().buffer) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing || smp.playing(), art: !!S.art && S.view === 'home', ask: (S.view === 'page' && S.page?.title === 'Ask Claude') || (S.view === 'run' && S.run?.title === 'ASK CLAUDE'),
+    ok: ['done', 'command', 'setup', 'options', 'list', 'save'].includes(S.view) || (S.view === 'page' && !!S.page?.ok) || (S.view === 'sample' && !!smp.info().buffer) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing || smp.playing(), art: !!S.art && S.view === 'home', ask: (S.view === 'page' && S.page?.title === 'Ask Claude') || (S.view === 'run' && S.run?.title === 'ASK CLAUDE'),
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -821,7 +821,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, pct = job ? job.run.pct() : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE', page: S.page?.head, run: S.run?.title };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE', page: S.page?.head, run: S.run?.title, setup: 'SETUP' };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -857,8 +857,16 @@ function drawLCD() {
       g.fillStyle = dim; g.fillRect(W - 14, top + th * start / n, 4, th * vis / n);
     }
   };
+  const equalizer = () => { // it's working
+    const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
+    for (let c = 0; c < cols; c++) {
+      const h = clamp(Math.round(5 + 3 * Math.sin(f * 0.55 + c * 0.8) + 1.8 * Math.sin(f * 0.21 + c * 2.3)), 1, 10);
+      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(L + c * cw, 316 - r * 18 - 14, cw - 6, 14); }
+    }
+  };
   const right = [];
   if (job && S.view !== 'analyzing') right.push('reading ' + pc + '%');
+  if (S.setup?.running && S.view !== 'setup') right.push('setting up ' + Math.floor(S.setup.pct * 100) + '%');
   if (S.musicOn) right.push('♪');
   g.font = '50px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', L, 52);
   g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), R, 48); g.textAlign = 'left';
@@ -986,11 +994,7 @@ function drawLCD() {
     g.font = '46px VT323'; g.fillStyle = dim; g.fillText(fitText([P.ok && P.okLabel, max && '▲▼ scroll', !P.ok && 'BACK'].filter(Boolean).join(' · '), MW), L, H - 60);
   } else if (S.view === 'analyzing' && job) {
     const stepIx = job.run.step, step = STEPS[stepIx], left = job.run.left();
-    const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
-    for (let c = 0; c < cols; c++) {
-      const h = clamp(Math.round(5 + 3 * Math.sin(f * 0.55 + c * 0.8) + 1.8 * Math.sin(f * 0.21 + c * 2.3)), 1, 10);
-      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(L + c * cw, 316 - r * 18 - 14, cw - 6, 14); }
-    }
+    equalizer();
     const song = tapes.find((t) => t.song.id === job.id)?.song;
     g.font = '54px VT323'; g.fillStyle = hi; let y = wrap(song ? song.title : '', L, 376, 52);
     g.font = '38px VT323'; g.fillStyle = acc; y = wrap(job.run.note || step.lines[Math.floor(S.beat / 16) % step.lines.length], L, y, 38);
@@ -1009,6 +1013,16 @@ function drawLCD() {
     });
     g.font = '18px Menlo, Consolas, monospace'; g.fillStyle = dim;
     g.fillText(fitText('$ utopia analyze "' + (song ? song.title : '') + '" ' + (song?.flags || ''), MW), L, H - 50); g.fillText(fitText('› ' + (job.run.last || 'starting the engine'), MW), L, H - 24);
+  } else if (S.view === 'setup' && S.setup) { // the first start: the engine and its models come down
+    const u = S.setup, first = u.kind !== 'update';
+    if (u.running) equalizer();
+    g.font = '58px VT323'; g.fillStyle = hi; let y = wrap(u.running ? 'Setting up' : u.why ? 'Not finished yet' : first ? 'One thing first' : 'New parts to fetch', L, u.running ? 376 : 200, 56);
+    g.font = '42px VT323'; g.fillStyle = text;
+    if (u.running) {
+      y = wrap('Getting ' + u.step + '.', L, y, 44); g.fillStyle = '#23222d'; g.beginPath(); g.roundRect(L, y, MW, 12, 6); g.fill(); g.fillStyle = S.accent; g.beginPath(); g.roundRect(L, y, Math.max(12, MW * u.pct), 12, 6); g.fill();
+      g.font = '32px VT323'; g.fillStyle = dim; g.fillText(Math.floor(u.pct * 100) + '%', L, y + 52); g.font = '40px VT323'; g.fillStyle = text; wrap('Look around while it works. Your songs can go on the pile already.', L, y + 116, 42);
+    } else wrap(u.why || (first ? 'utopia.lab needs its engine: the part that listens to songs. It downloads once, about 2.5 GB, and then works without the internet.' : 'This version of the app needs some new parts. They download once.'), L, y + 12, 44);
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2); g.font = '46px VT323'; g.fillStyle = dim; g.fillText(u.running ? 'OK stops · BACK home' : (u.why ? 'OK tries again' : 'OK gets it') + ' · BACK home', L, H - 60);
   } else if (S.view === 'run' && S.run) { // what a command prints, as it prints it
     const u = S.run; g.font = '24px Menlo, Consolas, monospace'; g.fillStyle = acc; let y = wrap(u.cmd, L, 170, 32) + 14;
     g.font = '38px VT323'; const room = Math.floor((H - 130 - y) / 40), out = [];
@@ -1432,6 +1446,7 @@ const fresh = () => ({ p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.2
 function newSong(title, more = {}) { const id = S.nextId++; return { id, key: id + ':0', rev: 0, title, meta: '', status: 'waiting', ...more }; }
 function addTape(song) { const t = makeTape(song, 'stack', fresh()); restack(); return t; }
 function read(t) { // the tape's turn: the engine takes the track apart
+  if (needsEngine()) { saveWaiting(); return; } // it waits on the pile
   const run = createJob(), song = t.song;
   S.job = { id: song.id, run }; song.status = 'analyzing'; S.view = 'analyzing'; S.cmd = null; S.list = null; paintTape(t); sound.big(); saveWaiting(); refresh();
   if (host) host.analyze(song.path, S.saveDir, analyzeArgs()).then((r) => done(t, r.ok, r.folder)).catch((e) => { run.feed(e.message); done(t, false); });
@@ -1511,6 +1526,7 @@ function syncLibrary() { // matches the tapes to the songs on disk: the terminal
 function runCommand(title, cmd, t = null, flags = [], hint = '') { // one of the engine's other commands, its lines on the screen as they come
   if (!host) { S.view = 'panel'; S.panel = { title, text: 'This is the demo: the app runs it.', cmd: '$ utopia ' + cmd, hint: 'BACK home' }; return refresh(); }
   if (S.run?.running) { popup('One at a time', S.run.title + ' is still running.'); return refresh(); }
+  if (needsEngine()) return;
   const u = S.run = { title, cmd: ['$ utopia', cmd, t && '"' + t.song.title + '"', ...flags].filter(Boolean).join(' '), lines: [], running: true, ok: false, hint };
   S.view = 'run'; S.list = S.page = null; refresh();
   return host.run(cmd, t?.song.folder || null, flags).then((code) => { u.ok = code === 0; }, (e) => { u.lines.push(e.message); }).then(async () => {
@@ -1519,7 +1535,28 @@ function runCommand(title, cmd, t = null, flags = [], hint = '') { // one of the
     refresh(); return u.ok;
   });
 }
+// the engine isn't on this computer yet: anything that needs it asks for the setup first
+function needsEngine() {
+  if (!host || S.ready) return false;
+  if (S.setup) { S.view = 'setup'; S.cmd = null; S.list = S.page = null; }
+  else { S.view = 'panel'; S.panel = { title: 'No engine here', text: 'This copy of the app came without its engine. Download utopia.lab again, or follow the README.', cmd: '', hint: 'BACK home' }; }
+  refresh(); return true;
+}
+function setupOk() {
+  const u = S.setup; if (u.running) { host.stop('setup'); return; }
+  Object.assign(u, { running: true, pct: 0, step: 'Python', why: '' }); refresh();
+  return host.setup().catch((e) => ({ ok: false, why: e.message })).then(async (r) => {
+    u.running = false; u.why = r.why === 'stopped' ? 'You stopped it. It carries on where it was.' : r.why; const first = !S.ready; S.ready ||= !!r.ready;
+    if (S.ready && first) { library = null; for (const t of tapes) if (t.song.made) freshen(t); await syncLibrary(); const t = slottedTape(); if (t) loadNotes(t.song).then(refresh); }
+    if (r.ok) { S.setup = null; if (S.view === 'setup') S.view = 'home'; popup('All set', 'It works without the internet now.'); if (!host.testing) { host.notify('utopia.lab is ready', 'Drop a song on it.'); giveExample(); } }
+    sound.cli(r.ok ? 'done' : 'error'); refresh(); return r;
+  });
+}
+function giveExample() { // the free tape: an original, made in code, so there's one to try everything on
+  if (!store.get('gave-example') && !tapes.some((t) => /^example/i.test(t.song.title))) { store.set('gave-example', true); setTimeout(makeExample, 1500); }
+}
 async function makeExample() {
+  if (needsEngine()) return;
   if (S.run?.running) { popup('One at a time', S.run.title + ' is still running.'); return refresh(); }
   const u = S.run = { title: 'EXAMPLE', cmd: '$ utopia example', lines: [], running: true, ok: false }; S.view = 'run'; S.page = S.list = null; refresh();
   const track = await host.makeExample().catch((e) => { u.lines.push(e.message); return null; }); u.running = false; u.ok = !!track;
@@ -1588,6 +1625,7 @@ function press(id) {
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
     else if (s.view === 'save') saveOk();
+    else if (s.view === 'setup') setupOk();
     else if (s.view === 'page') s.page?.ok?.();
     else if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[0] === 'guide' ? 'Click a tape to pick it, PLAY to hear it. Click it again or drag it onto the device to load it. Throw it in the basket to delete it.' : m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
     else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
@@ -1856,8 +1894,9 @@ drawPlate();
 dev.updateMatrixWorld(true);
 const place = (t, where) => { const pose = where === 'slot' ? slotPose() : where === 'desk' ? deskPose(-9, 23, 0.35) : stackPose(0, t.song.id); t.place = where; t.anim = null; t.mesh.position.copy(pose.p); t.mesh.quaternion.copy(pose.q); };
 if (host) {
-  host.on((e) => { if (e.kind === 'job') S.job?.run.feed(e.line); else S.run?.lines.push(e.line); });
-  const info = await host.info(); host.isWindows = info.platform === 'win32'; S.ready = info.ready;
+  host.on((e) => { if (e.kind === 'job') S.job?.run.feed(e.line); else if (e.kind === 'setup') { if (S.setup) Object.assign(S.setup, { pct: e.pct, step: e.step }); } else S.run?.lines.push(e.line); });
+  const info = await host.info(); host.isWindows = info.platform === 'win32'; S.ready = info.ready; host.testing = info.testing;
+  if (['new', 'update'].includes(info.setup)) { S.setup = { kind: info.setup, running: false, pct: 0, step: '', why: '' }; S.view = 'setup'; }
   await syncLibrary();
   for (const path of store.get('waiting') || []) { // tracks still waiting their turn from last time
     const track = await host.track(path).catch(() => null); if (!track) continue;
@@ -1866,7 +1905,7 @@ if (host) {
   for (const t of tapes) place(t, 'stack');
   const was = tapes.find((t) => t.song.status === 'ready' && t.song.folder === store.get('slot')); if (was) place(was, 'slot');
   addEventListener('focus', () => { if (!S.job) syncLibrary().then(refresh); });
-  if (S.ready && !info.testing && !store.get('gave-example') && !tapes.some((t) => /^example/i.test(t.song.title))) { store.set('gave-example', true); setTimeout(makeExample, 1500); } // the free tape: an original, made in code, so there's one to try everything on
+  if (S.ready && !info.testing) giveExample();
 } else for (const [more, where] of [
   [{ title: 'ETHANOL', meta: '120 BPM · C♯ minor', lufs: '-8.4', status: 'ready', src: 'audio/ETHANOL.mp3', notes: 'audio/ETHANOL.notes.json' }, 'slot'],
   [{ title: 'example track', meta: '140 BPM · F minor', lufs: '-10.1', status: 'ready', src: 'audio/example_track.wav', notes: 'notes/example_track.json' }, 'stack'],

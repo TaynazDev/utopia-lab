@@ -18,7 +18,6 @@ from __future__ import annotations
 import inspect
 import os
 import sys
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -88,7 +87,7 @@ def folder() -> Path:
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "utopia.lab" / "models"
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home())) / "utopia.lab" / "models"
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "utopia.lab" / "models"
     return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "utopia.lab" / "models"
 
 
@@ -103,27 +102,10 @@ def downloaded(name: str) -> bool:
 
 def download(name: str, progress: Callable[[int, int], None] | None = None) -> Path:
     """Fetch the weights once. An interrupted download carries on where it stopped."""
+    from ..fetch import fetch
+
     m = MODELS[name]
-    target = path(name)
-    if downloaded(name):
-        return target
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_name(target.name + ".part")
-    have = part.stat().st_size if part.exists() else 0
-    request = urllib.request.Request(f"{BASE_URL}/{m.file}", headers={"Range": f"bytes={have}-"} if have else {})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        if have and response.status != 206:  # the server ignored the resume: start again
-            have = 0
-        with open(part, "ab" if have else "wb") as out:
-            while chunk := response.read(1 << 20):
-                out.write(chunk)
-                have += len(chunk)
-                if progress:
-                    progress(have, m.size)
-    if part.stat().st_size != m.size:
-        raise OSError(f"{m.file} downloaded {part.stat().st_size} of {m.size} bytes; run it again to finish")
-    part.rename(target)
-    return target
+    return fetch(f"{BASE_URL}/{m.file}", path(name), m.size, progress)
 
 
 def _namespace(d):

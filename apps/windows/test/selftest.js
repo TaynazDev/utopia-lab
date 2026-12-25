@@ -19,6 +19,16 @@ exports.run = async ({ win, app, engine }) => {
   try {
     const t0 = Date.now(); for (;;) { if (await win.webContents.executeJavaScript('!!window.device')) break; if (Date.now() - t0 > 20000) throw new Error('the device never started: ' + errors.join(' | ')); await wait(100) }
     await js(`window.device.quiet(); player.volume = 0.05`)
+    if (process.env.UTOPIA_KIT) { // no engine at all yet: the whole first start, for real (it downloads the packages)
+      check('it asks to set up', await js(`return S.view === 'setup' && !S.ready`)); await shot('setup ask')
+      await js(`press('back'); press('reaper')`); await js(`press('ok')`); await wait(200); const tape = await js(`await window.device.sync(); return tapes.length`); check('your tapes are there already', tape > 0)
+      await js(`while (S.view !== 'home') press('back')`); await menu('skill'); await wait(200); await js(`press('ok')`); await wait(200); check('anything that needs the engine asks for the setup', await js(`return S.view === 'setup'`))
+      await js(`window.device.S.setup && press('ok')`); await until('it starts', `S.setup?.running && S.setup.pct > 0.03`, 60); await wait(1500); await shot('setup running')
+      await js(`press('ok')`); await until('OK stops it', `S.setup && !S.setup.running`, 10); await wait(300); await shot('setup stopped'); check('and it says so', /You stopped it/.test(await js('return S.setup.why')))
+      await js(`press('ok')`); const t = Date.now(); let last = 0, back = false; while (await js('return !!S.setup?.running') && Date.now() - t < 1200000) { const p = await js('return S.setup?.pct ?? 1'); if (p < last) back = true; last = p; await wait(250) }
+      check('it finishes', await js('return !S.setup && S.ready'), Math.round((Date.now() - t) / 1000) + ' s ' + (await js('return S.setup?.why || ""'))); check('its bar never goes backwards', !back)
+      check('the app uses its own engine', engine.python === path.join(engine.own, 'venv', 'bin', 'python'), engine.python)
+    }
     const songs = await js('return tapes.map((t) => t.song.title)'); check('your songs are tapes', songs.length > 0, songs.join(', '))
     const title = process.env.UTOPIA_SONG || songs[0]
     await js(`window.device.loadTape(tapes.find((t) => t.song.title === ${JSON.stringify(title)})); refresh()`); await until('a tape goes in the slot', `slotted()?.song.notesData`, 60); await wait(900); await shot('home')
