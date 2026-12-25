@@ -9,9 +9,13 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/",
-    "selftest": "sh test/selftest.sh"
+    "selftest": "sh test/selftest.sh",
+    "installer": "sh build/kit.sh && electron-builder --win --config electron-builder.js"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
-  }
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Taynazdev",
+  "homepage": "https://taynazdev.github.io/utopia-lab-site/"
 }

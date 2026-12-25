@@ -403,8 +403,8 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 - [x] **W3 Tapes:** the real songs folder: drag a song in, slot a tape, the example tape, delete to the Recycle Bin.
 - [x] **W4 Screens:** every screen the Mac app has (library, overview, learn, rebuilds, notes, stems, mix, sounds, recipe, sample, guide, tutorials, genres, example, skill, options), checked against the Mac app one by one.
 - [x] **W5 Models:** the same Blender scripts also write `.glb` files, and the device uses them.
-- [ ] **W6 First-run setup:** downloads Python and the engine on Windows, with progress; works offline afterwards.
-- [ ] **W7 Installer:** a Windows installer built from the Mac (electron-builder).
+- [x] **W6 First-run setup:** the device's screen asks, then downloads Python, the engine's packages (locked, with checksums) and the AI models into the app's own folder; stops and carries on; works offline afterwards. Proven end to end on the Mac, and the Windows packages all resolve and unpack. PyTorch is the processor-only one for now: NVIDIA support is for W8.
+- [x] **W7 Installer:** `npm run installer` makes it on the Mac (126 MB, not signed). It refuses to build if any music would get in.
 - [ ] **W8 On the PC:** install and test on the user's Windows PC; fix what breaks. Waits until the user has the PC again (not before the holidays end); W1-W7 run on the Mac.
 
 ### 7.2 REAPER window 📋

@@ -8,11 +8,12 @@ OUT=${1:-/tmp/utopia-windows-test}; [ $# -gt 0 ] && shift
 [ $# -gt 0 ] || set -- "$HOME/Music/utopia.lab/example_track"
 export UTOPIA_BIN="${UTOPIA_BIN:-$(cd ../.. && pwd)/.venv/bin/utopia}"
 LOGS=$(mktemp -d)
+# UTOPIA_APP=path/to/the/packaged/app tests that instead (UTOPIA_PACK_TEST=1 npx electron-builder --mac --config electron-builder.js makes one)
 one() { # name, parts, songs...
   name=$1; parts=$2; shift 2; T=$(mktemp -d); mkdir -p "$T/Music/utopia.lab"
   for s in "$@"; do cp -R "$s" "$T/Music/utopia.lab/"; done
   BIN=$UTOPIA_BIN KIT=; [ "$parts" = setup ] && { BIN= KIT="$PWD/kit-mac"; }
-  UTOPIA_BIN="$BIN" UTOPIA_KIT="$KIT" UTOPIA_ONLY="$parts" UTOPIA_TEST="$OUT" UTOPIA_HOME="$T" UTOPIA_DATA="$T/data" npx electron . > "$LOGS/$name.log" 2>&1
+  UTOPIA_BIN="$BIN" UTOPIA_KIT="$KIT" UTOPIA_ONLY="$parts" UTOPIA_TEST="$OUT" UTOPIA_HOME="$T" UTOPIA_DATA="$T/data" ${UTOPIA_APP:-npx electron .} > "$LOGS/$name.log" 2>&1
   echo $? > "$LOGS/$name.code"; rm -rf "$T"
 }
 if [ -n "$UTOPIA_ONLY" ]; then groups="$UTOPIA_ONLY"

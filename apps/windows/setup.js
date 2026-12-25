@@ -79,7 +79,7 @@ class Setup {
     let best = 0
     const at = (i, part) => { best = Math.max(best, STEPS.slice(0, i).reduce((s, x) => s + x[1], 0) + STEPS[i][1] * Math.min(1, Math.max(0, part))); say({ pct: best, step: STEPS[i][0] }) }
     const net = 'The download stopped. Check the internet, then try again: it carries on where it was.'
-    const attempt = async (why, fn) => { try { await fn() } catch (e) { this.log('! ' + e.message); throw new Error(this.stopped ? 'stopped' : why) } }
+    const attempt = async (why, fn) => { try { await fn() } catch (e) { this.log('! ' + e.message); throw new Error(this.stopped ? 'stopped' : typeof why === 'function' ? why() : why) } }
 
     if (!this.done()) { const free = await this.free(); if (free < ROOM) throw new Error(`It needs ${ROOM / GB} GB of free space, and this disk has ${(free / GB).toFixed(1)}. Make some room, then try again.`) }
     at(0, 0)
@@ -93,8 +93,12 @@ class Setup {
       try { await this.exec(kit.uv, ['pip', 'install', '--python', this.python, '--no-deps', '--only-binary', ':all:', '--require-hashes', '-r', kit.lock]) } finally { clearInterval(timer) }
     })
     at(2, 0)
-    await attempt('The engine didn’t go in. Try again. If it keeps happening, setup.log says why.', async () => {
-      await this.installEngine(kit); await this.exec(this.python, ['-c', 'import torch, onnxruntime, soundfile, librosa, utopialab.cli'])
+    let why = 'The engine didn’t go in. Try again. If it keeps happening, setup.log says why.'
+    await attempt(() => why, async () => {
+      await this.installEngine(kit)
+      await this.exec(this.python, ['-c', 'import torch, onnxruntime, soundfile, librosa, utopialab.cli'], (s) => { // PyTorch uses a part of Windows that most PCs have from a game or a DAW, but not all
+        if (/Visual C\+\+ Redistributable|msvcp140|vcruntime140/i.test(s)) why = 'Windows is missing a free part from Microsoft. Get it at aka.ms/vc14/vc_redist.x64.exe, open it, then try again here.'
+      })
     })
     this.mark(kit); fs.rmSync(path.join(this.dir, 'cache'), { recursive: true, force: true })
     at(3, 0) // from here the engine works: a model that's missing is fetched when a song first needs it

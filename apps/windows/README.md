@@ -47,6 +47,17 @@ sh build/lock.sh        # after changing the engine's dependencies: writes engin
 
 `ncls` is left out of the list on purpose: it has no ready-made Windows package, and Transkun only uses it for training.
 
+## The installer
+
+```sh
+npm run installer       # dist/utopia.lab Setup 0.1.0.exe, about 126 MB; works on a Mac too
+```
+
+It installs for you only (no admin password). The build stops if any music would end up inside. It isn't signed, so
+Windows shows a blue "Windows protected your PC" box the first time: More info, then Run anyway. Uninstalling removes
+the engine, asks about the AI models, and leaves your songs alone. The icon is `build/icon.svg`; `npx electron build/icon.js`
+draws the files from it.
+
 ## Test it
 
 ```sh

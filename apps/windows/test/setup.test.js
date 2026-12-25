@@ -13,6 +13,7 @@ if [ "$1" = venv ]; then for d; do :; done; mkdir -p "$d/bin"; cat > "$d/bin/pyt
 #!/bin/sh
 echo "python $*" >> "$CALLS"
 case "$*" in *models*) [ "$BREAK" = models ] && exit 1; echo "htdemucs 100%"; echo "drumsep 50%"; echo "drumsep 100%"; echo "rmvpe 100%";; esac
+[ "$BREAK" = vc ] && case "$*" in *torch*) echo 'Microsoft Visual C++ Redistributable is not installed'; exit 1;; esac
 exit 0
 PY
 chmod +x "$d/bin/python"; fi
@@ -45,6 +46,10 @@ test('a download that fails says so plainly, and the next try carries on', { ski
 test('if only the models fail, the engine still works: they come when a song needs them', { skip }, async () => {
   const { s, engine } = make({ BREAK: 'models' }); await assert.rejects(s.run(), /Check the internet/)
   assert.equal(s.state(), 'ready'); assert.equal(engine.python, s.python)
+})
+
+test('a Windows without Microsoft’s runtime is told where to get it', { skip }, async () => {
+  const { s } = make({ BREAK: 'vc' }); await assert.rejects(s.run(), /aka\.ms/); assert.equal(s.state(), 'new')
 })
 
 test('stopping it stops what it started', { skip }, async () => {
