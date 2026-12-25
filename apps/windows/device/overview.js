@@ -151,7 +151,7 @@ export function createOverview(ctx) {
   // ---- the song: its note file has everything
   const tape = () => ctx.tape();
   async function watchTape() {
-    const t = tape(), id = t ? t.song.id : null;
+    const t = tape(), id = t ? t.song.key : null;
     if (id === st.tapeId) return;
     st.tapeId = id; st.d = st.o = null; st.bars = 0; st.pos = 0; st.sel = 0; clearSong(); drawPlate();
     if (!t) { st.loading = 'Slot a tape'; return; }

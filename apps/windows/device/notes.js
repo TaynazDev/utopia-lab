@@ -12,10 +12,11 @@ export const noteName = (p, flats = false) => (flats ? FLATS : NAMES)[p % 12] + 
 
 export function loadNotes(song) { // cached on the song: undefined = not asked yet, null = none
   if (song.notesData !== undefined || song.notesLoading) return song.notesLoading || Promise.resolve(song.notesData);
-  if (!song.notes) { song.notesData = null; return Promise.resolve(null); }
-  song.notesLoading = fetch(song.notes).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    .then((d) => { song.notesData = d; song.notesLoading = null; return d; });
-  return song.notesLoading;
+  if (!song.notes && !song.load) { song.notesData = null; return Promise.resolve(null); }
+  const key = song.key; // if the song is read again meanwhile, this answer is out of date
+  const p = (song.load ? song.load() : fetch(song.notes).then((r) => (r.ok ? r.json() : null))).catch((e) => { console.error(e.message); return null; })
+    .then((d) => { if (song.key !== key) return loadNotes(song); song.notesData = d; song.notesLoading = null; return d; });
+  return (song.notesLoading = p);
 }
 
 export const barLen = (d) => (60 / d.bpm) * (d.beatsPerBar || 4);

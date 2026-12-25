@@ -421,6 +421,7 @@ export function createKeyboard(ctx) {
     if (PARTS.some((p) => p[0] === id)) setPart(id);
     else if (id === 'play') togglePlay();
     else if (id === 'solo') { S.solo = !S.solo; if (playing()) ctx.play(ctx.tape(), { src: src(), at: ctx.player.currentTime }); }
+    else if (id === 'midi' && ctx.midi) popUp('MIDI', ctx.midi(ctx.tape(), S.part) ? 'IN ITS FOLDER' : 'NONE');
     else if (id === 'midi') {
       const name = ctx.tape().song.title + ' ' + S.part, a = document.createElement('a');
       a.href = URL.createObjectURL(midiFile(data(), S.part, name)); a.download = name + '.mid'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);

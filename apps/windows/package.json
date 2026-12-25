@@ -7,7 +7,9 @@
   "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "test": "node --test test/",
+    "selftest": "sh test/selftest.sh"
   },
   "devDependencies": {
     "electron": "^45.8.2"

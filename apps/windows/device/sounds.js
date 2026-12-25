@@ -126,7 +126,7 @@ export function createSounds(ctx) {
   // ---- the song
   const tape = () => ctx.tape();
   async function watchTape() {
-    const t = tape(), id = t ? t.song.id : null;
+    const t = tape(), id = t ? t.song.key : null;
     if (id === st.tapeId) return;
     st.tapeId = id; st.data = null; st.loading = t ? 'reading…' : 'Slot a tape';
     for (const mod of mods) { mod.tip = 0; for (const k of mod.knobs) { k.v = 0; k.text = '—'; } }
