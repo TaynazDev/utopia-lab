@@ -2,6 +2,7 @@
 # Runs the app's self-test on copies of songs. Each group of screens gets its own app, home and copies, so they run at the same time.
 #   sh test/selftest.sh [folder for the pictures] [a results folder to copy, more...]
 # UTOPIA_ONLY=setup starts with no engine and sets it up for real (sh build/kit.sh mac first; it downloads about 500 MB).
+# UTOPIA_ONLY=monkey presses random buttons for 45 seconds (UTOPIA_SEED=n picks which). At most two at once: more chokes the graphics chip.
 # UTOPIA_ONLY=notes,play runs just those, in one app. UTOPIA_ANALYZE=track.wav also reads a real track (minutes).
 cd "$(dirname "$0")/.." || exit 1
 OUT=${1:-/tmp/utopia-windows-test}; [ $# -gt 0 ] && shift
@@ -17,7 +18,7 @@ one() { # name, parts, songs...
   echo $? > "$LOGS/$name.code"; rm -rf "$T"
 }
 if [ -n "$UTOPIA_ONLY" ]; then groups="$UTOPIA_ONLY"
-else groups="play,overview,stems,mix sounds,recipe,notes,sample library,learn,rebuilds,guide,tutorials,genres,example,skill,options,ask,reaper,fl tapes,many"; [ -n "$UTOPIA_ANALYZE" ] && groups="$groups analyze"; fi
+else groups="play,overview,stems,mix sounds,recipe,notes,sample library,learn,rebuilds,guide,tutorials,genres,example,skill,options,ask,reaper,fl tapes,many,gpu"; [ -n "$UTOPIA_ANALYZE" ] && groups="$groups analyze"; fi
 n=0; for g in $groups; do n=$((n+1)); one "$n" "$g" "$@" & done; wait
 bad=0; for f in "$LOGS"/*.log; do grep -v "sandbox_extension\|^$" "$f"; [ "$(cat "${f%.log}.code")" = 0 ] || bad=1; done
 rm -rf "$LOGS"; [ $bad = 0 ] && echo "EVERY GROUP PASSED" || echo "SOMETHING FAILED"; exit $bad

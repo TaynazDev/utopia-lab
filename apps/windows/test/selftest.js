@@ -106,6 +106,35 @@ exports.run = async ({ win, app, engine }) => {
       check('none of them is in the basket', await js(`return tapes.filter((t) => t.place === 'stack').every((t) => t.mesh.position.z < 8)`)); check('they stand evenly', await js(`const z = tapes.filter((t) => t.place === 'stack').sort((a, b) => a.song.id - b.song.id).slice(0, 12).map((t) => t.mesh.position.z); return z.slice(1).every((v, i) => Math.abs(v - z[i] - 14 / 11) < 0.02)`)); await menu('library'); await wait(300); await shot('many library')
       const fps = await js(`return new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t > 2000 ? r(n / 2) : requestAnimationFrame(f) }; f() })`); check('and it stays smooth', fps > 25, Math.round(fps) + ' frames a second')
     })
+    await part('play', async () => { // RECIPE from inside every other screen: it once froze the screen after REAPER
+      for (const from of ['reaper', 'fl', 'analyze', 'ask']) { await js(`while (S.view !== 'home') press('back'); press('${from}'); press('recipe')`); await until('RECIPE opens from ' + from, 'S.rebuild'); await wait(900); await js(`press('back')`); await until('and closes', '!S.rebuild'); await wait(500); check('RECIPE after ' + from.toUpperCase() + ' goes back home', await js(`return S.view === 'home'`), await js('return S.view')) }
+    })
+    await part('example', async () => { await menu('example'); await until('EXAMPLE opens', 'S.page'); await js(`press('ok')`); await wait(300); check('OK on EXAMPLE does something sensible', await js(`return S.view === 'home' || S.view === 'page' || S.view === 'run'`)); await js(`while (S.view !== 'home') press('back')`) })
+    await part('play', async () => { // a start that's still loading must not go off after a stop
+      await js(`player.removeAttribute('src'); player.load(); press('play'); press('play')`); await wait(1500); check('PLAY twice, fast, stays stopped', await js('return !S.playing && player.paused'))
+    })
+    await part('gpu', async () => { // Windows restarts the graphics driver now and then: the picture must come back
+      const bright = async () => { const img = (await win.webContents.capturePage()).resize({ width: 350 }).toBitmap(); let n = 0; for (let i = 0; i < img.length; i += 4) n += img[i] + img[i + 1] + img[i + 2]; return n / img.length }
+      await wait(1500); const before = await bright(); await shot('gpu before'); const had = errors.length
+      await js(`const g = document.querySelector('canvas').getContext('webgl2'), x = g.getExtension('WEBGL_lose_context'); x.loseContext(); await new Promise((r) => setTimeout(r, 800)); x.restoreContext()`); await wait(3000)
+      const after = await bright(); await shot('gpu after'); check('the picture comes back after the graphics restart', Math.abs(after - before) < before * 0.06, before.toFixed(2) + ' then ' + after.toFixed(2))
+      const lost = errors.splice(had).filter((e) => !/context.*lost|context.*restored/i.test(e)); check('and nothing breaks', !lost.length, lost.slice(0, 3).join(' | ').slice(0, 300))
+      await menu('stems'); await until('views still open', 'S.mixer'); await wait(2500); await shot('gpu stems'); await js(`press('back')`); await until('and close', '!S.mixer')
+    })
+    await part('monkey', async () => { // random buttons, fast and slow: nothing may break, and BACK always gets home. UTOPIA_SEED repeats a run
+      let seed = +(process.env.UTOPIA_SEED || Date.now() % 100000); console.log('monkey seed ' + seed); const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+      const keys = ['up', 'down', 'up', 'down', 'down', 'ok', 'ok', 'ok', 'back', 'play', 'recipe', 'reaper', 'fl', 'analyze', 'ask', 'art', 'music', 'eject', 'tidy'], trail = [], t = Date.now(); let n = 0
+      while (Date.now() - t < 45000 && !errors.length) {
+        const k = keys[Math.floor(rnd() * keys.length)]; trail.push(k); n++
+        await js(`if (S.view === 'command' && S.cmd === 'analyze' && '${k}' === 'ok') press('back'); else if (S.view === 'options' && '${k}' === 'ok') press('down'); else press('${k}')`.replace(/^/, 'try { ') + ` } catch (e) { console.error(e.stack.slice(0, 600)) }`) // not the file picker, and not your options
+        await wait(rnd() < 0.15 ? 900 : 40); if (rnd() < 0.04) await js(`const t = tapes.filter((x) => x.place === 'stack')[0]; if (t && !S.keys && !S.mixer && !S.overview && !S.mixview && !S.sounds3d && !S.rebuild) window.device.loadTape(t)`)
+      }
+      check(n + ' random buttons, no errors', !errors.length, errors.length ? errors[0].slice(0, 600) + ' after ' + trail.slice(-12).join(' ') : '')
+      await js(`for (let i = 0; i < 8; i++) { press('back'); await new Promise((r) => setTimeout(r, 700)) }`); await until('BACK gets home from anywhere', `S.view === 'home' && !S.keys && !S.mixer && !S.overview && !S.mixview && !S.sounds3d && !S.rebuild && !S.sampler`, 10)
+      if (!(await js(`return S.view === 'home'`))) console.log(trail.slice(-15).join(' '), await js(`return S.view`)); await wait(1200); await shot('monkey after')
+      if (!(await js('return !!slotted()'))) await js(`window.device.loadTape(tapes.find((t) => t.song.status === 'ready' && t.place !== 'bin'))`); if (!(await until('a tape is in', 'slotted()?.song.notesData', 20))) console.log(trail.slice(-25).join(' '), JSON.stringify(await js(`return { view: S.view, tapes: tapes.map((t) => [t.song.title, t.song.status, t.place, typeof t.song.notesData]) }`)))
+      await js(`for (let i = 0; i < 3 && S.playing; i++) press('play'); press('play')`); if (!(await until('and it still plays', 'S.playing && player.currentTime > 0.3', 15))) { console.log(trail.slice(-25).join(' '), JSON.stringify(await js(`return { view: S.view, panel: S.panel, playing: S.playing?.song.title, src: player.src, at: player.currentTime, ready: player.readyState, err: player.error?.message, paused: player.paused, rate: player.playbackRate, tapes: tapes.map((t) => [t.song.title, t.song.status, t.place]), learn: !!S.learnPlay }`))); await shot('monkey stuck') }
+    })
     if (process.env.UTOPIA_ANALYZE) await part('analyze', async () => { // the real thing, from a dropped track to a tape
       const src = path.resolve(process.env.UTOPIA_ANALYZE), name = path.basename(src, path.extname(src))
       await js(`while (S.view !== 'home') press('back'); const tr = await window.utopia.track(${JSON.stringify(src)}); await window.device.newTape(tr)`); await until('reading starts', `S.job && S.view === 'analyzing'`)

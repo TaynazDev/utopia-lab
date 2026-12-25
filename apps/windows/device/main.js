@@ -218,8 +218,8 @@ function openSkill() { withBook('notes/guide.json', (g) => {
 function openExample() {
   const t = tapes.find((o) => /^example.track$/i.test(o.song.title));
   if (t && t.place !== 'bin') quietSelect(t);
-  openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\n' + (t ? 'Drag it onto the device to load it.' : 'It’s made in code, then read like any song.') + '\n\n`$ utopia example`', null,
-    host && !t && makeExample, 'OK makes it');
+  openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : t.place === 'slot' ? '' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\n' + (t ? (t.place === 'slot' ? 'It’s in the slot now.' : 'Drag it onto the device to load it.') : 'It’s made in code, then read like any song.') + '\n\n`$ utopia example`', null,
+    !t ? (host ? makeExample : null) : t.song.status === 'ready' && !['slot', 'bin'].includes(t.place) ? () => { S.page = null; S.view = 'home'; loadTape(t); } : null, t ? 'OK slots it in' : 'OK makes it');
 }
 // LEARN: a lesson per part. Hear it in the song, on its own, then as just the notes the breakdown wrote,
 // and compare by ear: where they differ is where to listen harder. Then read how to make it.
@@ -242,7 +242,7 @@ function openLearn(cursor = 0) {
   const t = slottedTape();
   if (!t || t.song.status !== 'ready') { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'Slot a tape first: its lessons come from that song.', cmd: '', hint: 'BACK home' }; return; }
   const d = t.song.notesData;
-  if (d === undefined) { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'reading the notes…', cmd: '', hint: '' }; loadNotes(t.song).then(() => { if (S.view === 'panel') { openLearn(cursor); refresh(); } }); return; }
+  if (d === undefined) { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'reading the notes…', cmd: '', hint: '' }; const p = S.panel; loadNotes(t.song).then(() => { if (S.view === 'panel' && S.panel === p) { openLearn(cursor); refresh(); } }); return; }
   const parts = d ? LESSONS.filter(([k]) => d.parts[k]?.notes.length) : [];
   S.view = 'list'; S.list = {
     title: 'LEARN', from: 'home', cursor, hint: 'OK opens the lesson', empty: 'This tape has no notes to learn from yet.',
@@ -495,8 +495,10 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#141317');
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const lightRoom = () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; };
+lightRoom();
+// the graphics driver can restart (sleep, a driver update): three.js sends its own things again, but not what was painted on the card
+renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(() => { lightRoom(); makeComposer(); fit(); refresh(); }));
 scene.environmentIntensity = 0.5;
 
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
@@ -916,7 +918,7 @@ function drawLCD() {
     g.fillText(row.k === 'tone' ? 'turn +  ' + L0.dark[0] + ' ◂ ▸ ' + L0.light[0] : row.help, L, H - 66);
     g.font = '22px Menlo, Consolas, monospace'; g.fillStyle = acc;
     g.fillText(row.k === 'light' || row.k === 'tone' ? '$ utopia accent ' + (CLI_ACCENTS[S.accent] || S.accent) : '', L, H - 24);
-  } else if (S.view === 'command') {
+  } else if (S.view === 'command' && OPTIONS[S.cmd]) {
     drawRows(OPTIONS[S.cmd].map((o) => { const v = cmdValue(o); return { label: o.label, right: v, off: v === 'OFF' }; }), S.optCursor, 182, 58, 50, 8);
     g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
     g.font = '21px Menlo, Consolas, monospace'; g.fillStyle = acc; wrap(cmdLine(), L, H - 132, 28);
@@ -1263,7 +1265,8 @@ const player = new Audio(); let analyser = null; const levels = new Uint8Array(3
 player.crossOrigin = 'anonymous';
 player.onended = () => { stopPlay(); refresh(); };
 player.onerror = () => { if (!S.playing) return; const t = S.playing; stopPlay(); popup('No sound', t.song.title + (host ? ' was read without its stems, and its track has moved.' : ' has no audio here.')); refresh(); };
-function stopPlay() { player.pause(); stopNotes(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
+let plays = 0; // counts starts and stops, so a start that was waiting for its file to load doesn't fire after a stop
+function stopPlay() { plays++; player.pause(); stopNotes(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
 
 // ---------------------------------------------------------------- NOTES: small on the LCD, then the device turns into a keyboard
 const slottedTape = () => tapes.find((o) => o.place === 'slot');
@@ -1430,7 +1433,7 @@ function startPlay(t, { src = null, at = 0, view = 'preview' } = {}) {
   if (!analyser) { const node = a.createMediaElementSource(player); analyser = a.createAnalyser(); analyser.fftSize = 64; analyser.smoothingTimeConstant = 0.7; node.connect(analyser); analyser.connect(a.destination); }
   if (!player.src.endsWith(src)) player.src = src;
   const rate = view ? 1 : S.speed; // the NOTES speed only counts in NOTES
-  const go = () => { player.currentTime = at; player.playbackRate = player.defaultPlaybackRate = rate; player.play().catch(() => {}); };
+  const turn = ++plays, go = () => { if (turn !== plays) return; player.currentTime = at; player.playbackRate = player.defaultPlaybackRate = rate; player.play().catch(() => {}); };
   if (player.readyState >= 1) go(); else player.addEventListener('loadedmetadata', go, { once: true });
   S.playing = t; if (view) S.view = view; refresh(); return true;
 }
@@ -1579,7 +1582,7 @@ function press(id) {
   if (s.sampler && s.view === 'sample' && ['up', 'down', 'ok', 'play', 'back'].includes(id)) { smp.key(id); refresh(); return; }
   if (s.sampler && ['analyze', 'recipe', 'reaper', 'fl', 'plus', 'art', 'ask'].includes(id)) smp.close(); // another job puts the sampler away
   if (s.view === 'notes' && ['up', 'down', 'ok', 'play'].includes(id)) return notesKey(id);
-  if (id === 'recipe') { s.cmd = null; s.list = null; s.page = null; openRecipe(); refresh(); return; }
+  if (id === 'recipe') { s.cmd = null; s.list = null; s.page = null; s.saveFor = null; if (['command', 'list', 'page', 'save', 'options'].includes(s.view)) s.view = 'home'; openRecipe(); refresh(); return; }
   if (['analyze', 'reaper', 'fl'].includes(id)) {
     if (id === 'analyze' && s.job && s.view !== 'analyzing') { s.view = 'analyzing'; s.cmd = null; }
     else if (s.cmd === id && s.view === 'command') { s.view = 'home'; s.cmd = null; }
