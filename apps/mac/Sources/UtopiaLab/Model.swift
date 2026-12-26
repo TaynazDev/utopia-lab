@@ -296,7 +296,10 @@ final class AppModel {
         job = Job(track: track)
         let args = analyzeArgs(track)
         if options.notify { askToNotify() }
+        // reading takes minutes: the Mac stays awake for it (the screen may still turn off), and the app isn't paused behind it
+        let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Reading \(track.lastPathComponent)")
         Task {
+            defer { ProcessInfo.processInfo.endActivity(awake) }
             do {
                 let code = try await Engine.shared.run(args, started: { p in Task { @MainActor in self.job?.process = p } }) { line in
                     Task { @MainActor in

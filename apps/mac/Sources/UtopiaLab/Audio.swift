@@ -31,18 +31,15 @@ final class Audio {
     private var seq: AVAudioSequencer?
     private let sfx = AVAudioPlayerNode()
     private let music = AVAudioPlayerNode(), screech = AVAudioPlayerNode(), musicBus = AVAudioMixerNode()
+    private let small = AVAudioMixerNode()  // clicks, chimes and keys come and go here, so they never take the stems' place in the main mixer
     private var generation = 0
 
     init() {
-        for n in [sub, pitch, sampler, drumSampler, sfx, music, screech, musicBus] as [AVAudioNode] { engine.attach(n) }
-        engine.connect(sub, to: pitch, format: nil)
-        engine.connect(pitch, to: engine.mainMixerNode, format: nil)
-        engine.connect(sampler, to: engine.mainMixerNode, format: nil)
-        engine.connect(drumSampler, to: engine.mainMixerNode, format: nil)
-        engine.connect(sfx, to: engine.mainMixerNode, format: nil)
+        for n in [sub, pitch, sampler, drumSampler, sfx, music, screech, musicBus, small] as [AVAudioNode] { engine.attach(n) }
+        wire()
+        engine.connect(sfx, to: small, format: nil)
         engine.connect(music, to: musicBus, format: nil)
         engine.connect(screech, to: musicBus, format: nil)
-        engine.connect(musicBus, to: engine.mainMixerNode, format: nil)
         musicBus.outputVolume = 0
         if UserDefaults.standard.string(forKey: "selftest") != nil { engine.mainMixerNode.outputVolume = 0 }  // the self-test plays everything, silently
         let dls = URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls")
@@ -50,14 +47,22 @@ final class Audio {
         try? engine.start()
     }
 
-    private func running() { if !engine.isRunning { try? engine.start() } }
+    private func running() { wire(); if !engine.isRunning { try? engine.start() } }
+
+    private func isPlugged(_ n: AVAudioNode) -> Bool { !engine.outputConnectionPoints(for: n, outputBus: 0).isEmpty }
+    /// The fixed cables. Any that has come out goes back in: starting a player whose sound leads nowhere throws an error
+    /// that Swift can't catch, and the app never answers again.
+    private func wire() {
+        let main = engine.mainMixerNode
+        for (from, to) in [(sub, pitch), (pitch, main), (sampler, main), (drumSampler, main), (musicBus, main), (small, main)] as [(AVAudioNode, AVAudioNode)] where !isPlugged(from) {
+            engine.connect(from, to: to, format: nil)
+        }
+    }
 
     // ---------------------------------------------------------------- stems
     func load(_ paths: [String: String], folder: String) {
         if loaded == folder { return }
-        stop()
-        for n in nodes.values { engine.detach(n) }
-        nodes = [:]; stems = [:]
+        unload()
         for (name, path) in paths {
             guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { continue }
             let n = AVAudioPlayerNode(); engine.attach(n); engine.connect(n, to: sub, format: f.processingFormat)
@@ -70,7 +75,14 @@ final class Audio {
         applyGains()
     }
 
-    func unload() { stop(); for n in nodes.values { engine.detach(n) }; nodes = [:]; stems = [:]; loaded = nil }
+    func unload() { stop(); for n in nodes.values { n.removeTap(onBus: 0); engine.detach(n) }; nodes = [:]; stems = [:]; loaded = nil }
+
+    /// Whether a player can start: plugged in (again, if it came out) and the engine running.
+    private func ready(_ n: AVAudioNode, _ format: AVAudioFormat, to: AVAudioNode) -> Bool {
+        if n.engine == nil { engine.attach(n) }
+        if !isPlugged(n) { engine.connect(n, to: to, format: format) }
+        return engine.isRunning && isPlugged(n)
+    }
 
     private func applyGains() {
         for (name, n) in nodes {
@@ -95,7 +107,7 @@ final class Audio {
             guard let f = stems[name] else { continue }
             if let only, !only.contains(name) { continue }
             let sr = f.processingFormat.sampleRate, start = AVAudioFramePosition(t * sr)
-            guard start < f.length else { continue }
+            guard start < f.length, ready(n, f.processingFormat, to: sub) else { continue }
             n.scheduleSegment(f, startingFrame: start, frameCount: AVAudioFrameCount(f.length - start), at: nil) { [weak self] in
                 Task { @MainActor in if self?.generation == gen, self?.position ?? 0 >= (self?.length ?? 0) - 0.2 { self?.stop() } }
             }
@@ -239,7 +251,7 @@ final class Audio {
     /// A key on the NOTES keyboard: the part's own sound from the Mac's General MIDI set.
     func noteOn(_ p: Int, part: String) {
         running()
-        if keysSynth.engine == nil { engine.attach(keysSynth); engine.connect(keysSynth, to: engine.mainMixerNode, format: nil) }
+        if keysSynth.engine == nil { engine.attach(keysSynth); engine.connect(keysSynth, to: small, format: nil) }
         let program: UInt8 = part == "808" ? 38 : part == "chords" ? 89 : 80
         if program != keysProgram {
             keysProgram = program
@@ -261,7 +273,8 @@ final class Audio {
         var x = [Float](repeating: 0, count: n); make(&x)
         let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n))!; b.frameLength = AVAudioFrameCount(n)
         for i in 0..<n { b.floatChannelData![0][i] = x[i] * gain }
-        let node = AVAudioPlayerNode(); engine.attach(node); engine.connect(node, to: engine.mainMixerNode, format: fmt)
+        let node = AVAudioPlayerNode(); engine.attach(node); engine.connect(node, to: small, format: fmt)
+        guard ready(node, fmt, to: small) else { engine.detach(node); return }
         node.scheduleBuffer(b) { [weak self] in Task { @MainActor in self?.engine.detach(node) } }
         node.play()
     }
@@ -328,7 +341,8 @@ final class Audio {
     func tap() {
         guard soundsOn else { return }
         running()
-        if sfx.outputFormat(forBus: 0).channelCount != 1 { engine.disconnectNodeOutput(sfx); engine.connect(sfx, to: engine.mainMixerNode, format: click.format) }
+        if sfx.outputFormat(forBus: 0).channelCount != 1 { engine.disconnectNodeOutput(sfx); engine.connect(sfx, to: small, format: click.format) }
+        guard ready(sfx, click.format, to: small) else { return }
         sfx.scheduleBuffer(click, at: nil, options: .interrupts); sfx.play()
     }
 
@@ -336,7 +350,8 @@ final class Audio {
     func cli(_ name: String) {
         guard soundsOn, let buf = HomeSounds.buffer(name) else { return }
         running()
-        let n = AVAudioPlayerNode(); engine.attach(n); engine.connect(n, to: engine.mainMixerNode, format: buf.format)
+        let n = AVAudioPlayerNode(); engine.attach(n); engine.connect(n, to: small, format: buf.format)
+        guard ready(n, buf.format, to: small) else { engine.detach(n); return }
         n.scheduleBuffer(buf) { [weak self] in Task { @MainActor in self?.engine.detach(n) } }
         n.play()
     }
@@ -372,6 +387,7 @@ final class Audio {
             musicBus.outputVolume = 0
             fade(to: Self.musicLevel, over: 3)
         }
+        guard ready(music, music.outputFormat(forBus: 0), to: musicBus) else { return }
         queueLoop(); queueLoop()
         music.play()
         nextScreech = Date().addingTimeInterval(.random(in: 30...60))
@@ -400,6 +416,7 @@ final class Audio {
         nextScreech = Date().addingTimeInterval(.random(in: 30...60))
         guard let b = HomeSounds.buffer("screech\(Int.random(in: 1...4))") else { return }
         connect(screech, b.format)
+        guard ready(screech, b.format, to: musicBus) else { return }
         screech.scheduleBuffer(b); screech.play()
     }
 

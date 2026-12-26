@@ -9,11 +9,27 @@ import Foundation
 
 @MainActor
 enum SelfTest {
+    private static var awake: NSObjectProtocol?
+    /// Errors from Apple's Objective-C frameworks (audio above all) skip right past Swift: AppKit swallows them and the app
+    /// just stops answering. In a test, each one is printed as it's thrown.
+    private static func hearExceptions() {
+        typealias Hook = @convention(c) (AnyObject) -> AnyObject
+        typealias SetHook = @convention(c) (Hook) -> Hook?
+        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "objc_setExceptionPreprocessor") else { return }
+        let hook: Hook = { e in
+            let x = e as? NSException, at = Thread.callStackSymbols.filter { $0.contains("utopia.lab") }.dropFirst().prefix(5).map { $0.split(separator: " ").dropFirst(3).joined(separator: " ") }
+            print("FAIL an error was thrown: \(x?.name.rawValue ?? "?"): \(x?.reason ?? "\(e)")\n  " + at.joined(separator: "\n  ")); fflush(stdout)
+            return e
+        }
+        _ = unsafeBitCast(f, to: SetHook.self)(hook)
+    }
     static var folder: URL? { UserDefaults.standard.string(forKey: "selftest").map { URL(fileURLWithPath: $0) } }
 
     static func run(_ m: AppModel) async {
         guard let out = folder else { return }
         m.testing = true
+        hearExceptions()
+        awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Self-test")  // macOS pauses a window nobody can see, such as when the screen is off
         if UserDefaults.standard.integer(forKey: "monkey") > 0 { return }  // Device3D presses the buttons
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var fails = 0

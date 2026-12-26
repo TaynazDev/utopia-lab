@@ -7,7 +7,7 @@
 //   /@file/<path>     a song's stem, or a track you picked: only files the app has been shown
 //   /@full/<folder>   a whole song, its stems added back up
 // Audio needs byte ranges to start partway through, so every one of them answers those.
-const { app, BrowserWindow, Notification, clipboard, dialog, ipcMain, protocol, shell } = require('electron')
+const { app, BrowserWindow, Notification, clipboard, dialog, ipcMain, powerSaveBlocker, protocol, shell } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const { Readable } = require('stream')
@@ -71,10 +71,12 @@ const song = (folder) => { const f = path.resolve(String(folder)); if (!isSong(f
 const COMMANDS = new Set(['reaper', 'fl', 'sample', 'claude', 'skill', 'example', 'accent'])
 const safeName = (s) => String(s).replace(/[^\p{L}\p{M}\p{N} _.,()+-]/gu, '_').replace(/^\.+/, '').slice(0, 120) || 'untitled'
 
+/** Keeps the computer from falling asleep over a long job (the screen may still turn off). Call what it returns when done. */
+function stayAwake() { const id = powerSaveBlocker.start('prevent-app-suspension'); return () => powerSaveBlocker.stop(id) }
 function start(slot, args) { // one analysis and one other command at a time
   if (busy[slot]) throw new Error('Something is still running.')
-  const r = engine.run(args, (line) => send({ kind: slot, line })); busy[slot] = r
-  return r.done.then((code) => { busy[slot] = null; return code })
+  const r = engine.run(args, (line) => send({ kind: slot, line })), awake = stayAwake(); busy[slot] = r
+  return r.done.then((code) => { busy[slot] = null; awake(); return code })
 }
 function setRoots(saveDir) { roots = new Set([engine.root, engine.expand(saveDir || engine.root)].map((p) => path.resolve(p))); return [...roots] }
 
@@ -101,7 +103,7 @@ const api = {
   setup: async () => {
     if (busy.setup) throw new Error('It’s already being set up.')
     let why = ''; const done = setup.run((s) => send({ kind: 'setup', ...s })).catch((e) => { why = e.message })
-    busy.setup = { stop: () => setup.stop(), done }; await done; busy.setup = null
+    const awake = stayAwake(); busy.setup = { stop: () => setup.stop(), done }; await done; busy.setup = null; awake()
     return { ok: !why, ready: setup.state() === 'ready', why }
   },
   scan: (saveDir) => engine.scan(setRoots(saveDir)),

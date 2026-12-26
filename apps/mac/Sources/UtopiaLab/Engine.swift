@@ -94,11 +94,8 @@ final class Engine: @unchecked Sendable {
             }
             if let s = String(data: pending, encoding: .utf8) { let c = Engine.clean(s); if !c.isEmpty { line(c) } }
         }
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            p.terminationHandler = { _ in c.resume() }
-            if !p.isRunning { p.terminationHandler = nil; c.resume() }
-        }
         _ = await reader.value
+        await Task.detached { p.waitUntilExit() }.value
         return p.terminationStatus
     }
 
