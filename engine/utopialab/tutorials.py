@@ -102,7 +102,7 @@ def folder() -> Path:
     path.mkdir(parents=True, exist_ok=True)
     template = path / "_template.md"
     if not template.exists():
-        template.write_text(TEMPLATE)
+        template.write_text(TEMPLATE, encoding="utf-8")
     return path
 
 
@@ -117,7 +117,7 @@ def listing() -> list[tuple[Path, str]]:
         if path.name.startswith("_"):
             continue
         title = path.stem
-        for line in path.read_text(errors="replace").splitlines():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.startswith("# "):
                 title = line[2:].strip()
                 break
@@ -129,7 +129,7 @@ def fits(path: Path) -> list[str]:
     """The genres and styles a tutorial says it suits, from its "Fits:" line
     ("Fits: Trap, melodic, lo-fi"). "any" means every genre. An artist's name
     never matches a genre, so this is how an artist tutorial finds its songs."""
-    for line in path.read_text(errors="replace").splitlines()[:30]:
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()[:30]:
         m = re.match(r"\s*\**fits:?\**:?\s*(.+)", line, re.I)
         if m:
             return [w.strip(" .*") for w in m.group(1).split(",") if w.strip(" .*")]

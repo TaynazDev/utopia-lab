@@ -3,6 +3,7 @@
 // pluck), with a ring of lights showing how far each is turned, a screen with the how-to tips, and AUDITION,
 // which plays that part's stem from its first note.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, edgeGlow, rubberFace, ridges, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes } from './notes.js';
@@ -59,7 +60,7 @@ export function createSounds(ctx) {
   const grip = ridges(), capTex = canvasTex(128, 128);
   { const g = capTex.g, r = g.createRadialGradient(64, 56, 4, 64, 64, 64); r.addColorStop(0, '#3a3b40'); r.addColorStop(1, '#202125'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); capTex.tex.needsUpdate = true; }
   const pointerGeo = new THREE.BoxGeometry(0.16, 0.03, KNOB.r * 0.7), pointerMat = new THREE.MeshBasicMaterial({ color: '#e9e7f0' }); // the white line on top
-  const knobGeo = new THREE.CylinderGeometry(KNOB.r, KNOB.r * 1.05, 1.0, 48);
+  const knobGeo = made.knob(KNOB.r, 1.0) || new THREE.CylinderGeometry(KNOB.r, KNOB.r * 1.05, 1.0, 48);
   const knobMats = [new THREE.MeshPhysicalMaterial({ map: grip, roughness: 0.8, sheen: 0.4, sheenColor: new THREE.Color('#55565c') }), new THREE.MeshPhysicalMaterial({ map: capTex.tex, roughness: 0.6, sheen: 0.4, sheenColor: new THREE.Color('#55565c') }), new THREE.MeshStandardMaterial({ color: '#202125' })];
   const rubberGlow = edgeGlow(64, 256);
   function rubberKey(c) {
@@ -67,7 +68,7 @@ export function createSounds(ctx) {
     rubberFace(g, t.c.width, t.c.height, true); g.fillStyle = '#2a2a2e'; g.font = '600 34px Cinzel'; g.letterSpacing = '4px'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(c.text, t.c.width / 2, t.c.height / 2 + 2); t.tex.needsUpdate = true;
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d8d6d0' });
-    c.h = 0.55; const mesh = new THREE.Mesh(new RoundedBoxGeometry(c.w, c.h, c.d, 4, 0.25), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    c.h = 0.55; const mesh = new THREE.Mesh(made.pad(c.w, c.h, c.d) || new RoundedBoxGeometry(c.w, c.h, c.d, 4, 0.25), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.sd = { type: 'ctl', c }; parts.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
   }

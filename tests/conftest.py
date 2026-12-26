@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 
 import pytest
@@ -11,6 +12,8 @@ from utopialab import example, genres
 from utopialab.pipeline import analyze
 
 import truth
+
+os.environ["UTOPIA_OPEN"] = "off"   # tests never open Finder, REAPER or a browser
 
 
 @pytest.fixture(scope="session")

@@ -2,6 +2,7 @@
 // stays on once you've done it; a big screen with the step (what, why, how, check); DONE ticks it off; a row of
 // lights across the top shows how far you are. Ticks are kept per song, so you can come back to it.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, edgeGlow, rubberFace, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes } from './notes.js';
@@ -49,7 +50,7 @@ export function createRebuild(ctx) {
     rubberFace(g, t.c.width, t.c.height, true); g.fillStyle = '#2a2a2e'; g.textBaseline = 'middle'; draw(g, t.c.width, t.c.height); t.tex.needsUpdate = true;
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d8d6d0' });
-    c.h = c.tall ? 0.95 : 0.55; const mesh = new THREE.Mesh(new RoundedBoxGeometry(c.w, c.h, c.d, 4, 0.25), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    c.h = c.tall ? 0.95 : 0.55; const mesh = new THREE.Mesh(made.pad(c.w, c.h, c.d) || new RoundedBoxGeometry(c.w, c.h, c.d, 4, 0.25), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.rb = { type: c.type, c }; group.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, tex: t.tex, p: 0, v: 0, down: false });
   }

@@ -128,7 +128,7 @@ def _install(root: Path, bar: Bar) -> bool:
 
 
 def _version(root: Path) -> str:
-    found = re.search(r'^version\s*=\s*"([^"]+)"', (root / "pyproject.toml").read_text(), re.M)
+    found = re.search(r'^version\s*=\s*"([^"]+)"', (root / "pyproject.toml").read_text(encoding="utf-8"), re.M)
     return found.group(1) if found else "?"
 
 

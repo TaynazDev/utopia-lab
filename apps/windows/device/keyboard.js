@@ -2,6 +2,7 @@
 // white rubber as the buttons, lit through their edges, a light guide over the keys, and a wide LCD where the notes fall onto the key
 // that plays them. The notes arrive as a transmission: static, sparks flying in, then the notes resolve.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PARTS, SPEEDS, sounding, barOf, barLen, firstNote, noteName, usesFlats, midiFile } from './notes.js';
 
@@ -123,7 +124,7 @@ export function createKeyboard(ctx) {
   const keys = [];
   const naturalMat = () => new THREE.MeshPhysicalMaterial({ roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, emissive: '#000' }); // satin, in the body's own colour
   const rubberGlow = edgeGlow(64, 256), sharpTop = canvasTex(64, 256); rubberFace(sharpTop.g, 64, 256, true); sharpTop.tex.needsUpdate = true;
-  const whiteGeo = new RoundedBoxGeometry(WW - 0.1, 1.0, WD, 2, 0.05), blackGeo = new RoundedBoxGeometry(BW, 1.15, BD, 2, 0.09);
+  const whiteGeo = made.pianoKey(false) || new RoundedBoxGeometry(WW - 0.1, 1.0, WD, 2, 0.05), blackGeo = made.pianoKey(true) || new RoundedBoxGeometry(BW, 1.15, BD, 2, 0.09);
   const spillTex = (() => { // light leaking out from under a key: bright under it, fading past its edges
     const t = canvasTex(128, 512), g = t.g; g.fillStyle = '#000'; g.fillRect(0, 0, 128, 512);
     g.filter = 'blur(14px)'; g.fillStyle = '#fff'; g.fillRect(24, 20, 80, 440); g.filter = 'none'; t.tex.needsUpdate = true; return t.tex;
@@ -170,7 +171,7 @@ export function createKeyboard(ctx) {
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(c.white ? '#ffffff' : '#55565c'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: c.white ? '#d8d6d0' : '#232428' });
     c.h = c.id === 'play' ? 0.95 : 0.55; // flat like the device's keys; PLAY stays tall
-    const geo = round ? new THREE.CylinderGeometry(c.r, c.r * 1.04, c.h, 48) : new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02));
+    const geo = (round ? made.roundPad(c.r, c.h) : made.pad(c.w, c.h, c.d)) || (round ? new THREE.CylinderGeometry(c.r, c.r * 1.04, c.h, 48) : new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02)));
     const mesh = new THREE.Mesh(geo, round ? [sideMat, topMat, sideMat] : [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.kb = { type: 'ctl', id: c.id }; kb.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
@@ -185,11 +186,11 @@ export function createKeyboard(ctx) {
     { id: 'light', label: 'LIGHT', get: () => (S.glow - 0.3) / 1.5, set: (v) => { S.glow = Math.round((0.3 + v * 1.5) * 20) / 20; }, show: () => Math.round(S.glow * 100) + '%', done: () => ctx.saveOpts() },
   ];
   const KN = { z: -11.0, r: 0.95, xs: [-25.85, -22.55, -19.25, -15.95] }, ARC = (f) => (-135 + 270 * f) * Math.PI / 180;
-  const knobGeo = new THREE.CylinderGeometry(KN.r, KN.r * 1.06, 1.1, 40), knobMat = new THREE.MeshPhysicalMaterial({ color: '#232428', roughness: 0.5, metalness: 0.3, clearcoat: 0.4 });
+  const knobGeo = made.knob(KN.r, 1.1) || new THREE.CylinderGeometry(KN.r, KN.r * 1.06, 1.1, 40), knobMat = new THREE.MeshPhysicalMaterial({ color: '#232428', roughness: 0.5, metalness: 0.3, clearcoat: 0.4 });
   const capGeo = new THREE.CylinderGeometry(KN.r * 0.72, KN.r * 0.72, 0.04, 40), capMat = new THREE.MeshStandardMaterial({ color: '#3a3b40', roughness: 0.3, metalness: 0.85 });
   KNOBS.forEach((k, j) => {
     k.x = KN.xs[j]; k.group = new THREE.Group(); k.group.position.set(k.x, TOP, KN.z); kb.add(k.group);
-    const mesh = new THREE.Mesh(knobGeo, knobMat); mesh.position.y = 0.55; mesh.castShadow = true; mesh.userData.kb = { type: 'knob', id: k.id }; k.group.add(mesh); pick.push(mesh);
+    const mesh = new THREE.Mesh(knobGeo, [knobMat, knobMat, knobMat]); mesh.position.y = 0.55; mesh.castShadow = true; mesh.userData.kb = { type: 'knob', id: k.id }; k.group.add(mesh); pick.push(mesh);
     const cap = new THREE.Mesh(capGeo, capMat); cap.position.y = 1.11; k.group.add(cap);
     const notch = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, KN.r * 0.7), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
     notch.position.set(0, 1.12, -KN.r * 0.55); k.group.add(notch);
@@ -198,9 +199,10 @@ export function createKeyboard(ctx) {
   // ---- pitch and mod wheels: pitch springs back to the middle, mod stays where you leave it
   const WHEEL = { z: 5.0, r: 2.6, w: 1.15, show: 0.9 };
   const wheelMat = new THREE.MeshPhysicalMaterial({ map: ridges(), roughness: 0.85, sheen: 0.5, sheenColor: new THREE.Color('#55565c') });
+  const wheelGeo = made.wheel();
   const WHEELS = ['pitch', 'mod'].map((id, j) => {
     const g = new THREE.Group(); g.position.set(WX[j], TOP - WHEEL.r + WHEEL.show, WHEEL.z); kb.add(g);
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL.r, WHEEL.r, WHEEL.w, 64, 1), [wheelMat, ctx.bodyMat, ctx.bodyMat]);
+    const mesh = new THREE.Mesh(wheelGeo || new THREE.CylinderGeometry(WHEEL.r, WHEEL.r, WHEEL.w, 64, 1), wheelGeo ? wheelMat : [wheelMat, ctx.bodyMat, ctx.bodyMat]);
     mesh.rotation.z = Math.PI / 2; mesh.userData.kb = { type: 'wheel', id }; g.add(mesh); pick.push(mesh);
     const mark = new THREE.Mesh(new THREE.BoxGeometry(WHEEL.w * 0.9, 0.05, 0.16), new THREE.MeshBasicMaterial({ color: '#d8d8dc', toneMapped: false }));
     mark.position.y = WHEEL.r + 0.01; g.add(mark);

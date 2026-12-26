@@ -2,6 +2,7 @@
 // under it showing which parts play in each bar, a row of bar lights that follows the song, big displays for
 // BPM, KEY and LENGTH, and the first four chords on keycaps you can press to hear.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, edgeGlow, rubberFace, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes } from './notes.js';
@@ -58,7 +59,7 @@ export function createOverview(ctx) {
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d8d6d0' });
     c.h = c.tall ? 0.95 : 0.55;
-    const mesh = new THREE.Mesh(new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02, c.w / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    const mesh = new THREE.Mesh(made.pad(c.w, c.h, c.d) || new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02, c.w / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.ov = { type: c.type, c };
     Object.assign(c, { mesh, topMat, sideMat, tex: t.tex, p: 0, v: 0, down: false });
     return mesh;

@@ -14,6 +14,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>utopia.lab</string>
   <key>CFBundleIdentifier</key><string>lab.utopia.mac</string>
   <key>CFBundleExecutable</key><string>utopia.lab</string>
+  <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -22,6 +23,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 </dict></plist>
 PLIST
+cp ../windows/build/icon.icns "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/Fonts" && cp ../windows/device/fonts/* "$APP/Contents/Resources/Fonts/"
 mkdir -p "$APP/Contents/Resources/Models" && cp Models/*.usdz "$APP/Contents/Resources/Models/"
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true

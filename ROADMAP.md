@@ -401,10 +401,10 @@ YourMT3+ took over pads, supersaws and guitar on 18 December 2026 (section 6.1).
 - [x] **W1 Shell:** `apps/windows`, an Electron app that opens the device in its own window, on this Mac first.
 - [x] **W2 Engine bridge:** the app runs the real engine (`python -m utopialab.appdata`, the same JSON the Mac app reads) instead of the simulated analysis.
 - [x] **W3 Tapes:** the real songs folder: drag a song in, slot a tape, the example tape, delete to the Recycle Bin.
-- [ ] **W4 Screens:** every screen the Mac app has (library, overview, learn, rebuilds, notes, stems, mix, sounds, recipe, sample, guide, tutorials, genres, example, skill, options), checked against the Mac app one by one.
-- [ ] **W5 Models:** the same Blender scripts also write `.glb` files, and the device uses them.
-- [ ] **W6 First-run setup:** downloads Python and the engine on Windows, with progress; works offline afterwards.
-- [ ] **W7 Installer:** a Windows installer built from the Mac (electron-builder).
+- [x] **W4 Screens:** every screen the Mac app has (library, overview, learn, rebuilds, notes, stems, mix, sounds, recipe, sample, guide, tutorials, genres, example, skill, options), checked against the Mac app one by one.
+- [x] **W5 Models:** the same Blender scripts also write `.glb` files, and the device uses them.
+- [x] **W6 First-run setup:** the device's screen asks, then downloads Python, the engine's packages (locked, with checksums) and the AI models into the app's own folder; stops and carries on; works offline afterwards. Proven end to end on the Mac, and the Windows packages all resolve and unpack. PyTorch is the processor-only one for now: NVIDIA support is for W8.
+- [x] **W7 Installer:** `npm run installer` makes it on the Mac (126 MB, not signed). It refuses to build if any music would get in.
 - [ ] **W8 On the PC:** install and test on the user's Windows PC; fix what breaks. Waits until the user has the PC again (not before the holidays end); W1-W7 run on the Mac.
 
 ### 7.2 REAPER window 📋
@@ -654,6 +654,10 @@ The commands above are a proposed design. The exact form is decided when it's bu
 | 18 Dec 2026 | utopia.lab moves from MIT to GPL-3.0 | YourMT3+'s code is GPL-3.0; utopia.wav chose to switch over keeping it separate |
 | 18 Dec 2026 | Build YourMT3+ in segments, each a safe place to stop | utopia.wav may need to leave mid-session |
 | 23 Dec 2026 | Windows app: Electron around the three.js device; the engine sets itself up on first run | The device is already JavaScript, Electron builds Windows from a Mac, and the installer stays small |
+| 26 Dec 2026 | The Windows engine is installed by uv from a locked list with checksums | The same versions the tests run on, every time; it fetches its own Python, so nothing else on the PC changes |
+| 26 Dec 2026 | Processor-only PyTorch on Windows for now | It works on every PC. Graphics card speed needs the real PC (W8) |
+| 26 Dec 2026 | Leave out `ncls` on Windows | It has no ready-made package, and Transkun only uses it for training |
+| 26 Dec 2026 | Both apps have a random-button test | It found four bugs in the Windows app and a freeze in the Mac app that the planned tests missed |
 
 ---
 

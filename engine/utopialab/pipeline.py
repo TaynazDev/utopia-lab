@@ -253,9 +253,9 @@ def analyze(
         data["vital"] = _presets(folder, parts, data, played)
     data = _finite(data)
     text = report.render(data, folder)
-    (folder / "report.json").write_text(json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
-    (folder / "report.txt").write_text(report.render(data, folder, full=True))
-    (folder / "recipe.md").write_text(recipe.write(data))
+    (folder / "report.json").write_text(json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    (folder / "report.txt").write_text(report.render(data, folder, full=True), encoding="utf-8")
+    (folder / "recipe.md").write_text(recipe.write(data), encoding="utf-8")
     return data, text, folder
 
 
@@ -427,7 +427,7 @@ def _synths_model(folder: Path, reused: bool, parts: dict) -> bool:
     if not reused:
         return stem_split.downloaded(stem_split.SYNTH_MODEL)
     try:
-        return json.loads((folder / "report.json").read_text())["stems"].get("synths_model") == stem_split.SYNTH_MODEL
+        return json.loads((folder / "report.json").read_text(encoding="utf-8"))["stems"].get("synths_model") == stem_split.SYNTH_MODEL
     except (OSError, ValueError, KeyError):
         return False
 
@@ -526,7 +526,7 @@ def _genre_info(genre: genres.Choice | None, grid, key) -> dict | None:
 def saved_genre(folder: Path) -> genres.Choice | None:
     """The genre chosen the last time this track was analysed, if there was a last time."""
     try:
-        data = json.loads((folder / "report.json").read_text())
+        data = json.loads((folder / "report.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return genres.Choice.from_json(data.get("genre"))
@@ -555,7 +555,7 @@ def _saved_stems(folder: Path, sha: str, model: str, passes: int):
     if not previous.is_file():
         return None
     try:
-        data = json.loads(previous.read_text())
+        data = json.loads(previous.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     saved = data.get("stems") or {}

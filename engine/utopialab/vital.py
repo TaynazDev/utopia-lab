@@ -42,7 +42,7 @@ AU = Path("/Library/Audio/Plug-Ins/Components/Vital.component")
 
 @lru_cache(maxsize=1)
 def _template() -> dict:
-    return json.loads(TEMPLATE.read_text())
+    return json.loads(TEMPLATE.read_text(encoding="utf-8"))
 
 
 def _seconds(s: float) -> float:
@@ -206,7 +206,7 @@ class Preset:
     def write(self, path: Path) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.json())
+        path.write_text(self.json(), encoding="utf-8")
         return path
 
 

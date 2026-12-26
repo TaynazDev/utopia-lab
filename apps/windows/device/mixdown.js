@@ -3,6 +3,7 @@
 // sub to highs, a width light under each, displays for true peak, loudness range and punch, and a screen that
 // steps through the breakdown's mix notes in plain words.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasTex, edgeGlow, rubberFace, slab, copyFinish, topPlate } from './keyboard.js';
 import { loadNotes } from './notes.js';
@@ -49,7 +50,7 @@ export function createMixView(ctx) {
   const needle = new THREE.Group(); needle.position.set(PIVOT.x, TOP + 0.12, PIVOT.z); parts.add(needle);
   const needleMat = new THREE.MeshStandardMaterial({ color: '#16161a', roughness: 0.5 });
   const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, NEEDLE), needleMat); arm.position.z = -NEEDLE / 2; arm.castShadow = true; needle.add(arm);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.3, 32), new THREE.MeshStandardMaterial({ color: '#202024', roughness: 0.4, metalness: 0.6 })); hub.position.y = 0.05; needle.add(hub);
+  const hub = new THREE.Mesh(made.hub() || new THREE.CylinderGeometry(0.55, 0.6, 0.3, 32), new THREE.MeshStandardMaterial({ color: '#202024', roughness: 0.4, metalness: 0.6 })); hub.position.y = 0.05; needle.add(hub);
   const angleOf = (lufs) => -(((clamp(lufs, LUFS[0], LUFS[1]) - LUFS[0]) / (LUFS[1] - LUFS[0])) * 2 - 1) * SWEEP; // turning it about y: left is quiet, right is loud
 
   // ---- the small displays and the notes screen
@@ -86,7 +87,7 @@ export function createMixView(ctx) {
     const rub = { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color('#ffffff'), emissive: '#000' };
     const topMat = new THREE.MeshPhysicalMaterial({ ...rub, map: t.tex, emissiveMap: rubberGlow }), sideMat = new THREE.MeshPhysicalMaterial({ ...rub, color: '#d8d6d0' });
     c.h = c.tall ? 0.95 : 0.55;
-    const mesh = new THREE.Mesh(new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    const mesh = new THREE.Mesh(made.pad(c.w, c.h, c.d) || new RoundedBoxGeometry(c.w, c.h, c.d, 4, Math.min(0.32, c.h / 2 - 0.02)), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
     mesh.position.set(c.x, TOP + c.h / 2, c.z); mesh.castShadow = true; mesh.userData.mv = { type: 'ctl', c }; parts.add(mesh); pick.push(mesh);
     Object.assign(c, { mesh, topMat, sideMat, p: 0, v: 0, down: false });
   }
@@ -241,7 +242,7 @@ export function createMixView(ctx) {
     const shares = BANDS.map(([id]) => st.master?.balance?.[id] ?? 0), top = Math.sqrt(Math.max(...shares, 1e-6));
     cols.forEach((c, i) => {
       const n = st.master ? Math.max(1, Math.round((Math.sqrt(shares[i]) / top) * COL.segs)) : 0, live = playing() ? Math.round(Math.sqrt(c.live) / top * COL.segs) : -1;
-      c.segs.forEach((s, k) => s.material.color.copy(k === live - 1 ? new THREE.Color('#ffffff').multiplyScalar(5 * glow * lightUp) : k < n ? accent.clone().multiplyScalar((2.2 + k * 0.35) * glow * lightUp) : OFF));
+      c.segs.forEach((s, k) => s.material.color.copy(k === live - 1 ? new THREE.Color('#ffffff').multiplyScalar(Math.min(2.2, 1.9 * glow) * lightUp) : k < n ? accent.clone().multiplyScalar((2.2 + k * 0.35) * glow * lightUp) : OFF));
       const w = st.master?.width?.[c.id] ?? 0, spread = st.master ? (w < 0.02 ? 0 : w < 0.1 ? 1 : 2) : -1; // mono lights the middle; wider lights out to the sides
       c.dots.forEach(({ m: d, k }) => d.material.color.copy(Math.abs(k) <= spread ? accent.clone().multiplyScalar((k === 0 ? 6 : 3.5) * glow * lightUp) : OFF));
     });

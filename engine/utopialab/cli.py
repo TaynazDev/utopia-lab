@@ -28,6 +28,10 @@ class _Parser(argparse.ArgumentParser):
 
 
 def main(argv: list[str] | None = None) -> int:
+    if sys.platform == "win32":   # piped output there is cp1252, which has no ✓ or ♯
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
     parser = _Parser(
         prog="utopia",
         description="utopia.lab: take a track apart and learn how it was made.",
@@ -110,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     folder.add_argument("track", help="the audio file you analyzed")
     folder.add_argument("--out", metavar="FOLDER",
                         help="the results folder, if you chose one (default: ~/Music/utopia.lab/<track name>)")
-    folder.add_argument("--open", action="store_true", help="show the folder in Finder")
+    folder.add_argument("--open", action="store_true", help="show the folder when it's done")
 
     cutter = commands.add_parser(
         "sample",
@@ -320,7 +324,7 @@ def _saved(args) -> dict | None:
     if not saved.is_file():
         _error(f"no results for this track yet. Run:  utopia analyze \"{args.track}\"")
         return None
-    data = json.loads(saved.read_text())
+    data = json.loads(saved.read_text(encoding="utf-8"))
     data["_folder"] = str(folder)
     return data
 
@@ -345,6 +349,11 @@ def _sample(args) -> int:
         return sampling.run(Path(data["_folder"]), data, track, args.source, args.at, args.length, ink())
     except (ValueError, FileNotFoundError) as e:
         _error(str(e))
+        return 2
+    except ModuleNotFoundError as e:   # reading single keypresses is a Mac and Linux thing
+        if e.name not in ("termios", "tty"):
+            raise
+        _error("--text doesn't work on Windows. Leave it out and the sampler opens in your browser.")
         return 2
     except (KeyboardInterrupt, EOFError):
         print()
@@ -386,9 +395,7 @@ def _recipe(args) -> int:
 
 
 def _reaper(args) -> int:
-    import subprocess
-
-    from . import reaper
+    from . import desktop, reaper
 
     data = _saved(args)
     if data is None:
@@ -396,21 +403,14 @@ def _reaper(args) -> int:
     folder = Path(data.pop("_folder"))
     path = reaper.write(data, folder, Path(args.track).expanduser())
     _done(f"Saved {path}")
-    if args.open:
-        if sys.platform != "darwin":
-            _error("--open works on a Mac; open the project from REAPER.")
-            return 1
-        opened = subprocess.run(["open", "-a", "REAPER", str(path)], capture_output=True)
-        if opened.returncode != 0:
-            _error("REAPER isn't installed here; open the project from REAPER.")
-            return 1
+    if args.open and desktop.allowed() and not desktop.launch(path, "REAPER"):
+        _error("REAPER isn't installed here; open the project from REAPER.")
+        return 1
     return 0
 
 
 def _fl(args) -> int:
-    import subprocess
-
-    from . import fl
+    from . import desktop, fl
 
     data = _saved(args)
     if data is None:
@@ -419,15 +419,13 @@ def _fl(args) -> int:
     out = fl.write(data, folder, Path(args.track).expanduser())
     _done(f"Saved {out}")
     print(paint(f"  Start with: {out / 'How to rebuild it in FL Studio.txt'}"))
-    if args.open and sys.platform == "darwin":
-        subprocess.run(["open", str(out)], capture_output=True)
+    if args.open:
+        desktop.launch(out)
     return 0
 
 
 def _claude(args) -> int:
-    import subprocess
-
-    from . import breakdown, skill
+    from . import breakdown, desktop, skill
 
     data = _saved(args)
     if data is None:
@@ -446,17 +444,14 @@ def _claude(args) -> int:
     print()
     for i, (what, detail) in enumerate(steps, 1):
         print(f"  {out.accent(str(i))}  {paint(what, out)}  {out.dim(detail) if out.on else detail}")
-    if sys.platform == "darwin":
-        subprocess.run(["open", "-R", str(path)], capture_output=True)  # show it in Finder, ready to drag
-        if args.open:
-            opened = subprocess.run(["open", "-a", "Claude"], capture_output=True)
-            if opened.returncode != 0:
-                subprocess.run(["open", "https://claude.ai/new"], capture_output=True)
+    desktop.reveal(path)   # ready to drag
+    if args.open:
+        desktop.claude()
     return 0
 
 
 def _skill() -> int:
-    from . import skill
+    from . import desktop, skill
 
     path = skill.package()
     _done(f"Saved {path}")
@@ -465,10 +460,7 @@ def _skill() -> int:
     print(paint("  Add it to Claude, once:", out))
     for i, step in enumerate(skill.INSTALL_STEPS, 1):
         print(f"  {out.accent(str(i))}  {step}")
-    if sys.platform == "darwin":
-        import subprocess
-
-        subprocess.run(["open", "-R", str(path)], capture_output=True)
+    desktop.reveal(path)
     return 0
 
 
@@ -490,7 +482,7 @@ def _tutorials(args) -> int:
     if path is None:
         _error(f"no tutorial matches \"{args.name}\". Run `utopia tutorials` to see them all.")
         return 1
-    print(markdown(path.read_text()))
+    print(markdown(path.read_text(encoding="utf-8")))
     return 0
 
 

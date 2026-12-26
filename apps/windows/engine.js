@@ -17,9 +17,9 @@ const isDir = (p) => { try { return fs.statSync(p).isDirectory() } catch { retur
 const clean = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim()
 
 class Engine {
-  /** home: the user's folder. data: where the app keeps its own files (cache, home music, its engine). */
-  constructor({ home, data, enginePath = null, env = process.env }) {
-    Object.assign(this, { home, data, enginePath, env })
+  /** home: the user's folder. data: where the app keeps its own files (cache, home music). own: the engine setup.js made. */
+  constructor({ home, data, own = path.join(data, 'engine'), enginePath = null, env = process.env }) {
+    Object.assign(this, { home, data, own, enginePath, env })
     this.root = path.join(home, 'Music', 'utopia.lab')
   }
 
@@ -30,7 +30,7 @@ class Engine {
   get python() {
     const own = [this.enginePath, this.env.UTOPIA_BIN].filter(Boolean).map((p) => this.expand(p))
     const spots = own.flatMap((p) => (isDir(p) ? [pythonIn(p), pythonIn(path.join(p, '.venv'))] : [path.join(path.dirname(p), WIN ? 'python.exe' : 'python')]))
-    spots.push(pythonIn(path.join(this.data, 'engine', 'venv')))
+    if (isFile(path.join(this.own, 'ready.json'))) spots.push(pythonIn(path.join(this.own, 'venv'))) // only a finished setup counts
     for (const dir of [path.join(this.home, 'Projects', 'utopia-lab'), path.join(this.home, 'utopia-lab')]) spots.push(pythonIn(path.join(dir, '.venv')))
     return spots.find(isFile) || null
   }
@@ -38,8 +38,8 @@ class Engine {
   environment() {
     const bin = this.python ? path.dirname(this.python) : null
     const PATH = [bin, ...(WIN ? [] : ['/opt/homebrew/bin', '/usr/local/bin']), this.env.PATH || this.env.Path || '/usr/bin:/bin'].filter(Boolean).join(path.delimiter)
-    const env = { ...this.env, UTOPIA_SOUNDS: 'off', NO_COLOR: '1', TERM: 'dumb', PYTHONUNBUFFERED: '1', PYTHONUTF8: '1' } // the app plays its own sounds
-    delete env.Path; delete env.PATH
+    const env = { ...this.env, UTOPIA_SOUNDS: 'off', UTOPIA_OPEN: 'off', NO_COLOR: '1', TERM: 'dumb', PYTHONUNBUFFERED: '1', PYTHONUTF8: '1' } // the app plays its own sounds
+    for (const k of ['Path', 'PATH', 'PYTHONHOME', 'PYTHONPATH']) delete env[k] // PATH goes back in below; the others are for another Python
     return { ...env, PATH }
   }
 
@@ -202,4 +202,4 @@ async function mixWavs(files, to) {
   writeWhole(to, wavBytes(L, R, rate))
 }
 
-module.exports = { Engine, AUDIO, readWav, wavBytes, mixWavs, writeWhole, isFile, isDir }
+module.exports = { Engine, AUDIO, readWav, wavBytes, mixWavs, writeWhole, isFile, isDir, pythonIn, killTree, clean }

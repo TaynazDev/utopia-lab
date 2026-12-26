@@ -2,6 +2,7 @@
 // utopia.lab's home device, in real 3D. In the app (apps/windows) it runs the real engine on your own songs, through
 // host.js; opened in a plain browser it's a demo with its own tapes. Offline: three.js and the fonts are in this folder.
 import * as THREE from 'three';
+import * as made from './models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -217,8 +218,8 @@ function openSkill() { withBook('notes/guide.json', (g) => {
 function openExample() {
   const t = tapes.find((o) => /^example.track$/i.test(o.song.title));
   if (t && t.place !== 'bin') quietSelect(t);
-  openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\n' + (t ? 'Drag it onto the device to load it.' : 'It’s made in code, then read like any song.') + '\n\n`$ utopia example`', null,
-    host && !t && makeExample, 'OK makes it');
+  openPage('The example track', (t ? (t.place === 'bin' ? 'It’s in the basket: drag it back out. ' : t.place === 'slot' ? '' : 'It’s the tape lit up on the stack: ') : '') + 'a 30-second beat at 140 BPM in F minor, with an 808, drums, chords and a melody. Every answer is known, so it’s the safest thing to try a feature on.\n\n' + (t ? (t.place === 'slot' ? 'It’s in the slot now.' : 'Drag it onto the device to load it.') : 'It’s made in code, then read like any song.') + '\n\n`$ utopia example`', null,
+    !t ? (host ? makeExample : null) : t.song.status === 'ready' && !['slot', 'bin'].includes(t.place) ? () => { S.page = null; S.view = 'home'; loadTape(t); } : null, t ? 'OK slots it in' : 'OK makes it');
 }
 // LEARN: a lesson per part. Hear it in the song, on its own, then as just the notes the breakdown wrote,
 // and compare by ear: where they differ is where to listen harder. Then read how to make it.
@@ -241,7 +242,7 @@ function openLearn(cursor = 0) {
   const t = slottedTape();
   if (!t || t.song.status !== 'ready') { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'Slot a tape first: its lessons come from that song.', cmd: '', hint: 'BACK home' }; return; }
   const d = t.song.notesData;
-  if (d === undefined) { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'reading the notes…', cmd: '', hint: '' }; loadNotes(t.song).then(() => { if (S.view === 'panel') { openLearn(cursor); refresh(); } }); return; }
+  if (d === undefined) { S.view = 'panel'; S.panel = { title: 'utopia learn', text: 'reading the notes…', cmd: '', hint: '' }; const p = S.panel; loadNotes(t.song).then(() => { if (S.view === 'panel' && S.panel === p) { openLearn(cursor); refresh(); } }); return; }
   const parts = d ? LESSONS.filter(([k]) => d.parts[k]?.notes.length) : [];
   S.view = 'list'; S.list = {
     title: 'LEARN', from: 'home', cursor, hint: 'OK opens the lesson', empty: 'This tape has no notes to learn from yet.',
@@ -494,8 +495,10 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#141317');
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const lightRoom = () => { scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; };
+lightRoom();
+// the graphics driver can restart (sleep, a driver update): three.js sends its own things again, but not what was painted on the card
+renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(() => { lightRoom(); makeComposer(); fit(); refresh(); }));
 scene.environmentIntensity = 0.5;
 
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
@@ -546,7 +549,7 @@ const beadTex = (() => { // bead-blast: a fine speckle in the roughness, so meta
   for (let i = 0; i < im.data.length; i += 4) { const v = 215 + Math.random() * 40; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); return t;
 })();
-const body = new THREE.Mesh(slab(DW, DH, DD, 1.4), bodyMat);
+const body = new THREE.Mesh(made.deviceCase() || slab(DW, DH, DD, 1.4), bodyMat);
 body.position.y = FOOT + DH / 2; body.castShadow = true; body.receiveShadow = true; dev.add(body);
 const footMat = new THREE.MeshStandardMaterial({ color: '#111113', roughness: 0.95 });
 for (const [x, z] of [[-16.5, -13.5], [16.5, -13.5], [-16.5, 13.5], [16.5, 13.5]]) {
@@ -575,9 +578,14 @@ const LCD_W = 17, LCD_D = 17, LCD_X = -9.3, LCD_Z = -3.4;
 const lcd = canvasTex(840, 840);
 const lcdMesh = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshBasicMaterial({ map: lcd.tex, toneMapped: false }));
 lcdMesh.rotation.x = -Math.PI / 2; lcdMesh.position.set(LCD_X, TOP + 0.01, LCD_Z); dev.add(lcdMesh);
-const glass = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.07, clearcoat: 1 }));
+const glass = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, LCD_D), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.04, transparent: true, opacity: 0.02, clearcoat: 1 }));
 glass.rotation.x = -Math.PI / 2; glass.position.set(LCD_X, TOP + 0.05, LCD_Z); dev.add(glass);
 
+{ // the raised frames that sink the screens, and the tape slot's housing
+  const f = made.frames(), t = made.throat();
+  if (f) { const m = new THREE.Mesh(f, bodyMat); m.position.y = TOP; m.castShadow = m.receiveShadow = true; dev.add(m); }
+  if (t) { const m = new THREE.Mesh(t, new THREE.MeshStandardMaterial({ color: '#030304', roughness: 0.9 })); m.position.y = TOP; dev.add(m); }
+}
 const led = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 12), new THREE.MeshBasicMaterial({ toneMapped: false }));
 led.position.set(17.4, TOP + 0.1, -13.4); dev.add(led);
 
@@ -678,9 +686,9 @@ for (const k of KEYS) {
   const topMat = new THREE.MeshPhysicalMaterial({ ...rubber, map: tex.map, emissiveMap: tex.emissiveMap, emissive: '#000000' });
   const sideMat = new THREE.MeshPhysicalMaterial({ ...rubber, color: dark ? '#232428' : '#d8d6d0', emissive: '#000000' });
   let geo, mats, ring;
-  if (round) { geo = new THREE.CylinderGeometry(k.r, k.r * 1.04, k.h, 64, 1); mats = [sideMat, topMat, sideMat]; ring = new THREE.CylinderGeometry(k.r + 0.24, k.r + 0.24, 0.12, 64); }
+  if (round) { geo = made.keyCap(k.id, k.h, true) || new THREE.CylinderGeometry(k.r, k.r * 1.04, k.h, 64, 1); mats = [sideMat, topMat, sideMat]; ring = new THREE.CylinderGeometry(k.r + 0.24, k.r + 0.24, 0.12, 64); }
   else {
-    geo = new RoundedBoxGeometry(k.w, k.h, k.d, 4, k.shape === 'pill' ? k.d / 2 - 0.02 : Math.min(0.32, k.h / 2 - 0.02)); mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+    geo = made.keyCap(k.id, k.h, false) || new RoundedBoxGeometry(k.w, k.h, k.d, 4, k.shape === 'pill' ? k.d / 2 - 0.02 : Math.min(0.32, k.h / 2 - 0.02)); mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
     ring = new RoundedBoxGeometry(k.w + 0.48, 0.12, k.d + 0.48, 2, k.shape === 'pill' ? (k.d + 0.48) / 2 - 0.02 : 0.5);
   }
   const mesh = new THREE.Mesh(geo, mats); mesh.position.set(k.x, TOP + k.h / 2, k.z); mesh.castShadow = true; mesh.receiveShadow = true;
@@ -742,7 +750,7 @@ function paintKeys() {
   const lit = {
     analyze: (S.cmd === 'analyze' && S.view === 'command') || S.view === 'analyzing' || (S.view === 'list' && S.list?.from === 'analyze'), recipe: false,
     reaper: S.cmd === 'reaper' && S.view !== 'home', fl: S.cmd === 'fl' && S.view !== 'home', plus: true,
-    ok: ['done', 'command', 'options', 'list', 'save'].includes(S.view) || (S.view === 'page' && !!S.page?.ok) || (S.view === 'sample' && !!smp.info().buffer) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing || smp.playing(), art: !!S.art && S.view === 'home', ask: (S.view === 'page' && S.page?.title === 'Ask Claude') || (S.view === 'run' && S.run?.title === 'ASK CLAUDE'),
+    ok: ['done', 'command', 'setup', 'options', 'list', 'save'].includes(S.view) || (S.view === 'page' && !!S.page?.ok) || (S.view === 'sample' && !!smp.info().buffer) || (S.view === 'notes' && !!slottedTape()?.song.notesData), music: S.musicOn, play: !!S.playing || smp.playing(), art: !!S.art && S.view === 'home', ask: (S.view === 'page' && S.page?.title === 'Ask Claude') || (S.view === 'run' && S.run?.title === 'ASK CLAUDE'),
   };
   for (const k of KEYS) {
     const on = !!lit[k.id];
@@ -815,7 +823,7 @@ function drawLCD() {
   g.textBaseline = 'alphabetic'; g.letterSpacing = '0px';
   const job = S.job, pct = job ? job.run.pct() : 0, pc = Math.round(pct * 100);
   const slotted = tapes.find((t) => t.place === 'slot');
-  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE', page: S.page?.head, run: S.run?.title };
+  const heads = { home: 'HOME', command: (S.cmd || '').toUpperCase(), analyzing: 'ANALYSING', done: 'DONE', panel: 'UTOPIA', preview: 'PREVIEW', options: 'OPTIONS', list: S.list?.title, save: 'SAVE', notes: 'NOTES', sample: 'SAMPLE', page: S.page?.head, run: S.run?.title, setup: 'SETUP' };
   const L = 28, R = W - 28, MW = R - L;
   const wrap = (str, x, y, lh, max = MW) => { // word-wrap, returns the y after the last line
     let line = '';
@@ -851,8 +859,16 @@ function drawLCD() {
       g.fillStyle = dim; g.fillRect(W - 14, top + th * start / n, 4, th * vis / n);
     }
   };
+  const equalizer = () => { // it's working
+    const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
+    for (let c = 0; c < cols; c++) {
+      const h = clamp(Math.round(5 + 3 * Math.sin(f * 0.55 + c * 0.8) + 1.8 * Math.sin(f * 0.21 + c * 2.3)), 1, 10);
+      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(L + c * cw, 316 - r * 18 - 14, cw - 6, 14); }
+    }
+  };
   const right = [];
   if (job && S.view !== 'analyzing') right.push('reading ' + pc + '%');
+  if (S.setup?.running && S.view !== 'setup') right.push('setting up ' + Math.floor(S.setup.pct * 100) + '%');
   if (S.musicOn) right.push('♪');
   g.font = '50px VT323'; g.textAlign = 'left'; g.fillStyle = acc; g.fillText(heads[S.view] || 'HOME', L, 52);
   g.textAlign = 'right'; g.fillStyle = dim; g.fillText(right.join(' · '), R, 48); g.textAlign = 'left';
@@ -902,7 +918,7 @@ function drawLCD() {
     g.fillText(row.k === 'tone' ? 'turn +  ' + L0.dark[0] + ' ◂ ▸ ' + L0.light[0] : row.help, L, H - 66);
     g.font = '22px Menlo, Consolas, monospace'; g.fillStyle = acc;
     g.fillText(row.k === 'light' || row.k === 'tone' ? '$ utopia accent ' + (CLI_ACCENTS[S.accent] || S.accent) : '', L, H - 24);
-  } else if (S.view === 'command') {
+  } else if (S.view === 'command' && OPTIONS[S.cmd]) {
     drawRows(OPTIONS[S.cmd].map((o) => { const v = cmdValue(o); return { label: o.label, right: v, off: v === 'OFF' }; }), S.optCursor, 182, 58, 50, 8);
     g.fillStyle = '#25242f'; g.fillRect(L, H - 168, MW, 2);
     g.font = '21px Menlo, Consolas, monospace'; g.fillStyle = acc; wrap(cmdLine(), L, H - 132, 28);
@@ -980,11 +996,7 @@ function drawLCD() {
     g.font = '46px VT323'; g.fillStyle = dim; g.fillText(fitText([P.ok && P.okLabel, max && '▲▼ scroll', !P.ok && 'BACK'].filter(Boolean).join(' · '), MW), L, H - 60);
   } else if (S.view === 'analyzing' && job) {
     const stepIx = job.run.step, step = STEPS[stepIx], left = job.run.left();
-    const f = reduceMotion.matches ? 3 : S.beat, cols = 20, cw = MW / cols;
-    for (let c = 0; c < cols; c++) {
-      const h = clamp(Math.round(5 + 3 * Math.sin(f * 0.55 + c * 0.8) + 1.8 * Math.sin(f * 0.21 + c * 2.3)), 1, 10);
-      for (let r = 0; r < 10; r++) { g.fillStyle = r < h ? (r === h - 1 ? '#f3efff' : S.accent) : '#1c1b25'; g.fillRect(L + c * cw, 316 - r * 18 - 14, cw - 6, 14); }
-    }
+    equalizer();
     const song = tapes.find((t) => t.song.id === job.id)?.song;
     g.font = '54px VT323'; g.fillStyle = hi; let y = wrap(song ? song.title : '', L, 376, 52);
     g.font = '38px VT323'; g.fillStyle = acc; y = wrap(job.run.note || step.lines[Math.floor(S.beat / 16) % step.lines.length], L, y, 38);
@@ -1003,6 +1015,16 @@ function drawLCD() {
     });
     g.font = '18px Menlo, Consolas, monospace'; g.fillStyle = dim;
     g.fillText(fitText('$ utopia analyze "' + (song ? song.title : '') + '" ' + (song?.flags || ''), MW), L, H - 50); g.fillText(fitText('› ' + (job.run.last || 'starting the engine'), MW), L, H - 24);
+  } else if (S.view === 'setup' && S.setup) { // the first start: the engine and its models come down
+    const u = S.setup, first = u.kind !== 'update';
+    if (u.running) equalizer();
+    g.font = '58px VT323'; g.fillStyle = hi; let y = wrap(u.running ? 'Setting up' : u.why ? 'Not finished yet' : first ? 'One thing first' : 'New parts to fetch', L, u.running ? 376 : 200, 56);
+    g.font = '42px VT323'; g.fillStyle = text;
+    if (u.running) {
+      y = wrap('Getting ' + u.step + '.', L, y, 44); g.fillStyle = '#23222d'; g.beginPath(); g.roundRect(L, y, MW, 12, 6); g.fill(); g.fillStyle = S.accent; g.beginPath(); g.roundRect(L, y, Math.max(12, MW * u.pct), 12, 6); g.fill();
+      g.font = '32px VT323'; g.fillStyle = dim; g.fillText(Math.floor(u.pct * 100) + '%', L, y + 52); g.font = '40px VT323'; g.fillStyle = text; wrap('Look around while it works. Your songs can go on the pile already.', L, y + 116, 42);
+    } else wrap(u.why || (first ? 'utopia.lab needs its engine: the part that listens to songs. It downloads once, about 2.5 GB, and then works without the internet.' : 'This version of the app needs some new parts. They download once.'), L, y + 12, 44);
+    g.fillStyle = '#25242f'; g.fillRect(L, H - 112, MW, 2); g.font = '46px VT323'; g.fillStyle = dim; g.fillText(u.running ? 'OK stops · BACK home' : (u.why ? 'OK tries again' : 'OK gets it') + ' · BACK home', L, H - 60);
   } else if (S.view === 'run' && S.run) { // what a command prints, as it prints it
     const u = S.run; g.font = '24px Menlo, Consolas, monospace'; g.fillStyle = acc; let y = wrap(u.cmd, L, 170, 32) + 14;
     g.font = '38px VT323'; const room = Math.floor((H - 130 - y) / 40), out = [];
@@ -1047,7 +1069,9 @@ function drawLCD() {
 const TW = 10, TT = 1.0, TH = 6.4, LIFT = 8;
 const TINTS = ['#efe9dc', '#e4dff2', '#dfe5e8', '#f0e3cf'];
 const tapeGeo = new RoundedBoxGeometry(TW, TT, TH, 3, 0.2);
+const cassette = made.cassette(); // the Blender tape, with a paper label and a strip on its spine; or a box with both painted on
 const shellMat = new THREE.MeshPhysicalMaterial({ color: '#1d1d21', roughness: 0.45, clearcoat: 0.4 });
+const labelGeo = new THREE.PlaneGeometry(TW, TH), stripGeo = new THREE.PlaneGeometry(TW, TT);
 const tapes = [];
 const outlineMat = new THREE.MeshBasicMaterial({ color: '#8b5cff', side: THREE.BackSide, toneMapped: false });
 function metaOf(song) {
@@ -1058,9 +1082,12 @@ function paintTape(t) {
   const s = t.song, tint = TINTS[(s.id - 1) % 4], meta = metaOf(s); let size;
   // face: shell, crooked paper label, window with reels
   let g = t.face.g, W = t.face.c.width, H = t.face.c.height;
+  if (cassette) g.clearRect(0, 0, W, H);
+  else {
   g.fillStyle = '#1d1d21'; g.fillRect(0, 0, W, H);
   g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, 0, W, 6);
   for (const [x, y] of [[22, 22], [W - 22, 22], [22, H - 22], [W - 22, H - 22]]) { g.fillStyle = '#0b0b0d'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
+  }
   g.save(); g.translate(W / 2, 128); g.rotate(jit(s.id, 0.03, 4));
   g.fillStyle = tint; g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 4; g.fillRect(-280, -96, 560, 200); g.shadowBlur = 0;
   g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(-250, 10 + i * 30); g.lineTo(250, 10 + i * 30); g.stroke(); }
@@ -1070,12 +1097,12 @@ function paintTape(t) {
   g.font = '22px Menlo, Consolas, monospace'; g.fillStyle = '#4a4950'; g.fillText(meta, -248, 62, 500);
   if (s.status === 'analyzing') { g.fillStyle = S.accent; g.fillRect(-280, 98, 560 * (parseInt(meta.replace(/\D/g, ''), 10) || 0) / 100, 6); }
   g.restore();
-  g.fillStyle = '#0c0c0f'; g.beginPath(); g.roundRect(170, 262, 300, 100, 50); g.fill();
-  for (const x of [235, 405]) { g.strokeStyle = '#d6d0c2'; g.lineWidth = 7; g.setLineDash([6, 6]); g.beginPath(); g.arc(x, 312, 26, 0, 7); g.stroke(); g.setLineDash([]); g.fillStyle = '#5b3a24'; g.beginPath(); g.arc(x, 312, 16, 0, 7); g.fill(); }
+  if (!cassette) { g.fillStyle = '#0c0c0f'; g.beginPath(); g.roundRect(170, 262, 300, 100, 50); g.fill(); }
+  for (const x of cassette ? [] : [235, 405]) { g.strokeStyle = '#d6d0c2'; g.lineWidth = 7; g.setLineDash([6, 6]); g.beginPath(); g.arc(x, 312, 26, 0, 7); g.stroke(); g.setLineDash([]); g.fillStyle = '#5b3a24'; g.beginPath(); g.arc(x, 312, 16, 0, 7); g.fill(); }
   t.face.tex.needsUpdate = true;
   // spine: dark plastic, a strip of paper stuck on crooked
   g = t.spine.g; W = t.spine.c.width; H = t.spine.c.height;
-  g.fillStyle = '#18181c'; g.fillRect(0, 0, W, H);
+  if (cassette) g.clearRect(0, 0, W, H); else { g.fillStyle = '#18181c'; g.fillRect(0, 0, W, H); }
   g.save(); g.translate(W / 2 + jit(s.id, 30, 3), H / 2); g.rotate(jit(s.id, 0.04, 5));
   g.fillStyle = tint; g.fillRect(-230, -20, 460, 40); g.fillStyle = '#25242a'; g.font = '600 40px Caveat'; g.textAlign = 'left'; g.textBaseline = 'middle';
   g.fillText(s.title, -214, 2, s.status === 'ready' ? 425 : 300); g.font = '15px Menlo, Consolas, monospace'; g.fillStyle = '#4a4950'; g.textAlign = 'right'; g.fillText(s.status === 'ready' ? '' : meta, 216, 4);
@@ -1086,7 +1113,11 @@ function makeTape(song, place, pose) {
   spine.tex.center.set(0.5, 0.5); spine.tex.rotation = Math.PI; // the spine faces up, so its label reads the right way round
   const faceMat = new THREE.MeshPhysicalMaterial({ map: face.tex, roughness: 0.55, clearcoat: 0.3 });
   const spineMat = new THREE.MeshPhysicalMaterial({ map: spine.tex, roughness: 0.6 });
-  const mesh = new THREE.Mesh(tapeGeo, [shellMat, shellMat, faceMat, shellMat, shellMat, spineMat]);
+  const mesh = cassette ? new THREE.Mesh(cassette.geo, cassette.materials) : new THREE.Mesh(tapeGeo, [shellMat, shellMat, faceMat, shellMat, shellMat, spineMat]);
+  if (cassette) { // paper, stuck on
+    faceMat.transparent = spineMat.transparent = true; faceMat.clearcoat = 0;
+    const f = new THREE.Mesh(labelGeo, faceMat), s = new THREE.Mesh(stripGeo, spineMat); f.position.y = TT / 2 + 0.006; f.rotation.x = -Math.PI / 2; s.position.z = -TH / 2 - 0.006; s.rotation.y = Math.PI; f.receiveShadow = true; mesh.add(f, s);
+  }
   mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
   const t = { song, place, mesh, face, spine, anim: null };
   const outline = new THREE.Mesh(tapeGeo, outlineMat); outline.scale.setScalar(1.07); outline.visible = false; mesh.add(outline); t.outline = outline;
@@ -1095,9 +1126,11 @@ function makeTape(song, place, pose) {
   return t;
 }
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+const ROW = 12; // tapes in a row before the next row starts beside it, so the pile never reaches the basket
 function stackPose(k, id) {
+  const all = tapes.filter((t) => t.place === 'stack').length, row = Math.floor(k / ROW), n = Math.min(ROW, all - row * ROW), step = Math.min(1.75, 14 / Math.max(1, n - 1));
   const lean = 0.24 + jit(id, 0.025, 1), a = Math.PI / 2 - lean;
-  return { p: new THREE.Vector3(-27 + jit(id, 0.7, 3), TT / 2 * Math.sin(lean) + TH / 2 * Math.cos(lean), -8 + k * 1.75), q: Q(a, jit(id, 0.03, 2), 0) };
+  return { p: new THREE.Vector3(-27 - row * 11.4 + jit(id, 0.7, 3), TT / 2 * Math.sin(lean) + TH / 2 * Math.cos(lean), -8 + (k % ROW) * step), q: Q(a, jit(id, 0.03, 2), 0) };
 }
 function slotPose(depth = 1.7) {
   const p = dev.localToWorld(new THREE.Vector3(SLOT.x, TOP + depth - TH / 2, SLOT.z));
@@ -1106,7 +1139,11 @@ function slotPose(depth = 1.7) {
 const deskPose = (x, z, yaw) => ({ p: new THREE.Vector3(x, TT / 2, z), q: Q(0, yaw, 0) });
 function restack(skip) {
   const inStack = tapes.filter((t) => t.place === 'stack').sort((a, b) => a.song.id - b.song.id);
-  inStack.forEach((t, k) => { if (t !== skip && !t.anim) { const pose = stackPose(k, t.song.id); const dist = t.mesh.position.distanceTo(pose.p); if (dist > 0.01) animate(t, pose, dist > 12 ? 0.55 : 0.35, dist > 12 ? 7 : 0.6); } });
+  inStack.forEach((t, k) => {
+    if (t === skip) return; const pose = stackPose(k, t.song.id);
+    if (t.anim) { if (t.anim.pile) t.anim.to = pose; return; } // still on its way: it heads for its new place
+    const dist = t.mesh.position.distanceTo(pose.p); if (dist > 0.01) { animate(t, pose, dist > 12 ? 0.55 : 0.35, dist > 12 ? 7 : 0.6); t.anim.pile = true; }
+  });
 }
 const anims = [];
 function animate(t, to, dur, arc = 0, ease = easeOut, onDone) {
@@ -1152,12 +1189,16 @@ const BIN = { x: -26, z: 13, r: 3.6, h: 6.5 };
   const grid = canvasTex(128, 128, false); grid.g.fillStyle = '#000'; grid.g.fillRect(0, 0, 128, 128); grid.g.fillStyle = '#fff';
   grid.g.fillRect(0, 0, 128, 22); grid.g.fillRect(0, 0, 22, 128); grid.tex.wrapS = grid.tex.wrapT = THREE.RepeatWrapping; grid.tex.repeat.set(26, 9); grid.tex.needsUpdate = true;
   const metal = { color: '#3b3b42', metalness: 0.75, roughness: 0.38 };
+  const wire = made.basket(BIN.r, BIN.h);
+  if (wire) { const m = new THREE.Mesh(wire, new THREE.MeshStandardMaterial(metal)); m.position.set(BIN.x, 0, BIN.z); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  else {
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(BIN.r, BIN.r * 0.8, BIN.h, 64, 1, true), new THREE.MeshStandardMaterial({ ...metal, alphaMap: grid.tex, alphaTest: 0.5, side: THREE.DoubleSide }));
   wall.position.set(BIN.x, BIN.h / 2, BIN.z); wall.castShadow = true; scene.add(wall);
   const lip = new THREE.Mesh(new THREE.TorusGeometry(BIN.r, 0.16, 12, 64), new THREE.MeshStandardMaterial(metal));
   lip.rotation.x = Math.PI / 2; lip.position.set(BIN.x, BIN.h, BIN.z); lip.castShadow = true; scene.add(lip);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(BIN.r * 0.8, 48), new THREE.MeshStandardMaterial(metal));
   floor.rotation.x = -Math.PI / 2; floor.position.set(BIN.x, 0.05, BIN.z); scene.add(floor);
+  }
 }
 // keep tapes out of the device and the basket, and pile them up where they overlap
 function clearSpot(x, z) {
@@ -1224,7 +1265,8 @@ const player = new Audio(); let analyser = null; const levels = new Uint8Array(3
 player.crossOrigin = 'anonymous';
 player.onended = () => { stopPlay(); refresh(); };
 player.onerror = () => { if (!S.playing) return; const t = S.playing; stopPlay(); popup('No sound', t.song.title + (host ? ' was read without its stems, and its track has moved.' : ' has no audio here.')); refresh(); };
-function stopPlay() { player.pause(); stopNotes(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
+let plays = 0; // counts starts and stops, so a start that was waiting for its file to load doesn't fire after a stop
+function stopPlay() { plays++; player.pause(); stopNotes(); S.playing = null; if (S.view === 'preview') S.view = 'home'; }
 
 // ---------------------------------------------------------------- NOTES: small on the LCD, then the device turns into a keyboard
 const slottedTape = () => tapes.find((o) => o.place === 'slot');
@@ -1391,7 +1433,7 @@ function startPlay(t, { src = null, at = 0, view = 'preview' } = {}) {
   if (!analyser) { const node = a.createMediaElementSource(player); analyser = a.createAnalyser(); analyser.fftSize = 64; analyser.smoothingTimeConstant = 0.7; node.connect(analyser); analyser.connect(a.destination); }
   if (!player.src.endsWith(src)) player.src = src;
   const rate = view ? 1 : S.speed; // the NOTES speed only counts in NOTES
-  const go = () => { player.currentTime = at; player.playbackRate = player.defaultPlaybackRate = rate; player.play().catch(() => {}); };
+  const turn = ++plays, go = () => { if (turn !== plays) return; player.currentTime = at; player.playbackRate = player.defaultPlaybackRate = rate; player.play().catch(() => {}); };
   if (player.readyState >= 1) go(); else player.addEventListener('loadedmetadata', go, { once: true });
   S.playing = t; if (view) S.view = view; refresh(); return true;
 }
@@ -1407,6 +1449,7 @@ const fresh = () => ({ p: new THREE.Vector3(-27, 14, 14), q: Q(Math.PI / 2 - 0.2
 function newSong(title, more = {}) { const id = S.nextId++; return { id, key: id + ':0', rev: 0, title, meta: '', status: 'waiting', ...more }; }
 function addTape(song) { const t = makeTape(song, 'stack', fresh()); restack(); return t; }
 function read(t) { // the tape's turn: the engine takes the track apart
+  if (needsEngine()) { saveWaiting(); return; } // it waits on the pile
   const run = createJob(), song = t.song;
   S.job = { id: song.id, run }; song.status = 'analyzing'; S.view = 'analyzing'; S.cmd = null; S.list = null; paintTape(t); sound.big(); saveWaiting(); refresh();
   if (host) host.analyze(song.path, S.saveDir, analyzeArgs()).then((r) => done(t, r.ok, r.folder)).catch((e) => { run.feed(e.message); done(t, false); });
@@ -1486,6 +1529,7 @@ function syncLibrary() { // matches the tapes to the songs on disk: the terminal
 function runCommand(title, cmd, t = null, flags = [], hint = '') { // one of the engine's other commands, its lines on the screen as they come
   if (!host) { S.view = 'panel'; S.panel = { title, text: 'This is the demo: the app runs it.', cmd: '$ utopia ' + cmd, hint: 'BACK home' }; return refresh(); }
   if (S.run?.running) { popup('One at a time', S.run.title + ' is still running.'); return refresh(); }
+  if (needsEngine()) return;
   const u = S.run = { title, cmd: ['$ utopia', cmd, t && '"' + t.song.title + '"', ...flags].filter(Boolean).join(' '), lines: [], running: true, ok: false, hint };
   S.view = 'run'; S.list = S.page = null; refresh();
   return host.run(cmd, t?.song.folder || null, flags).then((code) => { u.ok = code === 0; }, (e) => { u.lines.push(e.message); }).then(async () => {
@@ -1494,7 +1538,28 @@ function runCommand(title, cmd, t = null, flags = [], hint = '') { // one of the
     refresh(); return u.ok;
   });
 }
+// the engine isn't on this computer yet: anything that needs it asks for the setup first
+function needsEngine() {
+  if (!host || S.ready) return false;
+  if (S.setup) { S.view = 'setup'; S.cmd = null; S.list = S.page = null; }
+  else { S.view = 'panel'; S.panel = { title: 'No engine here', text: 'This copy of the app came without its engine. Download utopia.lab again, or follow the README.', cmd: '', hint: 'BACK home' }; }
+  refresh(); return true;
+}
+function setupOk() {
+  const u = S.setup; if (u.running) { host.stop('setup'); return; }
+  Object.assign(u, { running: true, pct: 0, step: 'Python', why: '' }); refresh();
+  return host.setup().catch((e) => ({ ok: false, why: e.message })).then(async (r) => {
+    u.running = false; u.why = r.why === 'stopped' ? 'You stopped it. It carries on where it was.' : r.why; const first = !S.ready; S.ready ||= !!r.ready;
+    if (S.ready && first) { library = null; for (const t of tapes) if (t.song.made) freshen(t); await syncLibrary(); const t = slottedTape(); if (t) loadNotes(t.song).then(refresh); }
+    if (r.ok) { S.setup = null; if (S.view === 'setup') S.view = 'home'; popup('All set', 'It works without the internet now.'); if (!host.testing) { host.notify('utopia.lab is ready', 'Drop a song on it.'); giveExample(); } }
+    sound.cli(r.ok ? 'done' : 'error'); refresh(); return r;
+  });
+}
+function giveExample() { // the free tape: an original, made in code, so there's one to try everything on
+  if (!store.get('gave-example') && !tapes.some((t) => /^example/i.test(t.song.title))) { store.set('gave-example', true); setTimeout(makeExample, 1500); }
+}
 async function makeExample() {
+  if (needsEngine()) return;
   if (S.run?.running) { popup('One at a time', S.run.title + ' is still running.'); return refresh(); }
   const u = S.run = { title: 'EXAMPLE', cmd: '$ utopia example', lines: [], running: true, ok: false }; S.view = 'run'; S.page = S.list = null; refresh();
   const track = await host.makeExample().catch((e) => { u.lines.push(e.message); return null; }); u.running = false; u.ok = !!track;
@@ -1517,7 +1582,7 @@ function press(id) {
   if (s.sampler && s.view === 'sample' && ['up', 'down', 'ok', 'play', 'back'].includes(id)) { smp.key(id); refresh(); return; }
   if (s.sampler && ['analyze', 'recipe', 'reaper', 'fl', 'plus', 'art', 'ask'].includes(id)) smp.close(); // another job puts the sampler away
   if (s.view === 'notes' && ['up', 'down', 'ok', 'play'].includes(id)) return notesKey(id);
-  if (id === 'recipe') { s.cmd = null; s.list = null; s.page = null; openRecipe(); refresh(); return; }
+  if (id === 'recipe') { s.cmd = null; s.list = null; s.page = null; s.saveFor = null; if (['command', 'list', 'page', 'save', 'options'].includes(s.view)) s.view = 'home'; openRecipe(); refresh(); return; }
   if (['analyze', 'reaper', 'fl'].includes(id)) {
     if (id === 'analyze' && s.job && s.view !== 'analyzing') { s.view = 'analyzing'; s.cmd = null; }
     else if (s.cmd === id && s.view === 'command') { s.view = 'home'; s.cmd = null; }
@@ -1563,6 +1628,7 @@ function press(id) {
     else if (s.view === 'list' && s.list) { const rows = s.list.rows(), r = rows[s.list.cursor]; if (r) s.list.ok(s.list.cursor, r); }
     else if (s.view === 'options') optStep(OPT_ROWS[s.setCursor], 0);
     else if (s.view === 'save') saveOk();
+    else if (s.view === 'setup') setupOk();
     else if (s.view === 'page') s.page?.ok?.();
     else if (s.view === 'home') { const m = MENU[s.cursor]; s.view = 'panel'; s.panel = { title: 'utopia ' + m[0], text: m[0] === 'guide' ? 'Click a tape to pick it, PLAY to hear it. Click it again or drag it onto the device to load it. Throw it in the basket to delete it.' : m[1] + '.', cmd: '$ utopia ' + m[0], hint: 'opens as its own screen · BACK home' }; }
     else if (s.view === 'done') { const t = tapes.find((o) => o.song.id === s.doneId); s.view = 'home'; if (t) loadTape(t); }
@@ -1831,8 +1897,9 @@ drawPlate();
 dev.updateMatrixWorld(true);
 const place = (t, where) => { const pose = where === 'slot' ? slotPose() : where === 'desk' ? deskPose(-9, 23, 0.35) : stackPose(0, t.song.id); t.place = where; t.anim = null; t.mesh.position.copy(pose.p); t.mesh.quaternion.copy(pose.q); };
 if (host) {
-  host.on((e) => { if (e.kind === 'job') S.job?.run.feed(e.line); else S.run?.lines.push(e.line); });
-  const info = await host.info(); host.isWindows = info.platform === 'win32'; S.ready = info.ready;
+  host.on((e) => { if (e.kind === 'job') S.job?.run.feed(e.line); else if (e.kind === 'setup') { if (S.setup) Object.assign(S.setup, { pct: e.pct, step: e.step }); } else S.run?.lines.push(e.line); });
+  const info = await host.info(); host.isWindows = info.platform === 'win32'; S.ready = info.ready; host.testing = info.testing;
+  if (['new', 'update'].includes(info.setup)) { S.setup = { kind: info.setup, running: false, pct: 0, step: '', why: '' }; S.view = 'setup'; }
   await syncLibrary();
   for (const path of store.get('waiting') || []) { // tracks still waiting their turn from last time
     const track = await host.track(path).catch(() => null); if (!track) continue;
@@ -1841,7 +1908,7 @@ if (host) {
   for (const t of tapes) place(t, 'stack');
   const was = tapes.find((t) => t.song.status === 'ready' && t.song.folder === store.get('slot')); if (was) place(was, 'slot');
   addEventListener('focus', () => { if (!S.job) syncLibrary().then(refresh); });
-  if (S.ready && !info.testing && !store.get('gave-example') && !tapes.some((t) => /^example/i.test(t.song.title))) { store.set('gave-example', true); setTimeout(makeExample, 1500); } // the free tape: an original, made in code, so there's one to try everything on
+  if (S.ready && !info.testing) giveExample();
 } else for (const [more, where] of [
   [{ title: 'ETHANOL', meta: '120 BPM · C♯ minor', lufs: '-8.4', status: 'ready', src: 'audio/ETHANOL.mp3', notes: 'audio/ETHANOL.notes.json' }, 'slot'],
   [{ title: 'example track', meta: '140 BPM · F minor', lufs: '-10.1', status: 'ready', src: 'audio/example_track.wav', notes: 'notes/example_track.json' }, 'stack'],

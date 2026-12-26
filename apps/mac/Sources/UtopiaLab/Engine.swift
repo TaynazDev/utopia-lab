@@ -32,6 +32,7 @@ final class Engine: @unchecked Sendable {
     private var env: [String: String] {
         var e = ProcessInfo.processInfo.environment
         e["UTOPIA_SOUNDS"] = "off"  // the app plays its own sounds
+        if UserDefaults.standard.string(forKey: "selftest") != nil { e["UTOPIA_OPEN"] = "off" }  // a test never opens Finder, REAPER or a browser
         e["NO_COLOR"] = "1"; e["PYTHONUNBUFFERED"] = "1"; e["TERM"] = "dumb"
         let bin = utopia?.deletingLastPathComponent().path ?? ""
         e["PATH"] = [bin, "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin"].joined(separator: ":")
@@ -93,11 +94,8 @@ final class Engine: @unchecked Sendable {
             }
             if let s = String(data: pending, encoding: .utf8) { let c = Engine.clean(s); if !c.isEmpty { line(c) } }
         }
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            p.terminationHandler = { _ in c.resume() }
-            if !p.isRunning { p.terminationHandler = nil; c.resume() }
-        }
         _ = await reader.value
+        await Task.detached { p.waitUntilExit() }.value
         return p.terminationStatus
     }
 

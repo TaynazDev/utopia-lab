@@ -1,0 +1,1 @@
+ncls ; sys_platform == 'never'  # only for training Transkun, and it has no Windows build

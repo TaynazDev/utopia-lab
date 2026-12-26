@@ -7,11 +7,12 @@
 //   /@file/<path>     a song's stem, or a track you picked: only files the app has been shown
 //   /@full/<folder>   a whole song, its stems added back up
 // Audio needs byte ranges to start partway through, so every one of them answers those.
-const { app, BrowserWindow, Notification, clipboard, dialog, ipcMain, protocol, shell } = require('electron')
+const { app, BrowserWindow, Notification, clipboard, dialog, ipcMain, powerSaveBlocker, protocol, shell } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const { Readable } = require('stream')
-const { Engine, AUDIO, writeWhole, isFile, isDir } = require('./engine')
+const { Engine, AUDIO, writeWhole, isFile } = require('./engine')
+const { Setup } = require('./setup')
 
 const ORIGIN = 'utopia://app'
 const DEVICE = path.join(__dirname, 'device')
@@ -28,10 +29,12 @@ const alone = app.requestSingleInstanceLock()
 if (!alone) app.quit()
 protocol.registerSchemesAsPrivileged([{ scheme: 'utopia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
-let win = null, engine = null
+if (process.env.UTOPIA_TEST) { shell.showItemInFolder = () => {}; shell.openPath = async () => ''; shell.openExternal = async () => {} } // a test never opens a folder, an app or the browser
+
+let win = null, engine = null, setup = null
 let roots = new Set()          // folders whose songs the app may read
 const shown = new Set()        // single files it may read: tracks you picked or dropped
-const busy = { job: null, run: null }
+const busy = { job: null, run: null, setup: null }
 
 // ---------------------------------------------------------------- serving files
 const inside = (dir, file) => { const r = path.relative(dir, file); return r === '' || (!r.startsWith('..' + path.sep) && r !== '..' && !path.isAbsolute(r)) }
@@ -68,18 +71,41 @@ const song = (folder) => { const f = path.resolve(String(folder)); if (!isSong(f
 const COMMANDS = new Set(['reaper', 'fl', 'sample', 'claude', 'skill', 'example', 'accent'])
 const safeName = (s) => String(s).replace(/[^\p{L}\p{M}\p{N} _.,()+-]/gu, '_').replace(/^\.+/, '').slice(0, 120) || 'untitled'
 
+/** Keeps the computer from falling asleep over a long job (the screen may still turn off). Call what it returns when done. */
+function stayAwake() { const id = powerSaveBlocker.start('prevent-app-suspension'); return () => powerSaveBlocker.stop(id) }
 function start(slot, args) { // one analysis and one other command at a time
   if (busy[slot]) throw new Error('Something is still running.')
-  const r = engine.run(args, (line) => send({ kind: slot, line })); busy[slot] = r
-  return r.done.then((code) => { busy[slot] = null; return code })
+  const r = engine.run(args, (line) => send({ kind: slot, line })), awake = stayAwake(); busy[slot] = r
+  return r.done.then((code) => { busy[slot] = null; awake(); return code })
 }
 function setRoots(saveDir) { roots = new Set([engine.root, engine.expand(saveDir || engine.root)].map((p) => path.resolve(p))); return [...roots] }
 
 // the self-test's tapes go to its own folder, not your Trash
 const throwAway = (f) => (process.env.UTOPIA_TEST ? fs.promises.rename(f, path.join(app.getPath('userData'), 'thrown ' + path.basename(f))) : shell.trashItem(f))
 
+/** What a finished command made: opened if you asked for that, or shown in its folder, ready to drag. */
+async function showResult(cmd, folder, open) {
+  if (cmd === 'reaper' && open) { const e = await shell.openPath(path.join(folder, engine.read(folder)?.reaper || '')); if (e) send({ kind: 'run', line: 'Nothing here opens it. Is REAPER installed? The project is in the song’s folder.' }) }
+  if (cmd === 'fl' && open) await shell.openPath(path.join(folder, 'FL Studio'))
+  if (cmd === 'claude') { const md = fs.readdirSync(folder).find((n) => /breakdown.*\.md$/i.test(n)); if (md) shell.showItemInFolder(path.join(folder, md)) }
+  if (cmd === 'skill') shell.showItemInFolder(path.join(engine.root, 'utopia-lab-skill.zip'))
+}
+
 const api = {
-  info: () => ({ platform: process.platform, ready: !!engine.python, version: app.getVersion(), testing: !!process.env.UTOPIA_TEST }),
+  /** setup: null when the engine is ready, else 'new' or 'update' (it can be set up here), or 'none' (it can't). */
+  info: async () => {
+    const own = () => !engine.python || engine.python === setup.python
+    if (own() && setup.state() === 'refresh') await setup.refresh().catch((e) => console.error('the new engine didn’t go in:', e.message)) // the old one still works
+    const state = own() ? setup.state() : 'ready', needs = ['new', 'update', 'none'].includes(state) ? state : null
+    return { platform: process.platform, ready: !needs, setup: needs, version: app.getVersion(), testing: !!process.env.UTOPIA_TEST }
+  },
+  /** Sets the engine up. { kind: 'setup', pct, step } events as it goes; the answer is { ok, ready, why }. */
+  setup: async () => {
+    if (busy.setup) throw new Error('It’s already being set up.')
+    let why = ''; const done = setup.run((s) => send({ kind: 'setup', ...s })).catch((e) => { why = e.message })
+    const awake = stayAwake(); busy.setup = { stop: () => setup.stop(), done }; await done; busy.setup = null; awake()
+    return { ok: !why, ready: setup.state() === 'ready', why }
+  },
   scan: (saveDir) => engine.scan(setRoots(saveDir)),
   song: (folder) => engine.song(song(folder)),
   library: () => engine.appdata(['library']),
@@ -103,8 +129,11 @@ const api = {
   /** One of the other commands, on a tape when it needs one. */
   run: async (cmd, folder, flags = []) => {
     if (!COMMANDS.has(cmd)) throw new Error('unknown command ' + cmd)
-    const on = folder ? [path.basename(song(folder)), '--out', song(folder)] : []
-    return start('run', [cmd, ...on, ...flags.map(String)])
+    const f = folder && song(folder), track = f && engine.sources()[f]
+    const on = f ? [track && isFile(track) ? track : path.basename(f), '--out', f] : [] // with its own track at hand, a REAPER project gets the real song on top
+    const code = await start('run', [cmd, ...on, ...flags.map(String).filter((x) => x !== '--open')])
+    if (code === 0 && !process.env.UTOPIA_TEST) await showResult(cmd, f, flags.includes('--open'))
+    return code
   },
   stop: async (slot) => { const r = busy[slot]; if (r) { r.stop(); await r.done } return true },
   makeExample: async () => {
@@ -147,7 +176,10 @@ function open() {
 }
 
 if (alone) app.whenReady().then(() => {
-  engine = new Engine({ home: process.env.UTOPIA_HOME || app.getPath('home'), data: app.getPath('userData') })
+  const data = app.getPath('userData'), local = process.platform === 'win32' && !process.env.UTOPIA_DATA && process.env.LOCALAPPDATA // gigabytes don't belong in the folder Windows copies between computers
+  const own = local ? path.join(local, 'utopia.lab', 'engine') : path.join(data, 'engine')
+  engine = new Engine({ home: process.env.UTOPIA_HOME || app.getPath('home'), data, own })
+  setup = new Setup({ dir: own, kit: process.env.UTOPIA_KIT || (app.isPackaged ? path.join(process.resourcesPath, 'kit') : path.join(__dirname, 'kit')) })
   setRoots()
   protocol.handle('utopia', answer)
   listen(); open()
