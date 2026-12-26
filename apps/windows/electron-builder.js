@@ -14,6 +14,7 @@ module.exports = {
   win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'build/icon.png' },
   nsis: { oneClick: true, perMachine: false, artifactName: 'utopia.lab Setup ${version}.${ext}', shortcutName: 'utopia.lab', include: 'build/uninstall.nsh', deleteAppDataOnUninstall: false },
   mac: { target: 'dir', identity: '-', icon: 'build/icon.icns' },
+  toolsets: { nsis: '1.2.1' }, // NSIS 3.12: the old default (3.0.4) is an Intel program that stopped starting on this Mac
   publish: null,
   // songs sit in device/audio on the computer this is made on: none may ever ship
   afterPack: ({ appOutDir, packager }) => {
