@@ -57,3 +57,5 @@ drives the real features with no clicking (stems in time, half speed, the notes 
 recipe ticks, the home music, a full analysis of the example track and the REAPER / FL / Claude commands on it),
 prints PASS or FAIL for each, and quits. It never saves options. `-screen notes -slot "<song>"` opens a screen
 directly, and `-keys recipe,ok` presses the device's keys at start (for screenshots).
+`-selftest FOLDER -monkey 40 -seed 7` presses random buttons for 40 seconds instead. All of it is silent, and none of
+it opens Finder or another app.

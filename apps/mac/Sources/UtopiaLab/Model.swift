@@ -217,7 +217,7 @@ final class AppModel {
         Task { await loadData() }
     }
 
-    func eject() { audio.tap(); audio.stop(); audio.unload(); slotted = nil; data = nil; UserDefaults.standard.removeObject(forKey: "slotted") }
+    func eject() { audio.tap(); audio.stop(); audio.unload(); slotted = nil; data = nil; if !testing { UserDefaults.standard.removeObject(forKey: "slotted") } }
 
     func loadData(fresh: Bool = false) async {
         guard let s = slotted else { return }

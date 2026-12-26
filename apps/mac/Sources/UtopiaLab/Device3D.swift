@@ -916,6 +916,25 @@ struct DeviceView: View {
             }
             if NSApp.windows.contains(where: { $0.styleMask.contains(.fullScreen) }) { scene.setFull(true); fullBG = true }
             if UserDefaults.standard.bool(forKey: "desk") { scene.setFull(true) }
+            let monkey = UserDefaults.standard.integer(forKey: "monkey")
+            if monkey > 0, SelfTest.folder != nil {
+                try? await Task.sleep(for: .seconds(3))
+                var seed = UInt64(max(1, UserDefaults.standard.integer(forKey: "seed"))), n = 0
+                func rnd(_ k: Int) -> Int { seed = (seed &* 1103515245 &+ 12345) % 2147483648; return Int(seed >> 8) % k }
+                let keys = ["up", "down", "up", "down", "ok", "ok", "ok", "back", "play", "recipe", "reaper", "fl", "analyze", "ask", "art", "music", "eject", "tidy"], start = Date()
+                func say(_ s: String) { print(s); fflush(stdout) }
+                while Date().timeIntervalSince(start) < Double(monkey) {
+                    let k = keys[rnd(keys.count)]
+                    if k == "ok", scene.big != nil || ui.view != .home { continue }
+                    FileHandle.standardError.write("\(k) ".data(using: .utf8)!); press(k); n += 1
+                    if rnd(25) == 0, scene.big == nil, m.slotted == nil, let s = m.songs.first { m.slot(s) }
+                    try? await Task.sleep(for: .milliseconds(rnd(7) == 0 ? 1400 : 60))
+                }
+                for _ in 0..<8 { press("back"); try? await Task.sleep(for: .milliseconds(900)) }
+                let home = scene.big == nil && ui.view == .home
+                say((home ? "PASS " : "FAIL ") + "\(n) random buttons, then BACK gets home  (\(ui.view), \(scene.big == nil ? "no big view" : "a big view is stuck"))"); say(home ? "ALL PASSED" : "1 FAILED")
+                NSApp.terminate(nil)
+            }
             if let seq = UserDefaults.standard.string(forKey: "keys") {  // for checking: -keys down,down,ok presses keys at start
                 try? await Task.sleep(for: .seconds(2.5))
                 for k in seq.split(separator: ",").map(String.init) {

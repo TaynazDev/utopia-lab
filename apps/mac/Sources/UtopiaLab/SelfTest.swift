@@ -2,6 +2,8 @@
 // A check of the real features, with no clicking:  utopia.lab -selftest <scratch folder> [-song NAME] [-analyze 1]
 // Prints PASS / FAIL lines, writes nothing to your library (unless -analyze, which reads the example
 // track into the scratch folder), never saves options, and quits.
+// -monkey 40 instead presses random buttons for 40 seconds (-seed N picks which): a crash or a stuck view is a bug.
+// It presses OK only on the home menu, where OK just opens things: this app has no throwaway library.
 import AppKit
 import Foundation
 
@@ -12,6 +14,7 @@ enum SelfTest {
     static func run(_ m: AppModel) async {
         guard let out = folder else { return }
         m.testing = true
+        if UserDefaults.standard.integer(forKey: "monkey") > 0 { return }  // Device3D presses the buttons
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var fails = 0
         func check(_ name: String, _ ok: Bool, _ detail: String = "") {
