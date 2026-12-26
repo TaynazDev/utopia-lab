@@ -654,6 +654,10 @@ The commands above are a proposed design. The exact form is decided when it's bu
 | 18 Dec 2026 | utopia.lab moves from MIT to GPL-3.0 | YourMT3+'s code is GPL-3.0; utopia.wav chose to switch over keeping it separate |
 | 18 Dec 2026 | Build YourMT3+ in segments, each a safe place to stop | utopia.wav may need to leave mid-session |
 | 23 Dec 2026 | Windows app: Electron around the three.js device; the engine sets itself up on first run | The device is already JavaScript, Electron builds Windows from a Mac, and the installer stays small |
+| 26 Dec 2026 | The Windows engine is installed by uv from a locked list with checksums | The same versions the tests run on, every time; it fetches its own Python, so nothing else on the PC changes |
+| 26 Dec 2026 | Processor-only PyTorch on Windows for now | It works on every PC. Graphics card speed needs the real PC (W8) |
+| 26 Dec 2026 | Leave out `ncls` on Windows | It has no ready-made package, and Transkun only uses it for training |
+| 26 Dec 2026 | Both apps have a random-button test | It found four bugs in the Windows app and a freeze in the Mac app that the planned tests missed |
 
 ---
 

@@ -65,6 +65,9 @@ npm test              # the engine module, setup and the progress bar, seconds
 npm run selftest      # the real app: every screen and button on copies of a song, under a minute
 ```
 
+`UTOPIA_ONLY=monkey npm run selftest` presses random buttons for 45 seconds, looking for crashes. All of it is silent and
+never opens a folder or another app.
+
 The self-test works in throwaway folders, never on your library. Give it a folder for the pictures and any
 results folders to copy: `sh test/selftest.sh /tmp/pictures ~/Music/utopia.lab/ETHANOL`. With
 `UTOPIA_ANALYZE=track.wav` it also reads that track for real. `UTOPIA_ONLY=setup` starts with no engine and sets
